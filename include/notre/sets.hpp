@@ -31,7 +31,7 @@ constexpr bool is_same(char32_t one, char32_t other, bool folds) {
   return one == other || (folds && one == other_case(other));
 }
 
-constexpr bool is_in_class(char_class which, char32_t c) {
+NOTRE_PER_PROCESSOR constexpr bool is_in_class(char_class which, char32_t c) {
   const class_ranges all = ranges_of(which);
   for (int i = 0; i < all.count; ++i) {
     if (c >= all.ranges[i].low && c <= all.ranges[i].high) {
@@ -42,7 +42,7 @@ constexpr bool is_in_class(char_class which, char32_t c) {
 }
 
 /// Whether an item names the character, before it is negated.
-constexpr bool names(const set_item &item, char32_t c) {
+NOTRE_PER_PROCESSOR constexpr bool names(const set_item &item, char32_t c) {
   return item.kind == item_kind::range
              ? c >= item.low && c <= item.high
              : is_in_class(static_cast<char_class>(item.low), c);
@@ -50,7 +50,8 @@ constexpr bool names(const set_item &item, char32_t c) {
 
 /// Whether an item of a set has the character. When case doesn't matter, the
 /// item is made larger first, and negated then.
-constexpr bool is_in_item(const set_item &item, char32_t c, bool folds) {
+NOTRE_PER_PROCESSOR constexpr bool is_in_item(const set_item &item, char32_t c,
+                                              bool folds) {
   const bool found =
       item.kind >= item_kind::property
           ? item.has(c, folds)
@@ -59,7 +60,8 @@ constexpr bool is_in_item(const set_item &item, char32_t c, bool folds) {
 }
 
 /// Whether set number me of a pattern has the character.
-constexpr bool is_in_set(const program &code, int me, char32_t c, bool folds) {
+NOTRE_PER_PROCESSOR constexpr bool is_in_set(const program &code, int me,
+                                             char32_t c, bool folds) {
   const char_set &set = code.sets[me];
   bool found = false;
   for (int i = set.first; i < set.first + set.count && !found; ++i) {

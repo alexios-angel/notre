@@ -109,7 +109,7 @@ inline constexpr bool is_utf8 = std::is_same_v<It, utf8_iterator>;
 template <typename It> inline constexpr bool is_utf8 = false;
 #endif
 
-template <typename It, typename End> struct subject {
+template <typename It, typename End> struct NOTRE_PER_PROCESSOR subject {
   using iterator = It;
 
   It begin; ///< where the text begins

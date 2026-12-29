@@ -51,6 +51,13 @@ foreach(name needles searching)
     target_compile_options(test-${name}-avx2 PRIVATE -mavx2)
   endif()
 endforeach()
+if(NOTRE_RUNS_AVX2)
+  add_library(names-avx2 OBJECT flags/names.cpp)
+  target_link_libraries(names-avx2 PRIVATE notre)
+  target_compile_options(names-avx2 PRIVATE -mavx2)
+  add_program(test-names flags/names.cpp $<TARGET_OBJECTS:names-avx2>)
+  target_compile_options(test-names PRIVATE -mno-avx2) # if all files have it
+endif()
 
 # One program with files of both standards.
 if(CMAKE_CXX_STANDARD EQUAL 20 AND NOT MSVC)

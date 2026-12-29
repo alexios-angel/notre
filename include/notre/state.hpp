@@ -28,7 +28,8 @@ template <typename It> struct group_list<It, 0> {
 
 /// How far a match has come. The place alone is enough to go back to where no
 /// group has changed.
-template <typename It, int Groups> struct state : group_list<It, Groups> {
+template <typename It, int Groups>
+struct NOTRE_PER_PROCESSOR state : group_list<It, Groups> {
   It here;
 
   operator It() const { return here; }

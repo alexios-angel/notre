@@ -45,7 +45,7 @@ struct class_ranges {
 };
 
 /// Gives the characters of a class.
-constexpr class_ranges ranges_of(char_class which) {
+NOTRE_PER_PROCESSOR constexpr class_ranges ranges_of(char_class which) {
   switch (which) {
   case char_class::digit:
     return {1, {{U'0', U'9'}}};

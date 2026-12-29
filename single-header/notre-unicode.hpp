@@ -545,6 +545,25 @@ constexpr bool is_constant_evaluated() noexcept {
 #define NOTRE_WHOLE NOTRE_FORCE_INLINE
 #endif
 
+// A program can have files that were compiled with different flags. Where two
+// of them have a function of one name, the linker keeps only one. So a file for
+// every processor could get code from a file for AVX2. That is why the flags
+// are in the names of all functions that match, or of a type in them. They are
+// not in the types of results, which files may want to give to each other.
+#ifndef __GNUC__
+#define NOTRE_PER_PROCESSOR
+#elif defined(NOTRE_NO_SIMD)
+#define NOTRE_PER_PROCESSOR __attribute__((abi_tag("no_simd")))
+#elif defined(__AVX512F__)
+#define NOTRE_PER_PROCESSOR __attribute__((abi_tag("avx512")))
+#elif defined(__AVX2__)
+#define NOTRE_PER_PROCESSOR __attribute__((abi_tag("avx2")))
+#elif defined(__AVX__)
+#define NOTRE_PER_PROCESSOR __attribute__((abi_tag("avx")))
+#else
+#define NOTRE_PER_PROCESSOR
+#endif
+
 #endif
 
 // The options of a match, which are types. They stand behind the pattern:
@@ -656,7 +675,7 @@ struct class_ranges {
 };
 
 /// Gives the characters of a class.
-constexpr class_ranges ranges_of(char_class which) {
+NOTRE_PER_PROCESSOR constexpr class_ranges ranges_of(char_class which) {
   switch (which) {
   case char_class::digit:
     return {1, {{U'0', U'9'}}};
@@ -966,7 +985,7 @@ constexpr bool is_same(char32_t one, char32_t other, bool folds) {
   return one == other || (folds && one == other_case(other));
 }
 
-constexpr bool is_in_class(char_class which, char32_t c) {
+NOTRE_PER_PROCESSOR constexpr bool is_in_class(char_class which, char32_t c) {
   const class_ranges all = ranges_of(which);
   for (int i = 0; i < all.count; ++i) {
     if (c >= all.ranges[i].low && c <= all.ranges[i].high) {
@@ -977,7 +996,7 @@ constexpr bool is_in_class(char_class which, char32_t c) {
 }
 
 /// Whether an item names the character, before it is negated.
-constexpr bool names(const set_item &item, char32_t c) {
+NOTRE_PER_PROCESSOR constexpr bool names(const set_item &item, char32_t c) {
   return item.kind == item_kind::range
              ? c >= item.low && c <= item.high
              : is_in_class(static_cast<char_class>(item.low), c);
@@ -985,7 +1004,8 @@ constexpr bool names(const set_item &item, char32_t c) {
 
 /// Whether an item of a set has the character. When case doesn't matter, the
 /// item is made larger first, and negated then.
-constexpr bool is_in_item(const set_item &item, char32_t c, bool folds) {
+NOTRE_PER_PROCESSOR constexpr bool is_in_item(const set_item &item, char32_t c,
+                                              bool folds) {
   const bool found =
       item.kind >= item_kind::property
           ? item.has(c, folds)
@@ -994,7 +1014,8 @@ constexpr bool is_in_item(const set_item &item, char32_t c, bool folds) {
 }
 
 /// Whether set number me of a pattern has the character.
-constexpr bool is_in_set(const program &code, int me, char32_t c, bool folds) {
+NOTRE_PER_PROCESSOR constexpr bool is_in_set(const program &code, int me,
+                                             char32_t c, bool folds) {
   const char_set &set = code.sets[me];
   bool found = false;
   for (int i = set.first; i < set.first + set.count && !found; ++i) {
@@ -4508,7 +4529,7 @@ template <const auto &P> using ast = row_inside<P, P.count.nodes - 1, false>;
 // The other way: from types to the parts of a pattern
 
 /// Stands for a pattern that was read.
-template <const auto &P> struct parsed {};
+template <const auto &P> struct NOTRE_PER_PROCESSOR parsed {};
 template <typename T> constexpr void add_one(builder &out) {
   add_type(out, T{});
 }
@@ -5585,7 +5606,7 @@ inline constexpr int slots_at_first = 1024;
 
 /// Elements that become more when they are needed. They have to be released at
 /// the end, because C++17 allows no destructor while compiling.
-template <typename T, int First> class memory {
+template <typename T, int First> class NOTRE_PER_PROCESSOR memory {
   T first[First]{};
   std::ptrdiff_t room{First};
 
@@ -5667,7 +5688,7 @@ private:
 
 namespace notre::detail {
 
-class failures {
+class NOTRE_PER_PROCESSOR failures {
   /// How often a search may go back before remembering is worth the time. Each
   /// place where it begins allows for a few more.
   static constexpr int patience = 1000;
@@ -5785,7 +5806,8 @@ template <typename It> struct group_list<It, 0> {
 
 /// How far a match has come. The place alone is enough to go back to where no
 /// group has changed.
-template <typename It, int Groups> struct state : group_list<It, Groups> {
+template <typename It, int Groups>
+struct NOTRE_PER_PROCESSOR state : group_list<It, Groups> {
   It here;
 
   operator It() const { return here; }
@@ -6136,7 +6158,7 @@ inline constexpr bool is_utf8 = std::is_same_v<It, utf8_iterator>;
 template <typename It> inline constexpr bool is_utf8 = false;
 #endif
 
-template <typename It, typename End> struct subject {
+template <typename It, typename End> struct NOTRE_PER_PROCESSOR subject {
   using iterator = It;
 
   It begin; ///< where the text begins
@@ -6324,7 +6346,7 @@ template <typename It> struct slot {
 /// differs between C++17 and C++20. A program may have files of both, so the
 /// number belongs to the type.
 template <typename It, int First = slots_at_first>
-class registers : public memory<slot<It>, First> {
+class NOTRE_PER_PROCESSOR registers : public memory<slot<It>, First> {
   using memory<slot<It>, First>::all;
   using number = std::ptrdiff_t;
 
@@ -9008,7 +9030,7 @@ constexpr simple_set simplify(const byte_set &set) {
 
 /// Tests for the set of these four words. A character has to be below 256.
 template <std::uint64_t A, std::uint64_t B, std::uint64_t C, std::uint64_t D>
-struct byte_test {
+struct NOTRE_PER_PROCESSOR byte_test {
   static constexpr byte_set set{{A, B, C, D}};
   static constexpr simple_set in = simplify(set);
   static constexpr simple_set out =
@@ -10085,10 +10107,6 @@ private:
 // Looks for needles in a text at run time, at all places of a block at once. A
 // block has 32 bytes where the compiler may use AVX2, else 16. NOTRE_NO_SIMD
 // asks for blocks of one byte, which some compilers get anyway.
-//
-// A program can have files that were compiled with different flags, but all of
-// its functions with one name have to be alike. So the width of a block is part
-// of their names.
 
 namespace notre::detail {
 
@@ -10188,7 +10206,8 @@ constexpr test_kind kind_of(const needle_plan &plan) {
 /// The needles of a plan without the rest of it. They are so small that a call
 /// can have them in registers: a table for each pattern would need a name with
 /// the whole pattern in it, and object files are full of such names.
-template <int Count, int Size, test_kind Kind> struct needle_set {
+template <int Count, int Size, test_kind Kind>
+struct NOTRE_PER_PROCESSOR needle_set {
   needle_test tests[Count * Size];
   int longest; ///< the largest offset
 

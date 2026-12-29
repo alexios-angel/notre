@@ -24,7 +24,7 @@ template <typename It> struct slot {
 /// differs between C++17 and C++20. A program may have files of both, so the
 /// number belongs to the type.
 template <typename It, int First = slots_at_first>
-class registers : public memory<slot<It>, First> {
+class NOTRE_PER_PROCESSOR registers : public memory<slot<It>, First> {
   using memory<slot<It>, First>::all;
   using number = std::ptrdiff_t;
 

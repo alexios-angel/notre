@@ -15,7 +15,7 @@
 
 namespace notre::detail {
 
-class failures {
+class NOTRE_PER_PROCESSOR failures {
   /// How often a search may go back before remembering is worth the time. Each
   /// place where it begins allows for a few more.
   static constexpr int patience = 1000;

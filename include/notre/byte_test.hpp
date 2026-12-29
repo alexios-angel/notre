@@ -172,7 +172,7 @@ constexpr simple_set simplify(const byte_set &set) {
 
 /// Tests for the set of these four words. A character has to be below 256.
 template <std::uint64_t A, std::uint64_t B, std::uint64_t C, std::uint64_t D>
-struct byte_test {
+struct NOTRE_PER_PROCESSOR byte_test {
   static constexpr byte_set set{{A, B, C, D}};
   static constexpr simple_set in = simplify(set);
   static constexpr simple_set out =

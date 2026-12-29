@@ -281,7 +281,7 @@ template <const auto &P> using ast = row_inside<P, P.count.nodes - 1, false>;
 // The other way: from types to the parts of a pattern
 
 /// Stands for a pattern that was read.
-template <const auto &P> struct parsed {};
+template <const auto &P> struct NOTRE_PER_PROCESSOR parsed {};
 template <typename T> constexpr void add_one(builder &out) {
   add_type(out, T{});
 }

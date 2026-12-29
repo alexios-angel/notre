@@ -22,7 +22,7 @@ inline constexpr int slots_at_first = 1024;
 
 /// Elements that become more when they are needed. They have to be released at
 /// the end, because C++17 allows no destructor while compiling.
-template <typename T, int First> class memory {
+template <typename T, int First> class NOTRE_PER_PROCESSOR memory {
   T first[First]{};
   std::ptrdiff_t room{First};
 

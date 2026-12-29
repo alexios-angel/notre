@@ -11,10 +11,6 @@
 // Looks for needles in a text at run time, at all places of a block at once. A
 // block has 32 bytes where the compiler may use AVX2, else 16. NOTRE_NO_SIMD
 // asks for blocks of one byte, which some compilers get anyway.
-//
-// A program can have files that were compiled with different flags, but all of
-// its functions with one name have to be alike. So the width of a block is part
-// of their names.
 
 namespace notre::detail {
 
@@ -114,7 +110,8 @@ constexpr test_kind kind_of(const needle_plan &plan) {
 /// The needles of a plan without the rest of it. They are so small that a call
 /// can have them in registers: a table for each pattern would need a name with
 /// the whole pattern in it, and object files are full of such names.
-template <int Count, int Size, test_kind Kind> struct needle_set {
+template <int Count, int Size, test_kind Kind>
+struct NOTRE_PER_PROCESSOR needle_set {
   needle_test tests[Count * Size];
   int longest; ///< the largest offset
 
