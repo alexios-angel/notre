@@ -46,19 +46,6 @@ struct compiled {
     }
   }
 
-  /// Looks for a place that matches. Gives it back in start.
-  NOTRE_FLATTEN bool search(spot &at, iterator &start) const {
-    for (start = simple.text.from;; ++start) {
-      at = begin_at(start);
-      if (match(at)) {
-        return true;
-      }
-      if (start == simple.text.end) {
-        return false;
-      }
-    }
-  }
-
 private:
   // Steps: parts with one way through them
 

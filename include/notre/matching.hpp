@@ -2,8 +2,8 @@
 #define NOTRE__MATCHING__HPP
 
 #include "callouts.hpp"
-#include "compiled.hpp"
 #include "return_type.hpp"
+#include "searching.hpp"
 #include "table.hpp"
 
 // Finds a pattern in a subject, and makes the result that the user gets.
@@ -119,7 +119,13 @@ NOTRE_FORCE_INLINE void find_compiled(Result &result, const Text &text) {
   const code all{{text}};
   auto start = text.from;
   auto at = code::begin_at(start);
-  if (What == goal::search ? all.search(at, start) : all.match(at)) {
+  bool found = false;
+  if constexpr (What == goal::search) {
+    found = searcher<pattern::table, Mode, Text>{all}.search(at, start);
+  } else {
+    found = all.match(at);
+  }
+  if (found) {
     pattern::fill(result, start, at, typename pattern::group_indices());
   }
 }
