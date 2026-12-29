@@ -12,11 +12,17 @@ check::statement::statement(const char *in_file, int in_line,
   last = &next;
 }
 
-int main() {
+/// With any argument it says each statement before it runs, so that one sees
+/// which of them never ends.
+int main(int argc, char **) {
   int count = 0;
   int wrong = 0;
   for (const check::statement *one = first; one != nullptr; one = one->next) {
     ++count;
+    if (argc > 1) {
+      std::printf("%s:%d\n", one->file, one->line);
+      std::fflush(stdout);
+    }
     if (one->holds())
       continue;
     ++wrong;

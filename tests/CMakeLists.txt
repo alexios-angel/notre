@@ -23,7 +23,7 @@ function(add_program name source)
   add_executable(${name} ${source})
   target_link_libraries(${name} PRIVATE notre ${ARGN})
   set_warnings(${name})
-  add_test(NAME ${name} COMMAND ${name})
+  add_test(NAME ${name} COMMAND ${name} --verbose)
   set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 77)
 endfunction()
 
