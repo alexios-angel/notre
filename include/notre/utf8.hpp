@@ -20,10 +20,10 @@ namespace notre {
 struct utf8_iterator {
   using self_type = utf8_iterator;
   using value_type = char8_t;
-  using reference = char8_t;
+  using reference = char32_t; // which isn't a reference to anything
   using pointer = const char8_t *;
   using iterator_category = std::bidirectional_iterator_tag;
-  using difference_type = int;
+  using difference_type = std::ptrdiff_t;
 
   /// The end of any text, as each iterator knows its own.
   struct sentinel {
@@ -32,7 +32,7 @@ struct utf8_iterator {
     using reference = char8_t &;
     using pointer = const char8_t *;
     using iterator_category = std::bidirectional_iterator_tag;
-    using difference_type = int;
+    using difference_type = std::ptrdiff_t;
 
     // Nobody calls these, but std::make_reverse_iterator() wants them to exist.
     self_type &operator++() noexcept;

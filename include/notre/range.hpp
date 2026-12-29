@@ -68,7 +68,7 @@ template <typename Range, typename RE> struct multi_subject_range {
     using iterator_category = std::forward_iterator_tag;
     using reference = const value_type &;
     using pointer = const value_type *;
-    using difference_type = int;
+    using difference_type = std::ptrdiff_t;
 
     first_type first{};
     last_type last{};

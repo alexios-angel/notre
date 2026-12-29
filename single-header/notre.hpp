@@ -5486,7 +5486,7 @@ class failures {
 
   const program &code;
   memory<std::uint64_t, 64> bits;
-  int tries{0};
+  std::int64_t tries{0};
 
 public:
   int loops{0}; ///< how many the pattern has, or 0 if nothing is remembered
@@ -5678,10 +5678,10 @@ namespace notre {
 struct utf8_iterator {
   using self_type = utf8_iterator;
   using value_type = char8_t;
-  using reference = char8_t;
+  using reference = char32_t; // which isn't a reference to anything
   using pointer = const char8_t *;
   using iterator_category = std::bidirectional_iterator_tag;
-  using difference_type = int;
+  using difference_type = std::ptrdiff_t;
 
   /// The end of any text, as each iterator knows its own.
   struct sentinel {
@@ -5690,7 +5690,7 @@ struct utf8_iterator {
     using reference = char8_t &;
     using pointer = const char8_t *;
     using iterator_category = std::bidirectional_iterator_tag;
-    using difference_type = int;
+    using difference_type = std::ptrdiff_t;
 
     // Nobody calls these, but std::make_reverse_iterator() wants them to exist.
     self_type &operator++() noexcept;
@@ -5861,7 +5861,7 @@ struct zero_terminated_string_end_iterator {
   using reference = char &;
   using pointer = const char *;
   using iterator_category = std::bidirectional_iterator_tag;
-  using difference_type = int;
+  using difference_type = std::ptrdiff_t;
 
   // Nobody calls these, but std::make_reverse_iterator() wants them to exist.
   self_type &operator++() noexcept;
@@ -10318,7 +10318,7 @@ struct search_state {
   using iterator_category = std::forward_iterator_tag;
   using pointer = void;
   using reference = const value_type &;
-  using difference_type = int;
+  using difference_type = std::ptrdiff_t;
 
   BeginIterator orig_begin{};
   BeginIterator current{}; ///< where the search goes on
@@ -10529,7 +10529,7 @@ template <typename Range, typename RE> struct multi_subject_range {
     using iterator_category = std::forward_iterator_tag;
     using reference = const value_type &;
     using pointer = const value_type *;
-    using difference_type = int;
+    using difference_type = std::ptrdiff_t;
 
     first_type first{};
     last_type last{};
@@ -10954,7 +10954,7 @@ constexpr auto iterator =
     detail::regex_for<input, iterator_method, singleline, Modifiers...>();
 
 /// The end of every iterator.
-NOTRE_EXPORT constexpr auto sentinel = regex_end_iterator();
+NOTRE_EXPORT inline constexpr auto sentinel = regex_end_iterator();
 
 // The same functions for texts with lines: ^ and $ match at the begin and end
 // of each line, and . doesn't match a line end.
@@ -11000,7 +11000,7 @@ constexpr auto multiline_iterator =
     detail::regex_for<input, iterator_method, multiline, Modifiers...>();
 
 /// The same as sentinel.
-NOTRE_EXPORT constexpr auto multiline_sentinel = regex_end_iterator();
+NOTRE_EXPORT inline constexpr auto multiline_sentinel = regex_end_iterator();
 
 /// Gives a pattern as an object, which has all functions as members:
 /// re<"[a-z]+">().match("abc").

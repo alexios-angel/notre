@@ -80,7 +80,7 @@ struct search_state {
   using iterator_category = std::forward_iterator_tag;
   using pointer = void;
   using reference = const value_type &;
-  using difference_type = int;
+  using difference_type = std::ptrdiff_t;
 
   BeginIterator orig_begin{};
   BeginIterator current{}; ///< where the search goes on

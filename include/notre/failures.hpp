@@ -23,7 +23,7 @@ class failures {
 
   const program &code;
   memory<std::uint64_t, 64> bits;
-  int tries{0};
+  std::int64_t tries{0};
 
 public:
   int loops{0}; ///< how many the pattern has, or 0 if nothing is remembered

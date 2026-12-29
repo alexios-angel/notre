@@ -61,7 +61,7 @@ constexpr auto iterator =
     detail::regex_for<input, iterator_method, singleline, Modifiers...>();
 
 /// The end of every iterator.
-NOTRE_EXPORT constexpr auto sentinel = regex_end_iterator();
+NOTRE_EXPORT inline constexpr auto sentinel = regex_end_iterator();
 
 // The same functions for texts with lines: ^ and $ match at the begin and end
 // of each line, and . doesn't match a line end.
@@ -107,7 +107,7 @@ constexpr auto multiline_iterator =
     detail::regex_for<input, iterator_method, multiline, Modifiers...>();
 
 /// The same as sentinel.
-NOTRE_EXPORT constexpr auto multiline_sentinel = regex_end_iterator();
+NOTRE_EXPORT inline constexpr auto multiline_sentinel = regex_end_iterator();
 
 /// Gives a pattern as an object, which has all functions as members:
 /// re<"[a-z]+">().match("abc").

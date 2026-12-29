@@ -1,7 +1,9 @@
 #include <notre.hpp>
 
+#include <iterator>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 #include "check.hpp"
@@ -59,6 +61,17 @@ constexpr bool keeps_match() {
 }
 
 CHECK(keeps_match());
+
+// A text can have more matches, and more characters, than an int can count.
+template <typename Iterator>
+inline constexpr bool counts_all =
+    std::is_same_v<typename std::iterator_traits<Iterator>::difference_type,
+                   std::ptrdiff_t>;
+static_assert(counts_all<decltype(notre::search_all<pattern>("").begin())>);
+static_assert(counts_all<decltype(notre::split<pattern>("").begin())>);
+#if __cpp_char8_t
+static_assert(counts_all<notre::utf8_iterator>);
+#endif
 
 static constexpr std::string_view lines[]{"x", "12", "y", "34"};
 

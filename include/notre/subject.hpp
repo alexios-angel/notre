@@ -23,7 +23,7 @@ struct zero_terminated_string_end_iterator {
   using reference = char &;
   using pointer = const char *;
   using iterator_category = std::bidirectional_iterator_tag;
-  using difference_type = int;
+  using difference_type = std::ptrdiff_t;
 
   // Nobody calls these, but std::make_reverse_iterator() wants them to exist.
   self_type &operator++() noexcept;
