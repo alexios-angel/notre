@@ -8,5 +8,4 @@ include/ctll/fixed_string.hpp
 include/notre/assert.hpp
 include/notre/debug.hpp
 include/notre/diagnostics.hpp
-include/notre/utf8.hpp
 include/notre/utility.hpp

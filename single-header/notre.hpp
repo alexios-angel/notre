@@ -5846,258 +5846,186 @@ private:
 #ifndef NOTRE__SUBJECT__HPP
 #define NOTRE__SUBJECT__HPP
 
-#ifndef NOTRE__UTF8__HPP
-#define NOTRE__UTF8__HPP
+#ifndef NOTRE_UTF8_HPP
+#define NOTRE_UTF8_HPP
 
 #if defined(__cpp_char8_t) && __cpp_char8_t >= 201811
+
 
 #ifndef NOTRE_IN_A_MODULE
 #include <string_view>
 #endif
 
-#if defined(__cpp_char8_t) &&__cpp_lib_char8_t >= 201811L
+#if __cpp_lib_char8_t >= 201811L
 #define NOTRE_ENABLE_UTF8_RANGE
-#endif
-
-#if defined(__cpp_impl_three_way_comparison) && (__cpp_impl_three_way_comparison >= 201907L)
-#define NOTRE_NO_NEED_FOR_ADDITIONAL_COMPARISONS
 #endif
 
 namespace notre {
 
+/// Goes over the characters of a text in UTF-8. What is wrong there reads as
+/// U+FFFD. Two of these compare as the pointers that they convert to.
 struct utf8_iterator {
-	using self_type = utf8_iterator;
-	using value_type = char8_t;
-	using reference = char8_t;
-	using pointer = const char8_t *;
-	using iterator_category = std::bidirectional_iterator_tag;
-	using difference_type = int;
-	
-	struct sentinel {
-		// this is here only because I want to support std::make_reverse_iterator
-		using self_type = sentinel;
-		using value_type = char8_t;
-		using reference = char8_t &;
-		using pointer = const char8_t *;
-		using iterator_category = std::bidirectional_iterator_tag;
-		using difference_type = int;
-		
-		// it's just sentinel it won't be ever called
-		auto operator++() noexcept -> self_type &;
-		auto operator++(int) noexcept -> self_type;
-		auto operator--() noexcept -> self_type &;
-		auto operator--(int) noexcept -> self_type;
-		friend auto operator==(self_type, self_type) noexcept -> bool;
-		auto operator*() noexcept -> reference;
-		
-		friend constexpr auto operator==(self_type, const char8_t * other_ptr) noexcept {
-			return *other_ptr == char8_t{0};
-		}
-#ifndef NOTRE_NO_NEED_FOR_ADDITIONAL_COMPARISONS		
-		friend constexpr auto operator!=(self_type, const char8_t * other_ptr) noexcept {
-			return *other_ptr != char8_t{0};
-		}
-		
-		friend constexpr auto operator==(const char8_t * other_ptr, self_type) noexcept {
-			return *other_ptr == char8_t{0};
-		}
+  using self_type = utf8_iterator;
+  using value_type = char8_t;
+  using reference = char8_t;
+  using pointer = const char8_t *;
+  using iterator_category = std::bidirectional_iterator_tag;
+  using difference_type = int;
 
-		friend constexpr auto operator!=(const char8_t * other_ptr, self_type) noexcept {
-			return *other_ptr != char8_t{0};
-		}
-#endif
-	};
-	
-	const char8_t * ptr{nullptr};
-	const char8_t * end{nullptr};
-#ifndef NOTRE_NO_NEED_FOR_ADDITIONAL_COMPARISONS
-	constexpr friend bool operator!=(const utf8_iterator & lhs, sentinel) {
-		return lhs.ptr < lhs.end;
-	}
-	
-	constexpr friend bool operator!=(const utf8_iterator & lhs, const char8_t * rhs) {
-		return lhs.ptr != rhs;
-	}
-	
-	constexpr friend bool operator!=(const utf8_iterator & lhs, const utf8_iterator & rhs) {
-		return lhs.ptr != rhs.ptr;
-	}
-#endif	
-	constexpr friend bool operator==(const utf8_iterator & lhs, sentinel) {
-		return lhs.ptr >= lhs.end;
-	}
-	
-	constexpr friend bool operator==(const utf8_iterator & lhs, const char8_t * rhs) {
-		return lhs.ptr == rhs;
-	}
-	
-	constexpr friend bool operator==(const utf8_iterator & lhs, const utf8_iterator & rhs) {
-		return lhs.ptr == rhs.ptr;
-	}
-	
-#ifndef NOTRE_NO_NEED_FOR_ADDITIONAL_COMPARISONS
-	constexpr friend bool operator!=(sentinel, const utf8_iterator & rhs) {
-		return rhs.ptr < rhs.end;
-	}
-	
-	constexpr friend bool operator!=(const char8_t * lhs, const utf8_iterator & rhs) {
-		return lhs != rhs.ptr;
-	}
-	
-	constexpr friend bool operator==(sentinel, const utf8_iterator & rhs) {
-		return rhs.ptr >= rhs.end;
-	}
-	
-	constexpr friend bool operator==(const char8_t * lhs, const utf8_iterator & rhs) {
-		return lhs == rhs.ptr;
-	}
-#endif
-	
-	
-	constexpr utf8_iterator & operator=(const char8_t * rhs) {
-		ptr = rhs;
-		return *this;
-	}
-	
-	constexpr operator const char8_t *() const noexcept {
-		return ptr;
-	}
-	
-	constexpr utf8_iterator & operator++() noexcept {
-		// the contant is mapping from first 5 bits of first code unit to length of UTF8 code point -1
-		// xxxxx -> yy (5 bits to 2 bits)
-		// 5 bits are 32 combination, and for each I need 2 bits, hence 64 bit constant
-		// (*ptr >> 2) & 0b111110 look at the left 5 bits ignoring the least significant
-		// & 0b11u  selects only needed two bits
-		// +1  because each iteration is at least one code unit forward
-		
-		// text may end in the middle of a character, so this stops at the end
-		
-		const auto length = static_cast<std::ptrdiff_t>(((0x3A55000000000000ull >> ((*ptr >> 2) & 0b111110u)) & 0b11u) + 1);
-		ptr = end - ptr > length ? ptr + length : end;
-		return *this;
-	}
-	
-	constexpr utf8_iterator & operator--() noexcept {
-		if (ptr > end) {
-			ptr = end-1;
-		} else {
-			--ptr;
-		}
-		
-		while ((*ptr & 0b11000000u) == 0b10'000000) {
-			--ptr;
-		}
-		
-		return *this;
-	}
-	
-	constexpr utf8_iterator operator--(int) noexcept {
-		auto self = *this;
-		this->operator--();
-		return self;
-	}
-	
-	constexpr utf8_iterator operator++(int) noexcept {
-		auto self = *this;
-		this->operator++();
-		return self;
-	}
-	
-	constexpr utf8_iterator operator+(unsigned step) const noexcept {
-		utf8_iterator result = *this;
-		while (step > 0) {
-			++result;
-			step--;
-		}
-		return result;
-	}
-	
-	constexpr utf8_iterator operator-(unsigned step) const noexcept {
-		utf8_iterator result = *this;
-		while (step > 0) {
-			--result;
-			step--;
-		}
-		return result;
-	}
-	
-	constexpr char32_t operator*() const noexcept {
-		constexpr char32_t mojibake = 0xFFFDull;
-		
-		// quickpath
-		if (!(*ptr & 0b1000'0000u)) NOTRE_LIKELY {
-			return static_cast<char32_t>(*ptr);
-		}
- 
-		// calculate length based on first 5 bits
-		const unsigned length = ((0x3A55000000000000ull >> ((*ptr >> 2) & 0b111110u)) & 0b11u);
+  /// The end of any text, as each iterator knows its own.
+  struct sentinel {
+    using self_type = sentinel;
+    using value_type = char8_t;
+    using reference = char8_t &;
+    using pointer = const char8_t *;
+    using iterator_category = std::bidirectional_iterator_tag;
+    using difference_type = int;
 
-		// actual length is number + 1 bytes
-		
-		// length 0 here means it's a bad front unit
-		if (!length) NOTRE_UNLIKELY {
-			return mojibake;
-		}
+    // Nobody calls these, but std::make_reverse_iterator() wants them to exist.
+    self_type &operator++() noexcept;
+    self_type operator++(int) noexcept;
+    self_type &operator--() noexcept;
+    self_type operator--(int) noexcept;
+    reference operator*() noexcept;
+    friend bool operator==(self_type, self_type) noexcept;
 
-		// if part of the utf-8 sequence is past the end
-		if (((ptr + length) >= end)) NOTRE_UNLIKELY {
-			return mojibake;
-		}
-		
-		if ((ptr[1] & 0b1100'0000u) != 0b1000'0000) NOTRE_UNLIKELY {
-			return mojibake;
-		}
+    // A bare pointer knows no end but a zero.
+    friend constexpr bool operator==(self_type, const char8_t *at) noexcept {
+      return *at == 0;
+    }
+    friend constexpr bool operator==(const char8_t *at, self_type) noexcept {
+      return *at == 0;
+    }
+    friend constexpr bool operator!=(self_type, const char8_t *at) noexcept {
+      return *at != 0;
+    }
+    friend constexpr bool operator!=(const char8_t *at, self_type) noexcept {
+      return *at != 0;
+    }
 
-		const char8_t mask = static_cast<char8_t>(0b0011'1111u >> length);
-		
-		// length = 1 (2 bytes) mask = 0b0001'1111u
-		// length = 2 (3 bytes) mask = 0b0000'1111u
-		// length = 3 (4 bytes) mask = 0b0000'0111u
+    friend constexpr bool operator==(self_type,
+                                     const utf8_iterator &at) noexcept {
+      return at.ptr >= at.end;
+    }
+    friend constexpr bool operator==(const utf8_iterator &at,
+                                     self_type) noexcept {
+      return at.ptr >= at.end;
+    }
+    friend constexpr bool operator!=(self_type,
+                                     const utf8_iterator &at) noexcept {
+      return at.ptr < at.end;
+    }
+    friend constexpr bool operator!=(const utf8_iterator &at,
+                                     self_type) noexcept {
+      return at.ptr < at.end;
+    }
+  };
 
-		// remove utf8 front bits, get only significant part
-		// and add first trailing unit
+  const char8_t *ptr = nullptr;
+  const char8_t *end = nullptr;
 
-		char32_t result = static_cast<char32_t>((ptr[0] & mask) << 6u) | (ptr[1] & 0b0011'1111u);
+  constexpr utf8_iterator &operator=(const char8_t *other) noexcept {
+    ptr = other;
+    return *this;
+  }
+  constexpr operator const char8_t *() const noexcept { return ptr; }
 
-		// add rest of trailing units
-		if (length == 1) NOTRE_LIKELY {
-			return result;
-		}
+  /// Goes to the next character, or to the end when a character is cut off
+  /// there.
+  constexpr utf8_iterator &operator++() noexcept {
+    if (is_ascii(*ptr)) {
+      ++ptr;
+    } else {
+      const std::ptrdiff_t behind = count_behind(*ptr);
+      ptr = behind < end - ptr ? ptr + behind + 1 : end;
+    }
+    return *this;
+  }
+  constexpr utf8_iterator operator++(int) noexcept {
+    const utf8_iterator before = *this;
+    ++*this;
+    return before;
+  }
 
-		if ((ptr[2] & 0b1100'0000u) != 0b1000'0000) NOTRE_UNLIKELY {
-			return mojibake;
-		}
+  constexpr utf8_iterator &operator--() noexcept {
+    do {
+      --ptr;
+    } while (is_behind(*ptr));
+    return *this;
+  }
+  constexpr utf8_iterator operator--(int) noexcept {
+    const utf8_iterator before = *this;
+    --*this;
+    return before;
+  }
 
-		result = (result << 6) | (ptr[2] & 0b0011'1111u);
+  constexpr utf8_iterator operator+(unsigned count) const noexcept {
+    utf8_iterator result = *this;
+    for (; count != 0; --count) {
+      ++result;
+    }
+    return result;
+  }
+  constexpr utf8_iterator operator-(unsigned count) const noexcept {
+    utf8_iterator result = *this;
+    for (; count != 0; --count) {
+      --result;
+    }
+    return result;
+  }
 
-		if (length == 2) NOTRE_LIKELY {
-			return result;
-		}
+  constexpr char32_t operator*() const noexcept {
+    constexpr char32_t wrong = 0xFFFD;
+    if (is_ascii(*ptr)) {
+      return static_cast<char32_t>(*ptr);
+    }
+    const int behind = count_behind(*ptr);
+    if (behind == 0 || end - ptr <= behind) {
+      return wrong;
+    }
+    char32_t code = *ptr & (0x3FU >> static_cast<unsigned>(behind));
+    const auto add = [&](int i) {
+      code = (code << 6U) | (ptr[i] & 0x3FU);
+      return is_behind(ptr[i]);
+    };
+    const bool is_right =
+        add(1) && (behind < 2 || add(2)) && (behind < 3 || add(3));
+    return is_right ? code : wrong;
+  }
 
-		if ((ptr[3] & 0b1100'0000u) != 0b1000'0000) NOTRE_UNLIKELY {
-			return mojibake;
-		}
+private:
+  static constexpr bool is_ascii(char8_t unit) noexcept { return unit < 0x80U; }
 
-		return (result << 6) | (ptr[3] & 0b0011'1111u);
-	}
+  /// Whether a unit isn't the first one of a character.
+  static constexpr bool is_behind(char8_t unit) noexcept {
+    return (unit & 0xC0U) == 0x80U;
+  }
+
+  /// How many units follow the first one of a character. The number has two
+  /// bits for each value of the first unit's upper five.
+  static constexpr int count_behind(char8_t first) noexcept {
+    return static_cast<int>((0x3A55000000000000ULL >> ((first >> 2U) & 0x3EU)) &
+                            3U);
+  }
 };
 
 #ifdef NOTRE_ENABLE_UTF8_RANGE
+
+/// The characters of a text in UTF-8.
 struct utf8_range {
-	std::u8string_view range;
-	constexpr utf8_range(std::u8string_view r) noexcept: range{r} { }
-	
-	constexpr auto begin() const noexcept {
-		return utf8_iterator{range.data(), range.data() + range.size()};
-	}
-	constexpr auto end() const noexcept {
-		return utf8_iterator::sentinel{};
-	}
+  std::u8string_view range;
+
+  constexpr utf8_range(std::u8string_view text) noexcept : range(text) {}
+
+  constexpr utf8_iterator begin() const noexcept {
+    return {range.data(), range.data() + range.size()};
+  }
+  static constexpr utf8_iterator::sentinel end() noexcept { return {}; }
 };
+
 #endif
 
-}
+} // namespace notre
 
 #endif
 
