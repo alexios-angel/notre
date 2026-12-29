@@ -5848,6 +5848,9 @@ struct utf8_range {
 #ifndef NOTRE_IN_A_MODULE
 #include <cstddef>
 #include <type_traits>
+#ifdef _MSC_VER
+#include <memory> // for std::to_address()
+#endif
 #endif
 
 // The text in which a pattern is searched.
@@ -5920,6 +5923,20 @@ template <typename It, typename End> constexpr bool is_row_of_bytes() {
     return false;
 #endif
   }
+}
+
+/// The address of a place in a text that lies in one piece. The end of a text
+/// has one too, but no character there.
+template <typename It> constexpr auto address_of(const It &at) noexcept {
+#if defined(__cpp_lib_ranges)
+  if constexpr (std::contiguous_iterator<It>) {
+    return std::to_address(at);
+  } else {
+    return &*at;
+  }
+#else
+  return &*at;
+#endif
 }
 
 template <typename It> inline constexpr bool is_reverse = false;
@@ -6733,9 +6750,6 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
 #include <tuple>
 #include <type_traits>
 #include <utility>
-#ifdef _MSC_VER
-#include <memory>
-#endif
 #if __has_include(<charconv>)
 #include <charconv>
 #endif
@@ -6774,7 +6788,11 @@ public:
 
   /// The number of characters.
   constexpr size_t size() const noexcept {
-    return static_cast<size_t>(std::distance(all.begin, all.end));
+    // Without a text both are It(). Their distance is 0, but older versions of
+    // GCC's library say -512 for a deque, or end the program.
+    return all.is_set == 0
+               ? 0
+               : static_cast<size_t>(std::distance(all.begin, all.end));
   }
 
   /// The number of code units. In UTF-8 a character has up to four of them.
@@ -6786,8 +6804,8 @@ public:
     }
   }
 
-  /// The place of the first character in memory. The subject has to lie there
-  /// in one piece.
+  /// The place of the first character in memory, where the subject has to lie
+  /// in one piece. It is null if this isn't part of the match.
   constexpr const char_type *data() const noexcept {
     static_assert(is_random_access<Iterator> && !is_reverse<Iterator>,
                   "notre: only a match in contiguous text has a pointer to it");
@@ -6803,11 +6821,7 @@ public:
     } else if constexpr (std::is_pointer_v<Iterator>) {
       return all.begin;
     } else {
-#ifdef _MSC_VER
-      return std::to_address(all.begin);
-#else
-      return &*all.begin;
-#endif
+      return all.is_set != 0 ? address_of(all.begin) : nullptr;
     }
   }
 
@@ -6836,6 +6850,9 @@ public:
 
   /// A copy of the text.
   constexpr std::basic_string<char_type> to_string() const noexcept {
+    if (all.is_set == 0) {
+      return {};
+    }
     if constexpr (is_utf8<Iterator>) {
       return {data_unsafe(), unit_size()};
     } else {

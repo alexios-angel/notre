@@ -7,6 +7,9 @@
 #ifndef NOTRE_IN_A_MODULE
 #include <cstddef>
 #include <type_traits>
+#ifdef _MSC_VER
+#include <memory> // for std::to_address()
+#endif
 #endif
 
 // The text in which a pattern is searched.
@@ -79,6 +82,20 @@ template <typename It, typename End> constexpr bool is_row_of_bytes() {
     return false;
 #endif
   }
+}
+
+/// The address of a place in a text that lies in one piece. The end of a text
+/// has one too, but no character there.
+template <typename It> constexpr auto address_of(const It &at) noexcept {
+#if defined(__cpp_lib_ranges)
+  if constexpr (std::contiguous_iterator<It>) {
+    return std::to_address(at);
+  } else {
+    return &*at;
+  }
+#else
+  return &*at;
+#endif
 }
 
 template <typename It> inline constexpr bool is_reverse = false;
