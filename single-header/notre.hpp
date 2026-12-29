@@ -1313,6 +1313,21 @@ struct parser {
 #define NOTRE_UNLIKELY
 #endif
 
+// How far a match may go while the compiler does it. Compilers have limits of
+// their own, but their messages don't say what to do.
+#ifndef NOTRE_MAX_CONSTEXPR_STEPS
+#define NOTRE_MAX_CONSTEXPR_STEPS 50000
+#endif
+
+namespace notre {
+
+/// std::is_constant_evaluated() for C++17 too.
+constexpr bool is_constant_evaluated() noexcept {
+  return __builtin_is_constant_evaluated();
+}
+
+} // namespace notre
+
 #ifdef _MSC_VER
 #define NOTRE_FORCE_INLINE __forceinline
 #if __has_cpp_attribute(msvc::flatten)
@@ -4762,7 +4777,10 @@ struct utf8_iterator {
 		// & 0b11u  selects only needed two bits
 		// +1  because each iteration is at least one code unit forward
 		
-		ptr += ((0x3A55000000000000ull >> ((*ptr >> 2) & 0b111110u)) & 0b11u) + 1;
+		// text may end in the middle of a character, so this stops at the end
+		
+		const auto length = static_cast<std::ptrdiff_t>(((0x3A55000000000000ull >> ((*ptr >> 2) & 0b111110u)) & 0b11u) + 1);
+		ptr = end - ptr > length ? ptr + length : end;
 		return *this;
 	}
 	

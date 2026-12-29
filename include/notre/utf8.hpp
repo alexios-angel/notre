@@ -125,7 +125,10 @@ struct utf8_iterator {
 		// & 0b11u  selects only needed two bits
 		// +1  because each iteration is at least one code unit forward
 		
-		ptr += ((0x3A55000000000000ull >> ((*ptr >> 2) & 0b111110u)) & 0b11u) + 1;
+		// text may end in the middle of a character, so this stops at the end
+		
+		const auto length = static_cast<std::ptrdiff_t>(((0x3A55000000000000ull >> ((*ptr >> 2) & 0b111110u)) & 0b11u) + 1);
+		ptr = end - ptr > length ? ptr + length : end;
 		return *this;
 	}
 	

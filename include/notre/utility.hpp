@@ -28,6 +28,21 @@
 #define NOTRE_UNLIKELY
 #endif
 
+// How far a match may go while the compiler does it. Compilers have limits of
+// their own, but their messages don't say what to do.
+#ifndef NOTRE_MAX_CONSTEXPR_STEPS
+#define NOTRE_MAX_CONSTEXPR_STEPS 50000
+#endif
+
+namespace notre {
+
+/// std::is_constant_evaluated() for C++17 too.
+constexpr bool is_constant_evaluated() noexcept {
+  return __builtin_is_constant_evaluated();
+}
+
+} // namespace notre
+
 #ifdef _MSC_VER
 #define NOTRE_FORCE_INLINE __forceinline
 #if __has_cpp_attribute(msvc::flatten)
