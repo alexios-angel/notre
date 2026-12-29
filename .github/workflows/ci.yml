@@ -63,7 +63,7 @@ jobs:
           for standard in 17 $(test "$CXX" = g++-9 || echo 20); do
             cmake -B build/$standard $NOTRE_OPTIONS -DNOTRE_CXX_STANDARD=$standard -DCMAKE_CXX_STANDARD=$standard
             cmake --build build/$standard
-            ctest --test-dir build/$standard --output-on-failure
+            ctest --test-dir build/$standard --output-on-failure --timeout 300
           done
 
   newest:
@@ -76,6 +76,7 @@ jobs:
           - package: llvm
             cxx: opt/llvm/bin/clang++
             library: -stdlib=libc++
+            linker: -L/home/linuxbrew/.linuxbrew/opt/llvm/lib -Wl,-rpath,/home/linuxbrew/.linuxbrew/opt/llvm/lib
     name: the newest ${{ matrix.package }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -86,16 +87,19 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install --yes ninja-build
-      # Ubuntu's assembler is too old for this GCC.
+      # Ubuntu's assembler is too old for this GCC, and its CMake can't import std with it.
       - run: |
-          /home/linuxbrew/.linuxbrew/bin/brew install ${{ matrix.package }} binutils
+          /home/linuxbrew/.linuxbrew/bin/brew install ${{ matrix.package }} binutils cmake
           echo /home/linuxbrew/.linuxbrew/opt/binutils/bin >> $GITHUB_PATH
+          echo /home/linuxbrew/.linuxbrew/opt/cmake/bin >> $GITHUB_PATH
       - run: *both-standards
       - name: import notre
+        env:
+          LDFLAGS: ${{ matrix.linker }}
         run: |
           cmake -B build/module $NOTRE_OPTIONS -DNOTRE_MODULE=ON -DCMAKE_CXX_FLAGS=${{ matrix.library }}
           cmake --build build/module --target module
-          ctest --test-dir build/module --output-on-failure -R '^module$'
+          ctest --test-dir build/module --output-on-failure --timeout 300 -R '^module$'
 
   macos:
     strategy:
@@ -129,4 +133,4 @@ jobs:
           persist-credentials: false
       - run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=${{ matrix.toolset }}
-          cmake -B build %NOTRE_OPTIONS% -DNOTRE_CXX_STANDARD=20 -DCMAKE_CXX_STANDARD=20 -DCMAKE_CXX_COMPILER=cl && cmake --build build -- -k 0 && ctest --test-dir build --output-on-failure
+          cmake -B build %NOTRE_OPTIONS% -DNOTRE_CXX_STANDARD=20 -DCMAKE_CXX_STANDARD=20 -DCMAKE_CXX_COMPILER=cl && cmake --build build -- -k 0 && ctest --test-dir build --output-on-failure --timeout 300
