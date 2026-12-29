@@ -1,7 +1,6 @@
+#include "check.hpp"
 #include <notre-unicode.hpp>
 #include <string_view>
-#include "check.hpp"
-
 
 using namespace notre::literals;
 using namespace notre::test_literals;
@@ -13,23 +12,33 @@ using namespace std::string_view_literals;
 
 #define TEST_SEARCH(id, pattern, subject) CHECK(notre::search<pattern>(subject))
 
-#define TEST_NOT_MATCH(id, pattern, subject) CHECK(!notre::match<pattern>(subject))
+#define TEST_NOT_MATCH(id, pattern, subject)                                   \
+  CHECK(!notre::match<pattern>(subject))
 
-#define TEST_NOT_SEARCH(id, pattern, subject) CHECK(!notre::search<pattern>(subject))
+#define TEST_NOT_SEARCH(id, pattern, subject)                                  \
+  CHECK(!notre::search<pattern>(subject))
 
 #else
 
-#define TEST_MATCH(id, pattern, subject) static constexpr inline auto _ptn ## id = ctll::fixed_string(pattern); CHECK(notre::re<_ptn ## id>().match(subject))
+#define TEST_MATCH(id, pattern, subject)                                       \
+  static constexpr inline auto _ptn##id = ctll::fixed_string(pattern);         \
+  CHECK(notre::re<_ptn##id>().match(subject))
 
-#define TEST_SEARCH(id, pattern, subject) static constexpr inline auto _ptn ## id = ctll::fixed_string(pattern); CHECK(notre::re<_ptn ## id>().search(subject))
+#define TEST_SEARCH(id, pattern, subject)                                      \
+  static constexpr inline auto _ptn##id = ctll::fixed_string(pattern);         \
+  CHECK(notre::re<_ptn##id>().search(subject))
 
-#define TEST_NOT_MATCH(id, pattern, subject) static constexpr inline auto _ptn ## id = ctll::fixed_string(pattern); CHECK(!notre::re<_ptn ## id>().match(subject))
+#define TEST_NOT_MATCH(id, pattern, subject)                                   \
+  static constexpr inline auto _ptn##id = ctll::fixed_string(pattern);         \
+  CHECK(!notre::re<_ptn##id>().match(subject))
 
-#define TEST_NOT_SEARCH(id, pattern, subject) static constexpr inline auto _ptn ## id = ctll::fixed_string(pattern); CHECK(!notre::re<_ptn ## id>().search(subject))
+#define TEST_NOT_SEARCH(id, pattern, subject)                                  \
+  static constexpr inline auto _ptn##id = ctll::fixed_string(pattern);         \
+  CHECK(!notre::re<_ptn##id>().search(subject))
 #endif
 
-TEST_MATCH(1, "blabla","blabla");
-TEST_NOT_MATCH(2,"blabla","blabla2");
+TEST_MATCH(1, "blabla", "blabla");
+TEST_NOT_MATCH(2, "blabla", "blabla2");
 
 TEST_SEARCH(3, "", "abc");
 TEST_MATCH(4, "abc", "abc");
@@ -147,28 +156,13 @@ TEST_MATCH(97, "(?<name>abc)+", "abcabc");
 TEST_MATCH(98, "(?<name>abc)+", "abcabcabc");
 TEST_NOT_MATCH(99, "(?<name>abc)+", "name");
 
-
-
-
-
 TEST_MATCH(101, "^([0-9]+[a-z]+)+", "123abc456def");
-
-
 
 TEST_MATCH(102, "^([0-9]++[a-z]++)+", "123abc456def");
 
-
-
 TEST_SEARCH(103, "^([0-9]+?[a-z]+?)+", "123abc456def");
 
-
-
 TEST_MATCH(104, "^([0-9]+?[a-z]++)+", "123abc456def");
-
-
-
-
-
 
 TEST_MATCH(105, "^([a-z]+):\\g{1}$", "abc:abc"sv);
 
@@ -178,15 +172,9 @@ TEST_NOT_MATCH(108, "^([a-z]+)\\g{1}$", "abcabcd"sv);
 
 TEST_MATCH(109, "^([a-z]+)\\g{-1}$", "abcabc"sv);
 
-
 TEST_MATCH(110, "^(?<text>[a-z]+):\\g{text}$", "abc:abc"sv);
 
 TEST_MATCH(111, "^abc$", "abc");
-
-
-
-
-
 
 TEST_MATCH(112, "\\[\\]", "[]");
 
@@ -198,7 +186,6 @@ TEST_NOT_MATCH(116, "a++a", "aaa"sv);
 TEST_MATCH(117, "a++a*+", "aaa"sv);
 
 TEST_MATCH(118, "^(\\w+)", "WORD");
-
 
 TEST_MATCH(203, "(?=foo)foo", "foo");
 TEST_MATCH(204, "(?!notfoo)foo", "foo");
@@ -221,12 +208,12 @@ TEST_SEARCH(216, "(?<!a)b", "xb");
 TEST_SEARCH(217, "(?<!a)b", L"xb");
 TEST_SEARCH(218, "(?<!a)b", u8"xb");
 // TODO need to check this out...
-//TEST_NOT_SEARCH(219, u8"(?<!č)b", u8"čb");
-//TEST_SEARCH(220, u8"(?<=č)b", u8"čb");
+// TEST_NOT_SEARCH(219, u8"(?<!č)b", u8"čb");
+// TEST_SEARCH(220, u8"(?<=č)b", u8"čb");
 TEST_SEARCH(221, u8"(?<!ě)b", u8"čb");
 TEST_NOT_SEARCH(222, u8"(?<=ě)b", u8"čb");
 
-//atomic groups (yet unsupported)
+// atomic groups (yet unsupported)
 TEST_MATCH(223, "(?>abc)?", "abc");
 TEST_MATCH(224, "(?>abc)?", "");
 
@@ -235,10 +222,12 @@ TEST_MATCH(226, R"( ?\p{N})", " 1");
 TEST_MATCH(227, R"( ?\p{N}+)", " 1234");
 
 // issue #339 (rotate didn't rotate inside of selection)
-TEST_SEARCH(228, "(?<=ba|cd)s", "bas"); 
-TEST_NOT_SEARCH(229, "(?<!ba|cd)s", "bas"); // negative means both "ba|cd most not be there"
-TEST_SEARCH(230, "(?<=ba|cd)s", "cds"); 
-TEST_NOT_SEARCH(231, "(?<!ba|cd)s", "cds"); // negative means both "ba|cd most not be there"
+TEST_SEARCH(228, "(?<=ba|cd)s", "bas");
+TEST_NOT_SEARCH(229, "(?<!ba|cd)s",
+                "bas"); // negative means both "ba|cd most not be there"
+TEST_SEARCH(230, "(?<=ba|cd)s", "cds");
+TEST_NOT_SEARCH(231, "(?<!ba|cd)s",
+                "cds"); // negative means both "ba|cd most not be there"
 
 // issue #341 (negative empty set is any character)
 TEST_MATCH(232, "[^]", "a");
@@ -259,7 +248,8 @@ TEST_MATCH(242, "(?#only)", "");
 TEST_MATCH(243, "(a(?#x)b)c", "abc");
 TEST_MATCH(244, "a|(?#x)b", "b");
 TEST_MATCH(245, "a(?#[]{}(^$.*+?|\\)b", "ab"); // any special except close paren
-TEST_MATCH(246, "a(?#(inner)b", "ab"); // ends at the first close paren, no nesting
+TEST_MATCH(246, "a(?#(inner)b",
+           "ab"); // ends at the first close paren, no nesting
 TEST_NOT_MATCH(247, "(?#x)a", "b");
 TEST_MATCH(248, "#+", "###"); // literal hash still matches
 TEST_MATCH(249, "[#a]+", "a#a");
@@ -281,7 +271,7 @@ TEST_MATCH(260, "(?<P>P)", "P");
 TEST_MATCH(261, "(a)(?1)", "aa");
 TEST_NOT_MATCH(262, "(a)(?1)", "ab");
 TEST_MATCH(263, "([ab]c)(?1)", "acbc");
-TEST_MATCH(264, "(?2)(x)(b)", "bxb"); // forward reference
+TEST_MATCH(264, "(?2)(x)(b)", "bxb");  // forward reference
 TEST_MATCH(265, "(a)(b)(?-1)", "abb"); // relative behind
 TEST_MATCH(266, "(a)(b)(?-2)", "aba");
 TEST_MATCH(267, "(?+1)(q)", "qq"); // relative ahead
@@ -296,10 +286,10 @@ TEST_NOT_MATCH(275, "(a|ab)z(?1)c", "azabc"); // calls are atomic, like PCRE
 TEST_MATCH(276, "(ab)(?1)+", "ababab");
 TEST_MATCH(277, "(ab)c(?<=(?1)c)d", "abcd"); // call inside lookbehind
 TEST_NOT_MATCH(278, "(ab)c(?<=(?1)x)d", "abcd");
-TEST_MATCH(279, "(a)(?=(?1))aa", "aaa"); // call inside lookahead
-TEST_MATCH(280, "((?2)b|x)(a)", "aba"); // group 1 calls group 2
+TEST_MATCH(279, "(a)(?=(?1))aa", "aaa");    // call inside lookahead
+TEST_MATCH(280, "((?2)b|x)(a)", "aba");     // group 1 calls group 2
 TEST_MATCH(281, "(a)((?1)b)(?2)", "aabab"); // chained calls
-TEST_MATCH(282, "a&b", "a&b"); // literal ampersand still matches
+TEST_MATCH(282, "a&b", "a&b");              // literal ampersand still matches
 TEST_MATCH(283, "[&x]+", "x&x");
 
 #if NOTRE_CNTTP_COMPILER_CHECK
@@ -324,8 +314,10 @@ TEST_MATCH(290, "(x\\Ky)z(?1)", "xyzxy"); // \K inside a called group
 CHECK(notre::search<"foo\\Kbar">("xxfoobarxx"sv).to_view() == "bar"sv);
 CHECK(notre::match<"a\\Kb\\Kc">("abc"sv).to_view() == "c"sv);
 CHECK(notre::match<"(a)\\K(b)">("ab"sv).to_view() == "b"sv);
-CHECK(notre::match<"(a)\\K(b)">("ab"sv).get<1>() == "a"sv); // captures before \K survive
-CHECK(notre::match<"(?:a\\Kb|cd)">("cd"sv).to_view() == "cd"sv); // only the taken path applies
+CHECK(notre::match<"(a)\\K(b)">("ab"sv).get<1>() ==
+      "a"sv); // captures before \K survive
+CHECK(notre::match<"(?:a\\Kb|cd)">("cd"sv).to_view() ==
+      "cd"sv); // only the taken path applies
 CHECK(notre::search<"[0-9]+\\K[a-z]+">("123abc"sv).to_view() == "abc"sv);
 CHECK(notre::match<"abc\\K">("abc"sv).to_view().empty());
 #endif
@@ -334,24 +326,29 @@ CHECK(notre::match<"abc\\K">("abc"sv).to_view().empty());
 TEST_MATCH(291, "(a)?(?(1)b|c)", "ab");
 TEST_MATCH(292, "(a)?(?(1)b|c)", "c");
 TEST_NOT_MATCH(293, "(a)?(?(1)b|c)", "b"); // group unset, no-branch required
-TEST_NOT_MATCH(294, "(a)?(?(1)b|c)", "ac"); // backtracked (a)? leaves cond false
+TEST_NOT_MATCH(294, "(a)?(?(1)b|c)",
+               "ac");               // backtracked (a)? leaves cond false
 TEST_MATCH(295, "(a)?(?(1)b)", ""); // one branch, false condition matches empty
-TEST_MATCH(296, "(a)?(?(-1)b|c)", "ab"); // relative condition
+TEST_MATCH(296, "(a)?(?(-1)b|c)", "ab");      // relative condition
 TEST_MATCH(297, "(?<w>a)?(?(<w>)b|c)", "ab"); // named, angle form
-TEST_MATCH(298, "(?<w>a)?(?('w')b|c)", "c"); // named, quote form
-TEST_MATCH(299, "(?<w>a)?(?(w)b|c)", "ab"); // named, bare form
-TEST_MATCH(300, "(?(?=ab)a.|b.)", "ab"); // assertion condition
+TEST_MATCH(298, "(?<w>a)?(?('w')b|c)", "c");  // named, quote form
+TEST_MATCH(299, "(?<w>a)?(?(w)b|c)", "ab");   // named, bare form
+TEST_MATCH(300, "(?(?=ab)a.|b.)", "ab");      // assertion condition
 TEST_MATCH(301, "(?(?=ab)a.|b.)", "bx");
 TEST_MATCH(302, "(?(?!ab)b.|a.)", "ab");
 TEST_MATCH(303, "a(?(?<=a)b|c)", "ab"); // lookbehind condition
 TEST_MATCH(304, "x(?(?<=a)b|c)", "xc");
-TEST_MATCH(305, "(?(DEFINE)(?<digit>[0-9]))(?&digit)+", "123"); // define and call
+TEST_MATCH(305, "(?(DEFINE)(?<digit>[0-9]))(?&digit)+",
+           "123"); // define and call
 TEST_NOT_MATCH(306, "(?(DEFINE)(?<digit>[0-9]))(?&digit)+", "12a");
 TEST_MATCH(307, "(?(DEFINE)(?<d>x))y", "y"); // DEFINE body never executes
-TEST_MATCH(308, "(?(DEFINE)(?<d>[0-9])(?<pair>(?&d)(?&d)))(?&pair)-(?&pair)", "12-34");
-TEST_MATCH(309, "(a)?bx(?<=(?(1)bx|q))", "abx"); // conditional inside lookbehind
+TEST_MATCH(308, "(?(DEFINE)(?<d>[0-9])(?<pair>(?&d)(?&d)))(?&pair)-(?&pair)",
+           "12-34");
+TEST_MATCH(309, "(a)?bx(?<=(?(1)bx|q))",
+           "abx");                        // conditional inside lookbehind
 TEST_MATCH(310, "(a)(?(1)b)+c", "abbbc"); // quantified conditional
-TEST_MATCH(311, "(\")?(?(1)[^\"]*\"|[a-z]+)", "\"hi there\""); // quoted-or-bare idiom
+TEST_MATCH(311, "(\")?(?(1)[^\"]*\"|[a-z]+)",
+           "\"hi there\""); // quoted-or-bare idiom
 TEST_MATCH(312, "(\")?(?(1)[^\"]*\"|[a-z]+)", "hi");
 TEST_NOT_MATCH(313, "(\")?(?(1)[^\"]*\"|[a-z]+)", "\"unterminated");
 

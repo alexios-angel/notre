@@ -4,7 +4,9 @@
 
 static constexpr auto pattern = ctll::fixed_string(L"[a-z]+");
 
-constexpr bool finds(const wchar_t *begin, const wchar_t *end) { return bool(notre::re<pattern>().search(begin, end)); }
+constexpr bool finds(const wchar_t *begin, const wchar_t *end) {
+  return bool(notre::re<pattern>().search(begin, end));
+}
 
 static constexpr wchar_t text[]{L"1abc"};
 

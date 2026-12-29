@@ -31,43 +31,44 @@ namespace ctll {
 
 // a structural key holding either a name or a number's decimal spelling
 struct callout_key {
-	char content[32]{};
-	size_t length{0};
+  char content[32]{};
+  size_t length{0};
 
-	template <size_t N> constexpr callout_key(const char (&name)[N]) noexcept {
-		static_assert(N - 1 <= 32, "callout names are limited to 32 characters");
-		for (size_t i = 0; i < N - 1; ++i) {
-			content[i] = name[i];
-		}
-		length = N - 1;
-	}
+  template <size_t N> constexpr callout_key(const char (&name)[N]) noexcept {
+    static_assert(N - 1 <= 32, "callout names are limited to 32 characters");
+    for (size_t i = 0; i < N - 1; ++i) {
+      content[i] = name[i];
+    }
+    length = N - 1;
+  }
 
-	constexpr callout_key(unsigned long long number) noexcept {
-		size_t digits = 1;
-		for (auto v = number; v >= 10; v /= 10) {
-			++digits;
-		}
-		length = digits;
-		for (size_t i = digits; i != 0; --i) {
-			content[i - 1] = static_cast<char>('0' + number % 10);
-			number /= 10;
-		}
-	}
+  constexpr callout_key(unsigned long long number) noexcept {
+    size_t digits = 1;
+    for (auto v = number; v >= 10; v /= 10) {
+      ++digits;
+    }
+    length = digits;
+    for (size_t i = digits; i != 0; --i) {
+      content[i - 1] = static_cast<char>('0' + number % 10);
+      number /= 10;
+    }
+  }
 
-	constexpr std::string_view view() const noexcept {
-		return std::string_view{content, length};
-	}
+  constexpr std::string_view view() const noexcept {
+    return std::string_view{content, length};
+  }
 };
 
 CTLL_EXPORT template <callout_key Key, auto Function> struct callout {
-	static constexpr callout_key key = Key;
+  static constexpr callout_key key = Key;
 
-	template <typename Data> static constexpr decltype(auto) invoke(const Data & data) {
-		return Function(data);
-	}
+  template <typename Data>
+  static constexpr decltype(auto) invoke(const Data &data) {
+    return Function(data);
+  }
 };
 
-}
+} // namespace ctll
 
 #endif
 

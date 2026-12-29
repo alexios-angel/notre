@@ -1,20 +1,18 @@
-#include <notre.hpp>
 #include "check.hpp"
+#include <notre.hpp>
 using namespace notre::test_literals;
 
-
 #if !NOTRE_CNTTP_COMPILER_CHECK
-#define NOTRE_TEST(pattern) static_assert(pattern ## _notre_test)
+#define NOTRE_TEST(pattern) static_assert(pattern##_notre_test)
 #else
 
 template <ctll::fixed_string input> constexpr bool test() {
-	constexpr auto _input = input;
-	return ctll::parser<notre::pcre, _input>::template correct_with<>;
+  constexpr auto _input = input;
+  return ctll::parser<notre::pcre, _input>::template correct_with<>;
 }
 
 #define NOTRE_TEST(pattern) static_assert(test<pattern>())
 #endif
-
 
 NOTRE_TEST("(tour|to|tournament)+\ntourna");
 NOTRE_TEST("(tour|to|tournament)+\ntourna");

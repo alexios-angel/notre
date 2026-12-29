@@ -4,7 +4,9 @@
 
 static constexpr auto pattern = ctll::fixed_string(".?|(..+?)\\g{1}+");
 
-constexpr bool is_prime(std::string_view input) { return !notre::match<pattern>(input); }
+constexpr bool is_prime(std::string_view input) {
+  return !notre::match<pattern>(input);
+}
 
 CHECK(!is_prime(""));
 CHECK(!is_prime("a"));

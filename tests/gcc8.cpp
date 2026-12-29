@@ -4,7 +4,8 @@
 
 #include "check.hpp"
 
-[[maybe_unused]] static constexpr ctll::fixed_string pattern = "([0-9]++),([a-z]++)";
+[[maybe_unused]] static constexpr ctll::fixed_string pattern =
+    "([0-9]++),([a-z]++)";
 
 constexpr bool match(std::string_view text) noexcept {
 #if NOTRE_CNTTP_COMPILER_CHECK

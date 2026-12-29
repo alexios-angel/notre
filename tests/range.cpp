@@ -7,7 +7,8 @@
 static constexpr auto pattern = ctll::fixed_string("(?<first>[0-9])[0-9]++");
 [[maybe_unused]] static constexpr auto name = ctll::fixed_string("first");
 
-// The numbers in a text, and the first digit of each by the group's name and by its number.
+// The numbers in a text, and the first digit of each by the group's name and by
+// its number.
 constexpr int sum_of_first_digits(std::string_view text) {
   int sum = 0;
 #if NOTRE_CNTTP_COMPILER_CHECK

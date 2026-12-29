@@ -1,43 +1,43 @@
-#include <notre.hpp>
-#include <notre-unicode.hpp>
-#include <string_view>
 #include "check.hpp"
-
+#include <notre-unicode.hpp>
+#include <notre.hpp>
+#include <string_view>
 
 template <typename T> struct identify;
 template <size_t N> struct number_id;
 
-
 #if !NOTRE_CNTTP_COMPILER_CHECK
-#define NOTRE_CREATE(pattern) (pattern ## _notre)
-#define NOTRE_SYNTAX(pattern) (pattern ## _notre_syntax)
-#define NOTRE_GEN(pattern) decltype(pattern ## _notre_gen)
+#define NOTRE_CREATE(pattern) (pattern##_notre)
+#define NOTRE_SYNTAX(pattern) (pattern##_notre_syntax)
+#define NOTRE_GEN(pattern) decltype(pattern##_notre_gen)
 
 #else
 
 template <ctll::fixed_string input> constexpr auto create() {
-	constexpr auto _input = input;
+  constexpr auto _input = input;
 
-	using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<notre::pcre_context<>>;
-	static_assert(tmp(), "Regular Expression contains syntax error.");
-	using re = decltype(front(typename tmp::output_type::stack_type()));
-	return notre::regular_expression(re());
+  using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::
+      template output<notre::pcre_context<>>;
+  static_assert(tmp(), "Regular Expression contains syntax error.");
+  using re = decltype(front(typename tmp::output_type::stack_type()));
+  return notre::regular_expression(re());
 }
 
 template <ctll::fixed_string input> constexpr bool syntax() {
-	constexpr auto _input = input;
+  constexpr auto _input = input;
 
-	return ctll::parser<notre::pcre, _input, notre::pcre_actions>::template correct_with<notre::pcre_context<>>;
+  return ctll::parser<notre::pcre, _input, notre::pcre_actions>::
+      template correct_with<notre::pcre_context<>>;
 }
 
 template <ctll::fixed_string input> constexpr auto gen() {
-	constexpr auto _input = input;
+  constexpr auto _input = input;
 
-	using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<notre::pcre_context<>>;
-	static_assert(tmp(), "Regular Expression contains syntax error.");
-	return typename tmp::output_type::stack_type();
+  using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::
+      template output<notre::pcre_context<>>;
+  static_assert(tmp(), "Regular Expression contains syntax error.");
+  return typename tmp::output_type::stack_type();
 }
-
 
 #define NOTRE_GEN(pattern) decltype(gen<pattern>())
 #define NOTRE_CREATE(pattern) create<pattern>()
@@ -48,7 +48,6 @@ template <ctll::fixed_string input> constexpr auto gen() {
 using namespace notre::literals;
 using namespace notre::test_literals;
 using namespace std::string_view_literals;
-
 
 // UTS #18 Level 1: RL1.1: Hex Notation
 CHECK(NOTRE_CREATE(U"\\u{1F92A}").match(U"🤪"));
@@ -91,12 +90,11 @@ CHECK(NOTRE_CREATE(U"\\p{age=10.0}").match(U"🤩"));
 CHECK(NOTRE_CREATE(U"\\p{block=misc_pictographs}").match(U"🎉"));
 CHECK(NOTRE_CREATE(U"\\p{scx=Hira}+").match(U"ゖ"));
 
-//identify<decltype(ctll::fixed_string{u8"ěščř"})> a;
-//identify<decltype(NOTRE_CREATE(u8"ěščř"))> i;
+// identify<decltype(ctll::fixed_string{u8"ěščř"})> a;
+// identify<decltype(NOTRE_CREATE(u8"ěščř"))> i;
 
-
-//identify<NOTRE_GEN(u8"a+")> a;
-//identify<NOTRE_GEN(u8"😍")> b;
+// identify<NOTRE_GEN(u8"a+")> a;
+// identify<NOTRE_GEN(u8"😍")> b;
 
 #if __cpp_char8_t
 CHECK(NOTRE_SYNTAX(u8"a+"));

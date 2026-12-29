@@ -1,30 +1,30 @@
 #define NOTRE_MSVC_GREEDY_WORKAROUND
 
+#include "check.hpp"
 #include <notre.hpp>
 #include <string_view>
-#include "check.hpp"
-
 
 #if !NOTRE_CNTTP_COMPILER_CHECK
-#define NOTRE_CREATE(pattern) (pattern ## _notre)
-#define NOTRE_SYNTAX(pattern) (pattern ## _notre_syntax)
+#define NOTRE_CREATE(pattern) (pattern##_notre)
+#define NOTRE_SYNTAX(pattern) (pattern##_notre_syntax)
 #else
 
 template <ctll::fixed_string input> constexpr auto create() {
-	constexpr auto _input = input;
-	
-	using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<notre::pcre_context<>>;
-	static_assert(tmp(), "Regular Expression contains syntax error.");
-	using re = decltype(front(typename tmp::output_type::stack_type()));
-	return notre::regular_expression(re());
+  constexpr auto _input = input;
+
+  using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::
+      template output<notre::pcre_context<>>;
+  static_assert(tmp(), "Regular Expression contains syntax error.");
+  using re = decltype(front(typename tmp::output_type::stack_type()));
+  return notre::regular_expression(re());
 }
 
 template <ctll::fixed_string input> constexpr bool syntax() {
-	constexpr auto _input = input;
-	
-	return ctll::parser<notre::pcre, _input, notre::pcre_actions>::template correct_with<notre::pcre_context<>>;
-}
+  constexpr auto _input = input;
 
+  return ctll::parser<notre::pcre, _input, notre::pcre_actions>::
+      template correct_with<notre::pcre_context<>>;
+}
 
 #define NOTRE_CREATE(pattern) create<pattern>()
 #define NOTRE_SYNTAX(pattern) syntax<pattern>()
@@ -157,32 +157,54 @@ CHECK(NOTRE_CREATE("(?<name>abc)+").match("abcabc"sv));
 CHECK(NOTRE_CREATE("(?<name>abc)+").match("abcabcabc"sv));
 CHECK(!NOTRE_CREATE("(?<name>abc)+").match("name"sv));
 
-CHECK(std::string_view{NOTRE_CREATE("^([a-z]+)").search("abcdef1234"sv)} == "abcdef"sv);
-CHECK(std::string_view{NOTRE_CREATE("^([a-z]+)1234").match("abcdef1234"sv)} == "abcdef1234"sv);
-CHECK(std::string_view{NOTRE_CREATE("^([a-z])").search("abcdef1234"sv)} == "a"sv);
+CHECK(std::string_view{NOTRE_CREATE("^([a-z]+)").search("abcdef1234"sv)} ==
+      "abcdef"sv);
+CHECK(std::string_view{NOTRE_CREATE("^([a-z]+)1234").match("abcdef1234"sv)} ==
+      "abcdef1234"sv);
+CHECK(std::string_view{NOTRE_CREATE("^([a-z])").search("abcdef1234"sv)} ==
+      "a"sv);
 
 CHECK(NOTRE_CREATE("^([0-9]+[a-z]+)+").match("123abc456def"sv));
-CHECK(NOTRE_CREATE("^([0-9]+[a-z]+)+").match("123abc456def"sv).template get<1>() == "456def"sv);
-CHECK(NOTRE_CREATE("^([0-9]+[a-z]+)+").match("123abc456def"sv).template get<0>() == "123abc456def"sv);
+CHECK(NOTRE_CREATE("^([0-9]+[a-z]+)+")
+          .match("123abc456def"sv)
+          .template get<1>() == "456def"sv);
+CHECK(NOTRE_CREATE("^([0-9]+[a-z]+)+")
+          .match("123abc456def"sv)
+          .template get<0>() == "123abc456def"sv);
 
 CHECK(NOTRE_CREATE("^([0-9]++[a-z]++)+").match("123abc456def"sv));
-CHECK(NOTRE_CREATE("^([0-9]++[a-z]++)+").match("123abc456def"sv).template get<1>() == "456def"sv);
-CHECK(NOTRE_CREATE("^([0-9]++[a-z]++)+").match("123abc456def"sv).template get<0>() == "123abc456def"sv);
+CHECK(NOTRE_CREATE("^([0-9]++[a-z]++)+")
+          .match("123abc456def"sv)
+          .template get<1>() == "456def"sv);
+CHECK(NOTRE_CREATE("^([0-9]++[a-z]++)+")
+          .match("123abc456def"sv)
+          .template get<0>() == "123abc456def"sv);
 
 CHECK(NOTRE_CREATE("^([0-9]+?[a-z]+?)+").search("123abc456def"sv));
-CHECK(NOTRE_CREATE("^([0-9]+?[a-z]+?)+").search("123abc456def"sv).template get<1>() == "123a"sv);
-CHECK(NOTRE_CREATE("^([0-9]+?[a-z]+?)+").search("123abc456def"sv).template get<0>() == "123a"sv);
+CHECK(NOTRE_CREATE("^([0-9]+?[a-z]+?)+")
+          .search("123abc456def"sv)
+          .template get<1>() == "123a"sv);
+CHECK(NOTRE_CREATE("^([0-9]+?[a-z]+?)+")
+          .search("123abc456def"sv)
+          .template get<0>() == "123a"sv);
 
 CHECK(NOTRE_CREATE("^([0-9]+?[a-z]++)+").match("123abc456def"sv));
-CHECK(NOTRE_CREATE("^([0-9]+?[a-z]++)+").match("123abc456def"sv).template get<1>() == "456def"sv);
-CHECK(NOTRE_CREATE("^([0-9]+?[a-z]++)+").match("123abc456def"sv).template get<0>() == "123abc456def"sv);
+CHECK(NOTRE_CREATE("^([0-9]+?[a-z]++)+")
+          .match("123abc456def"sv)
+          .template get<1>() == "456def"sv);
+CHECK(NOTRE_CREATE("^([0-9]+?[a-z]++)+")
+          .match("123abc456def"sv)
+          .template get<0>() == "123abc456def"sv);
 
-CHECK(NOTRE_CREATE("^([a-z]{2})([a-z]{2})").match("abcd"sv).template get<2>() == "cd"sv);
+CHECK(NOTRE_CREATE("^([a-z]{2})([a-z]{2})").match("abcd"sv).template get<2>() ==
+      "cd"sv);
 // FIXME  ID support
-//static_assert(NOTRE_CREATE("^([a-z]{2})(?<second>[a-z]{2})").match("abcd"sv).template get<decltype("second")_id)>() == "cd"sv);
+// static_assert(NOTRE_CREATE("^([a-z]{2})(?<second>[a-z]{2})").match("abcd"sv).template
+// get<decltype("second")_id)>() == "cd"sv);
 
 CHECK(NOTRE_CREATE("^([a-z]+):\\g{1}$").match("abc:abc"sv));
-CHECK(NOTRE_CREATE("^([a-z]+):\\g{1}$").match("abc:abc"sv).template get<1>() == "abc"sv);
+CHECK(NOTRE_CREATE("^([a-z]+):\\g{1}$").match("abc:abc"sv).template get<1>() ==
+      "abc"sv);
 CHECK(!NOTRE_CREATE("^([a-z]+):\\g{1}$").match("abc:abce"sv));
 CHECK(NOTRE_CREATE("^([a-z]+)\\g{1}$").match("abcabc"sv));
 CHECK(!NOTRE_CREATE("^([a-z]+)\\g{1}$").match("abcabcd"sv));
@@ -195,7 +217,8 @@ CHECK(NOTRE_CREATE("^(?<text>[a-z]+):\\g{text}$").match("abc:abc"sv));
 
 CHECK(NOTRE_CREATE("^abc$").match("abc"sv));
 CHECK(NOTRE_CREATE("^abc$").match(L"abc"sv));
-// static_assert(NOTRE_CREATE("^abc$").match(u8"abc"sv)); // GCC9.0.1 doesn't support a char8_t string_view literals
+// static_assert(NOTRE_CREATE("^abc$").match(u8"abc"sv)); // GCC9.0.1 doesn't
+// support a char8_t string_view literals
 CHECK(NOTRE_CREATE("^abc$").match(u"abc"sv));
 CHECK(NOTRE_CREATE("^abc$").match(U"abc"sv));
 
@@ -206,7 +229,8 @@ CHECK(NOTRE_CREATE(R"(\[\])").match("[]"sv));
 CHECK(NOTRE_CREATE(R"(\[([A-Z]*?)\])").match("[]"sv));
 CHECK(NOTRE_CREATE(R"(\[([A-Z]*?)\])").match("[URL]"sv));
 
-CHECK(NOTRE_CREATE(R"(\[([\s\S]*?)\]\(([\s\S]*?)\))").match("[URL](https://cpp.fail/notre)"));
+CHECK(NOTRE_CREATE(R"(\[([\s\S]*?)\]\(([\s\S]*?)\))")
+          .match("[URL](https://cpp.fail/notre)"));
 
 CHECK(NOTRE_CREATE("abc").match("abc"));
 CHECK(NOTRE_CREATE("[_]").match("_"));
@@ -225,14 +249,14 @@ CHECK(NOTRE_CREATE("[A-Z_a-z]").match("Z"));
 // FIXME: maybe in future I will allow this again
 // static_assert(NOTRE_CREATE("[-]").match("-"));
 // static_assert(NOTRE_CREATE("[-x]").match("x"));
-// FIXME: due current limitation of LL1 grammar parser I can make this work "[x-]" without significant change in grammar
+// FIXME: due current limitation of LL1 grammar parser I can make this work
+// "[x-]" without significant change in grammar
 CHECK(NOTRE_CREATE("<").match("<"));
 CHECK(NOTRE_CREATE("(<)").match("<"));
 CHECK(NOTRE_CREATE("(<>)").match("<>"));
 CHECK(NOTRE_CREATE("(<>?)").match("<"));
 CHECK(NOTRE_CREATE("(<?>)").match(">"));
 CHECK(NOTRE_CREATE("()").match(""));
-
 
 CHECK((NOTRE_CREATE("[a-z]") >> NOTRE_CREATE("[0-9]")).match("a9"));
 CHECK((NOTRE_CREATE("a") | NOTRE_CREATE("b")).match("a"));
@@ -259,7 +283,7 @@ CHECK(NOTRE_CREATE("(?=.*(.)\\g{1})[a-z]+").match("abcdeffghijk"sv));
 CHECK(!NOTRE_CREATE("(?=.*(.)\\g{1}{2})[a-z]+").match("abcddeffghijk"sv));
 CHECK(NOTRE_CREATE("(?=.*(.)\\g{1}{2})[a-z]+").match("abcdddeffghijk"sv));
 
-CHECK( NOTRE_CREATE("(?!.*(.)\\g{1})[a-z]+").match("abcdefgh"sv));
+CHECK(NOTRE_CREATE("(?!.*(.)\\g{1})[a-z]+").match("abcdefgh"sv));
 CHECK(!NOTRE_CREATE("(?!.*(.)\\g{1})[a-z]+").match("abcdeefgh"sv));
 
 CHECK(NOTRE_CREATE("_").match("_"sv));

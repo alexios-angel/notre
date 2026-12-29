@@ -5,7 +5,8 @@
 static check::statement *first = nullptr;
 static check::statement **last = &first;
 
-check::statement::statement(const char *in_file, int in_line, const char *as_text, bool (*test)())
+check::statement::statement(const char *in_file, int in_line,
+                            const char *as_text, bool (*test)())
     : file(in_file), line(in_line), text(as_text), holds(test), next(nullptr) {
   *last = this;
   last = &next;
@@ -19,7 +20,8 @@ int main() {
     if (one->holds())
       continue;
     ++wrong;
-    std::printf("%s:%d: doesn't hold when it runs: %s\n", one->file, one->line, one->text);
+    std::printf("%s:%d: doesn't hold when it runs: %s\n", one->file, one->line,
+                one->text);
   }
   std::printf("%d of %d statements hold\n", count - wrong, count);
   if (count == 0)

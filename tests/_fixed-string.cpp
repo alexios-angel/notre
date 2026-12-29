@@ -1,9 +1,9 @@
+#include "check.hpp"
 #include <ctll/fixed_string.hpp>
 #include <ostream>
-#include "check.hpp"
 
-
-static constexpr auto Pattern = ctll::fixed_string{ LR"(^\s*(\d+)\s+:(\S):$(\S+?)$(\S+?)$(\S+))" };
+static constexpr auto Pattern =
+    ctll::fixed_string{LR"(^\s*(\d+)\s+:(\S):$(\S+?)$(\S+?)$(\S+))"};
 
 CHECK(Pattern.size() == 38);
 
@@ -14,7 +14,7 @@ CHECK(ctll::fixed_string("😍").size() == 1);
 CHECK(ctll::fixed_string("😍")[0] == L'😍');
 #else
 CHECK(ctll::fixed_string("ěšč").size() == 6); // it's just a bunch of bytes
-CHECK(ctll::fixed_string("😍").size() == 4); // it's just a bunch of bytes
+CHECK(ctll::fixed_string("😍").size() == 4);  // it's just a bunch of bytes
 #endif
 
 #if __cpp_char8_t
@@ -106,6 +106,6 @@ CHECK(ctll::fixed_string{u"a😍b"}.substr<1, 1>() == ctll::fixed_string{U"😍"
 CHECK(ctll::fixed_string{u"a😍b"}.find(U'😍') == 1);
 
 // iostream interoperability (content is written as utf-8)
-inline std::ostream & test_ostream_output(std::ostream & str) {
-	return str << hello;
+inline std::ostream &test_ostream_output(std::ostream &str) {
+  return str << hello;
 }

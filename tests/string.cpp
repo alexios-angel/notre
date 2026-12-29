@@ -1,5 +1,5 @@
-#include <ctll/fixed_string.hpp>
 #include "check.hpp"
+#include <ctll/fixed_string.hpp>
 
 constexpr auto a = ctll::fixed_string{"\0\0"};
 

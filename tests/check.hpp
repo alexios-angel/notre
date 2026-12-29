@@ -1,8 +1,9 @@
 #ifndef NOTRE_TESTS_CHECK_HPP
 #define NOTRE_TESTS_CHECK_HPP
 
-/// What a test states has to be true twice: while the test compiles, and again when it runs, because notre goes
-/// other ways then. A test is a file full of CHECK(...); main.cpp runs what they state.
+/// What a test states has to be true twice: while the test compiles, and again
+/// when it runs, because notre goes other ways then. A test is a file full of
+/// CHECK(...); main.cpp runs what they state.
 namespace check {
 
 struct statement {
@@ -12,7 +13,8 @@ struct statement {
   bool (*holds)();
   statement *next;
 
-  statement(const char *in_file, int in_line, const char *as_text, bool (*test)());
+  statement(const char *in_file, int in_line, const char *as_text,
+            bool (*test)());
 };
 
 } // namespace check
@@ -21,14 +23,15 @@ struct statement {
 #define CHECK_NAME(line) CHECK_JOIN(statement_, line)
 
 /// Only when the test runs: for what the compiler can't work out.
-#define CHECK_RUNNING(...)                                                                                             \
-  static const check::statement CHECK_NAME(__LINE__) {                                                                 \
-    __FILE__, __LINE__, #__VA_ARGS__, [] { return static_cast<bool>(__VA_ARGS__); }                                    \
+#define CHECK_RUNNING(...)                                                     \
+  static const check::statement CHECK_NAME(__LINE__) {                         \
+    __FILE__, __LINE__, #__VA_ARGS__,                                          \
+        [] { return static_cast<bool>(__VA_ARGS__); }                          \
   }
 
 /// While compiling and when the test runs.
-#define CHECK(...)                                                                                                     \
-  static_assert(__VA_ARGS__);                                                                                          \
+#define CHECK(...)                                                             \
+  static_assert(__VA_ARGS__);                                                  \
   CHECK_RUNNING(__VA_ARGS__)
 
 #endif

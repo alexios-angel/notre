@@ -9,8 +9,8 @@
 //
 // Build: make flags-and-modes
 
-#include <notre.hpp>
 #include <iostream>
+#include <notre.hpp>
 #include <string_view>
 
 using namespace std::literals;
@@ -28,13 +28,14 @@ static_assert(notre::multiline_search<"^bar$">("foo\nbar"sv));
 static_assert(!notre::search<"^bar$">("foo\nbar"sv));
 
 int main() {
-	constexpr auto log = "INFO ok\nERROR disk full\nWARN retry"sv;
+  constexpr auto log = "INFO ok\nERROR disk full\nWARN retry"sv;
 
-	// find the error line, however it is capitalized
-	for (auto line : notre::multiline_search_all<"^(?i)error\\s+(.+)$">(log)) {
-		std::cout << "error message: " << line.get<1>() << "\n";
-	}
+  // find the error line, however it is capitalized
+  for (auto line : notre::multiline_search_all<"^(?i)error\\s+(.+)$">(log)) {
+    std::cout << "error message: " << line.get<1>() << "\n";
+  }
 
-	std::cout << std::boolalpha;
-	std::cout << "case-insensitive 'HeLLo': " << bool(notre::match<"hello", notre::ci>("HeLLo"sv)) << "\n";
+  std::cout << std::boolalpha;
+  std::cout << "case-insensitive 'HeLLo': "
+            << bool(notre::match<"hello", notre::ci>("HeLLo"sv)) << "\n";
 }
