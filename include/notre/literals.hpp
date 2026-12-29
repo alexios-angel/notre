@@ -3,7 +3,6 @@
 
 #include "../ctll.hpp"
 #include "pcre_parser.hpp"
-#include "evaluation.hpp"
 #include "wrapper.hpp"
 #include "id.hpp"
 
@@ -67,7 +66,7 @@ template <ctll::fixed_string input> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE a
 	using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
 	static_assert(tmp(), "Regular Expression contains syntax error.");
 	if constexpr (tmp()) {
-		using re = decltype(notre::resolve_subroutines(front(typename tmp::output_type::stack_type())));
+		using re = detail::parsed<tmp::pattern>;
 		return notre::regular_expression(re());
 	} else {
 		return notre::regular_expression(reject());

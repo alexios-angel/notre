@@ -30,3 +30,25 @@ static bool points_into_text() {
 }
 
 CHECK_RUNNING(points_into_text());
+
+// Every group has a place in the result, also one that is only there to be
+// called, so the numbers are those of the pattern.
+static constexpr auto with_define =
+    ctll::fixed_string("(?(DEFINE)(?<pair>\\w\\w))((?&pair))-(?&pair)");
+
+constexpr bool has_all_groups(std::string_view text) {
+  const auto match = notre::match<with_define>(text);
+  return match.count() == 3 && !match.get<1>() && match.get<2>() == "ab";
+}
+
+CHECK(has_all_groups("ab-cd"));
+
+// A group in a look at what comes before is part of the result.
+static constexpr auto with_look = ctll::fixed_string("(?<=(a|ba))c");
+
+constexpr bool finds_group_before(std::string_view text) {
+  const auto match = notre::search<with_look>(text);
+  return match == "c" && match.get<1>() == "ba";
+}
+
+CHECK(finds_group_before("bac"));

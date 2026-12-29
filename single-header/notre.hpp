@@ -1375,10 +1375,8 @@ struct case_insensitive { };
 using ci = case_insensitive;
 using cs = case_sensitive;
 
-// modifier attaching callout implementations to the pattern: either one
-// handler type with a static callouts() map, or a pack of inline
-// ctll::callout entries; bound into the callout atoms before evaluation
-// (callouts.hpp)
+// modifier that says what callouts call: either one handler type with a
+// static callouts() map, or a pack of ctll::callout entries (callouts.hpp)
 template <typename... Handler> struct with_callouts { };
 
 template <typename... Flags> struct flag_list { };
@@ -1438,7 +1436,7 @@ struct flags {
 		case_insensitive = false;
 	}
 
-	// the callout handler is bound into the AST, not into the runtime flags
+	// callouts are no option of the match
 	template <typename... Handler> constexpr NOTRE_FORCE_INLINE void set_flag(notre::with_callouts<Handler...>) noexcept { }
 };
 
@@ -1606,15 +1604,8 @@ using ascii_chars = char_range<'\x00','\x7F'>;
 
 namespace notre {
 	
-// special helpers for matching
-struct accept { };
+// never matches
 struct reject { };
-struct start_mark { };
-struct end_mark { };
-struct end_cycle_mark { };
-struct end_lookahead_mark { };
-struct end_lookbehind_mark { };
-template <size_t Id> struct numeric_mark { };
 
 struct any { };
 
@@ -1647,8 +1638,7 @@ template <size_t Index, typename Name, typename... Content> struct capture_with_
 template <size_t Index> struct back_reference { };
 template <typename Name> struct back_reference_with_name { };
 
-// subroutine calls (?N) / (?&name); replaced by an inlined atomic copy of
-// the referenced group before the expression is used (resolve_subroutines.hpp)
+// subroutine calls (?N) / (?&name) match again what the group matches
 template <size_t Index> struct subroutine_call { };
 template <typename Name> struct subroutine_call_with_name { };
 
@@ -1657,27 +1647,20 @@ template <typename Name> struct subroutine_call_with_name { };
 template <size_t Index, typename Yes, typename No> struct condition_capture { };
 template <typename Name, typename Yes, typename No> struct condition_capture_with_name { };
 
-// callouts (?Cn) / (?C"name"): zero-width observation points. As parsed
-// they carry only their number or name and evaluate as no-ops; when a
-// handler is supplied via notre::with_callouts, bind_callouts rewrites them
-// into the bound form which invokes the handler (callouts.hpp)
+// callouts (?Cn) / (?C"name"): what notre::with_callouts has for them is
+// called when a match comes here (callouts.hpp)
 template <size_t Number> struct callout_numbered { };
 template <typename Name> struct callout_named { };
-template <typename Handler, typename Name, size_t Number> struct callout { };
 
 // (?(DEFINE)...): never evaluated; the content only defines groups to be
 // used by subroutine calls
 template <typename... Content> struct define_group { };
-
-template <typename Type> struct look_start { };
 
 template <typename... Content> struct lookahead_positive { };
 template <typename... Content> struct lookahead_negative { };
 
 template <typename... Content> struct lookbehind_positive { };
 template <typename... Content> struct lookbehind_negative { };
-
-struct atomic_start { };
 
 template <typename... Content> struct atomic_group { };
 
@@ -4544,6 +4527,7 @@ template <const auto &P, bool HasActions> struct parse_result {
   static constexpr size_t position =
       static_cast<size_t>(P.problem == none ? P.size : P.problem);
   using output_type = parsed_types<P>;
+  static constexpr const auto &pattern = P;
 
   constexpr operator bool() const noexcept { return is_correct; }
 };
@@ -4573,8 +4557,11 @@ struct parser<notre::pcre, input, ActionSelector, IgnoreUnknownActions> {
 } // namespace ctll
 
 #endif
-#ifndef NOTRE__EVALUATION__HPP
-#define NOTRE__EVALUATION__HPP
+#ifndef NOTRE__WRAPPER__HPP
+#define NOTRE__WRAPPER__HPP
+
+#ifndef NOTRE__MATCHING__HPP
+#define NOTRE__MATCHING__HPP
 
 #ifndef NOTRE__CALLOUTS__HPP
 #define NOTRE__CALLOUTS__HPP
@@ -4653,8 +4640,103 @@ CTLL_EXPORT template <callout_key Key, auto Function> struct callout {
 #endif
 
 #endif
-#ifndef NOTRE__RETURN_TYPE__HPP
-#define NOTRE__RETURN_TYPE__HPP
+#ifndef NOTRE__MACHINE__HPP
+#define NOTRE__MACHINE__HPP
+
+#ifndef NOTRE__MEMORY__HPP
+#define NOTRE__MEMORY__HPP
+
+
+#ifndef NOTRE_IN_A_MODULE
+#include <cstddef>
+#endif
+
+// Where the machine keeps its registers, and its stack behind them.
+
+namespace notre::detail {
+
+/// A register, or an entry of the stack. Only an entry has to say what it is:
+/// the register whose old value this is, or ~the part that has another way.
+template <typename It> struct slot {
+  int what;
+  std::ptrdiff_t n;
+  It at;
+};
+
+/// While compiling, C++17 can't get any more slots than the first ones.
+#if defined(__cpp_constexpr_dynamic_alloc)
+#define NOTRE_CONSTEXPR_NEW constexpr
+inline constexpr int slots_at_first = 64;
+#else
+#define NOTRE_CONSTEXPR_NEW inline
+inline constexpr int slots_at_first = 1024;
+#endif
+
+/// Slots that become more when they are needed. They have to be released at
+/// the end, because C++17 allows no destructor while compiling.
+template <typename It> class memory {
+  slot<It> first[slots_at_first]{};
+  slot<It> *all{first};
+  std::ptrdiff_t room{slots_at_first};
+
+public:
+  std::ptrdiff_t size{0};
+
+  constexpr memory() = default;
+  memory(const memory &) = delete;
+  memory &operator=(const memory &) = delete;
+
+  constexpr slot<It> &operator[](std::ptrdiff_t i) { return all[i]; }
+  constexpr const slot<It> &operator[](std::ptrdiff_t i) const {
+    return all[i];
+  }
+
+  constexpr void push(slot<It> one) {
+    if (size == room) {
+      grow();
+    }
+    all[size++] = one;
+  }
+
+  constexpr slot<It> pop() { return all[--size]; }
+
+  /// Makes a number of empty slots.
+  constexpr void reserve(std::ptrdiff_t count) {
+    while (room < count) {
+      grow();
+    }
+    size = count;
+  }
+
+  constexpr void release() {
+    if (all != first) {
+      give_back(all);
+    }
+  }
+
+private:
+  constexpr void grow() {
+    room *= 2;
+    slot<It> *more = get_slots(room);
+    for (std::ptrdiff_t i = 0; i < size; ++i) {
+      more[i] = all[i];
+    }
+    release();
+    all = more;
+  }
+
+  static NOTRE_CONSTEXPR_NEW slot<It> *get_slots(std::ptrdiff_t count) {
+    return new slot<It>[static_cast<std::size_t>(count)] {};
+  }
+
+  static NOTRE_CONSTEXPR_NEW void give_back(slot<It> *slots) { delete[] slots; }
+};
+
+} // namespace notre::detail
+
+#endif
+#ifndef NOTRE__SUBJECT__HPP
+#define NOTRE__SUBJECT__HPP
 
 #ifndef NOTRE__UTF8__HPP
 #define NOTRE__UTF8__HPP
@@ -4913,6 +4995,636 @@ struct utf8_range {
 #endif
 
 #endif
+
+#ifndef NOTRE_IN_A_MODULE
+#include <iterator>
+#include <type_traits>
+#endif
+
+// The text in which a pattern is searched.
+
+namespace notre::detail {
+
+template <typename It>
+inline constexpr bool goes_back =
+    std::is_base_of_v<std::bidirectional_iterator_tag,
+                      typename std::iterator_traits<It>::iterator_category>;
+
+#if defined(__cpp_char8_t) && __cpp_char8_t >= 201811
+template <typename It>
+inline constexpr bool is_utf8 = std::is_same_v<It, utf8_iterator>;
+#else
+template <typename It> inline constexpr bool is_utf8 = false;
+#endif
+
+template <typename It, typename End> struct subject {
+  using iterator = It;
+
+  It begin; ///< where the text begins
+  It from;  ///< where the search begins
+  End end;
+
+  /// Whether a step back always undoes a step. In text that isn't quite UTF-8
+  /// it may lead to another place.
+  static constexpr bool can_step_back = goes_back<It> && !is_utf8<It>;
+
+  /// Goes one character back, but never beyond the begin of the text.
+  constexpr void step_back(It &at) const {
+    if constexpr (is_utf8<It>) {
+      do {
+        --at.ptr;
+      } while (at.ptr != begin.ptr && (*at.ptr & 0xC0U) == 0x80U);
+    } else if constexpr (goes_back<It>) {
+      --at;
+    }
+  }
+};
+
+} // namespace notre::detail
+
+#endif
+
+#ifndef NOTRE_IN_A_MODULE
+#include <limits>
+#endif
+
+// Matches a pattern by walking through its parts. This is what decides what a
+// pattern means.
+//
+// Nothing here calls itself. When there is more than one way to go on, the
+// others are put on a stack, and so are the old values of all registers that
+// change. A failure then goes back to the newest other way and finds
+// everything as it was.
+
+namespace notre::detail {
+
+/// What is asked of a match.
+struct options {
+  unsigned char mode; ///< the mode of parts that don't say it themselves
+  bool to_end;        ///< the match has to end where the subject ends
+  bool not_empty;     ///< there is no empty match where the search begins
+};
+
+/// Stands for callouts that nobody listens to.
+struct no_callouts {
+  template <typename... Ts> static constexpr bool proceed(const Ts &...) {
+    return true;
+  }
+};
+
+/// Tells the compiler that a match takes too many steps for it. This function
+/// isn't constexpr, so the compiler stops and shows its name.
+inline void error_by_notre_this_match_takes_too_many_steps() {}
+
+/// Text is the subject, and Callouts knows what to call.
+template <typename Text, typename Callouts> class machine {
+  using iterator = typename Text::iterator;
+  using number = std::ptrdiff_t;
+  using reg = slot<iterator>;
+
+  /// Goes back instead of going on.
+  static constexpr int failed = (std::numeric_limits<int>::max)();
+  static constexpr int matched = failed - 1;
+
+  const program &code;
+  const Text &text;
+  options how;
+  memory<iterator> &slots;
+  int groups;  ///< the register of the begin of group 0; its end comes next
+  int frame;   ///< where the newest call began, and where the stack was
+  int caller;  ///< the part that called
+  number base; ///< where the stack begins
+  number steps;
+  iterator here;
+
+public:
+  constexpr machine(const program &pattern, const Text &subject, options asked,
+                    memory<iterator> &room)
+      : code(pattern), text(subject), how(asked), slots(room),
+        groups(pattern.count.nodes),
+        frame(groups + 2 * pattern.count.groups + 2), caller(frame + 1),
+        base(caller + 1), steps(0), here(subject.from) {
+    slots.reserve(base);
+  }
+
+  /// Tries to match at a place. A failure leaves everything as it was.
+  constexpr bool match_at(iterator start) {
+    here = start;
+    slots[groups].at = start;
+    int where = code.count.nodes - 1;
+    while (where != matched && where != failed) {
+      count_step();
+      where = where >= 0 ? enter(where) : leave(~where);
+      if (where == failed) {
+        where = go_back();
+      }
+    }
+    return where == matched;
+  }
+
+  /// Where a group begins, and at the next number where it ends. The number
+  /// of a slot is 0 when the group isn't part of the match.
+  constexpr const reg &found(int which) const { return slots[groups + which]; }
+
+private:
+  constexpr void count_step() {
+    if (is_constant_evaluated() && ++steps > NOTRE_MAX_CONSTEXPR_STEPS) {
+      error_by_notre_this_match_takes_too_many_steps();
+    }
+  }
+
+  // The stack
+
+  /// Gives a register a new value and keeps the old one for the way back.
+  constexpr void note(int which, iterator at, number n) {
+    if (slots.size == base || slots[slots.size - 1].what != which) {
+      save(which);
+    }
+    slots[which] = {which, n, at};
+  }
+
+  constexpr void save(int which) {
+    slots.push({which, slots[which].n, slots[which].at});
+  }
+
+  /// Remembers that a part has another way to go on from here.
+  constexpr void remember(int me, number n = 0) { slots.push({~me, n, here}); }
+
+  /// Goes back to the newest other way that doesn't fail at once.
+  constexpr int go_back() {
+    int where = failed;
+    while (where == failed && slots.size > base) {
+      const reg last = slots.pop();
+      if (last.what >= 0) {
+        slots[last.what] = last;
+      } else {
+        here = last.at;
+        where = retry(~last.what, last.n);
+      }
+    }
+    return where;
+  }
+
+  /// Forgets the other ways above a height, but not the old values.
+  constexpr void forget_ways(number height) {
+    number kept = height;
+    for (number i = height; i < slots.size; ++i) {
+      if (slots[i].what >= 0) {
+        slots[kept++] = slots[i];
+      }
+    }
+    slots.size = kept;
+  }
+
+  /// Gives all registers the values that they had at a height.
+  constexpr void undo(number height) {
+    while (slots.size > height) {
+      const reg last = slots.pop();
+      if (last.what >= 0) {
+        slots[last.what] = last;
+      }
+    }
+  }
+
+  // Going through the pattern. These functions give the part to enter next,
+  // ~the part whose end is reached, or failed.
+
+  constexpr int enter(int i) {
+    const node &me = code.nodes[i];
+    switch (me.kind) {
+    case part::loop:
+      return is_quick(me) ? run_through(i) : begin_round(i, 0);
+    case part::either:
+      return me.first;
+    case part::branch:
+      if (me.next >= 0 && code.nodes[me.a].kind == part::either) {
+        remember(i);
+      }
+      return me.first;
+    case part::group:
+      note(i, here, 0);
+      return me.first;
+    case part::atomic:
+    case part::look:
+      return enter_once(i);
+    case part::test:
+      return enter_test(me);
+    case part::back:
+      return go_behind(i);
+    case part::call:
+      return enter_call(i);
+    default:
+      return passes(i) ? me.next : failed;
+    }
+  }
+
+  constexpr int leave(int i) {
+    const node &me = code.nodes[i];
+    switch (me.kind) {
+    case part::loop:
+      return end_round(i);
+    case part::branch:
+      return code.nodes[me.a].next;
+    case part::group:
+      return leave_group(i);
+    case part::atomic:
+      forget_ways(slots[i].n);
+      return me.next;
+    case part::look:
+      return leave_look(i);
+    default:
+      return me.next;
+    }
+  }
+
+  /// Takes the other way that a part has remembered.
+  constexpr int retry(int i, number n) {
+    const node &me = code.nodes[i];
+    switch (me.kind) {
+    case part::loop:
+      return retry_loop(i, n);
+    case part::look:
+      return (me.traits & negative) != 0 ? me.next : refuse(me);
+    case part::back:
+      ++here;
+      if (n - 1 > me.a) {
+        remember(i, n - 1);
+      }
+      return me.next;
+    default:
+      return me.next;
+    }
+  }
+
+  // Loops
+
+  /// Begins another round, or goes on behind the loop.
+  constexpr int begin_round(int i, number rounds) {
+    const node &me = code.nodes[i];
+    if (rounds >= me.a) {
+      if (rounds == me.b) {
+        return me.next;
+      }
+      remember(i, rounds);
+      if ((me.traits & lazy) != 0) {
+        return me.next;
+      }
+    }
+    note(i, here, rounds);
+    return me.first;
+  }
+
+  /// An empty round ends a loop without a limit, or it would never end.
+  constexpr int end_round(int i) {
+    const node &me = code.nodes[i];
+    const number rounds = slots[i].n + 1;
+    if (here == slots[i].at) {
+      if ((me.traits & filled) != 0) {
+        return failed;
+      }
+      if (me.b == none && rounds >= me.a) {
+        return me.next;
+      }
+    }
+    return begin_round(i, rounds);
+  }
+
+  /// Whether a loop can go through all of its characters at once. If it may
+  /// have to give some back, that takes steps back.
+  static constexpr bool is_quick(const node &me) {
+    return (me.traits & simple) != 0 &&
+           (Text::can_step_back || (me.traits & (lazy | possessive)) != 0);
+  }
+
+  /// Goes through the characters of a quick loop.
+  constexpr int run_through(int i) {
+    const node &me = code.nodes[i];
+    const bool is_lazy = (me.traits & lazy) != 0;
+    const number most = is_lazy ? me.a : me.b;
+    number count = 0;
+    while (count != most && here != text.end && fits(me.first)) {
+      ++here;
+      ++count;
+    }
+    if (count < me.a) {
+      return failed;
+    }
+    if (is_lazy ? count != me.b
+                : count > me.a && (me.traits & possessive) == 0) {
+      remember(i, count);
+    }
+    return me.next;
+  }
+
+  constexpr int retry_loop(int i, number n) {
+    const node &me = code.nodes[i];
+    const bool is_lazy = (me.traits & lazy) != 0;
+    if (!is_quick(me)) {
+      if (is_lazy) {
+        note(i, here, n);
+      }
+      return is_lazy ? me.first : me.next;
+    }
+    if (is_lazy) {
+      if (here == text.end || !fits(me.first)) {
+        return failed;
+      }
+      ++here;
+      if (n + 1 != me.b) {
+        remember(i, n + 1);
+      }
+      return me.next;
+    }
+    text.step_back(here);
+    if (n - 1 > me.a) {
+      remember(i, n - 1);
+    }
+    return me.next;
+  }
+
+  // Groups, looks and conditions
+
+  constexpr int leave_group(int i) {
+    const node &me = code.nodes[i];
+    if (slots[frame].n != 0 && target(slots[caller].n) == i) {
+      return end_call(i);
+    }
+    if (me.a == 0) {
+      return finish();
+    }
+    note(groups + 2 * me.a, slots[i].at, 1);
+    note(groups + 2 * me.a + 1, here, 1);
+    return me.next;
+  }
+
+  constexpr int finish() {
+    if (how.to_end && here != text.end) {
+      return failed;
+    }
+    if (how.not_empty && here == slots[groups].at && here == text.from) {
+      return failed;
+    }
+    slots[groups + 1] = {groups + 1, 1, here};
+    return matched;
+  }
+
+  /// Enters a part that keeps only the first way through it.
+  constexpr int enter_once(int i) {
+    const node &me = code.nodes[i];
+    note(i, here, 0);
+    slots[i].n = slots.size;
+    if (me.kind == part::look &&
+        (me.a != none || (me.traits & negative) != 0)) {
+      remember(i);
+    }
+    return me.first;
+  }
+
+  constexpr int leave_look(int i) {
+    const node &me = code.nodes[i];
+    const reg began = slots[i];
+    if ((me.traits & behind) != 0 && here != began.at) {
+      return failed;
+    }
+    here = began.at;
+    if ((me.traits & negative) == 0) {
+      forget_ways(began.n);
+      return me.next;
+    }
+    if (me.a == none) {
+      undo(began.n);
+      return failed;
+    }
+    // As in PCRE2, the second branch of a test sees the groups of the look.
+    forget_ways(began.n);
+    return refuse(me);
+  }
+
+  /// A look has decided against its test, so the second branch is next.
+  constexpr int refuse(const node &look) const {
+    return look.a == none ? failed : code.nodes[look.next].next;
+  }
+
+  constexpr int enter_test(const node &me) const {
+    return me.a == none || is_set(me.a) ? me.first : code.nodes[me.first].next;
+  }
+
+  constexpr bool is_set(int group) const {
+    return slots[groups + 2 * group + 1].n != 0;
+  }
+
+  /// Goes back as far as the content of a look at what comes before is long.
+  constexpr int go_behind(int i) {
+    const node &me = code.nodes[i];
+    number count = 0;
+    while (count != me.b && here != text.begin) {
+      text.step_back(here);
+      ++count;
+    }
+    if (count < me.a) {
+      return failed;
+    }
+    if (count > me.a) {
+      remember(i, count);
+    }
+    return me.next;
+  }
+
+  // Calls. What the group changes is saved, and comes back at its end.
+
+  /// The group that a call enters.
+  constexpr int target(number call) const { return code.nodes[call].b; }
+
+  constexpr int first_inside(int i) const {
+    while (code.nodes[i].first >= 0) {
+      i = code.nodes[i].first;
+    }
+    return i;
+  }
+
+  constexpr int enter_call(int i) {
+    const int to = target(i);
+    if (is_endless(to)) {
+      return failed;
+    }
+    const number height = slots.size;
+    save(frame);
+    save(caller);
+    for (int k = first_inside(to); k <= to; ++k) {
+      save(k);
+    }
+    for (int k = groups + 2; k < frame; ++k) {
+      save(k);
+    }
+    slots[frame] = {frame, height + 1, here};
+    slots[caller] = {caller, i, here};
+    return to;
+  }
+
+  constexpr int end_call(int to) {
+    const auto call = slots[caller].n;
+    const number first = slots[frame].n - 1;
+    const number count =
+        2 + (to - first_inside(to) + 1) + 2 * code.count.groups;
+    for (number k = first; k < first + count; ++k) {
+      const reg old = slots[k];
+      note(old.what, old.at, old.n);
+    }
+    return code.nodes[call].next;
+  }
+
+  /// Whether the newest call of a group began here too. Then it would only
+  /// call itself again and again.
+  constexpr bool is_endless(int to) const {
+    reg newest = slots[frame];
+    number call = slots[caller].n;
+    while (newest.n != 0) {
+      if (target(call) == to) {
+        return newest.at == here;
+      }
+      call = slots[newest.n].n;
+      newest = slots[newest.n - 1];
+    }
+    return false;
+  }
+
+  // Parts without anything inside
+
+  constexpr bool has_mode(const node &me, int on, int off) const {
+    return ((me.mode & (on | off)) != 0 ? me.mode & on : how.mode & on) != 0;
+  }
+
+  /// Whether a part that is one character is the next one.
+  constexpr bool fits(int i) const {
+    const node &me = code.nodes[i];
+    const char32_t c = code_of(*here);
+    switch (me.kind) {
+    case part::dot:
+      return c != U'\n' || !has_mode(me, dot_line, dot_all);
+    case part::one_of:
+      return is_in_set(code, me.a, c, has_mode(me, folds, keeps_case));
+    default:
+      return is_same(c, code.units[me.a], has_mode(me, folds, keeps_case));
+    }
+  }
+
+  /// Whether a part matches here. Goes behind what it has matched.
+  constexpr bool passes(int i) {
+    const node &me = code.nodes[i];
+    switch (me.kind) {
+    case part::dot:
+    case part::one_of:
+      if (here == text.end || !fits(i)) {
+        return false;
+      }
+      ++here;
+      return true;
+    case part::text:
+      return passes_text(me);
+    case part::again:
+      return is_set(me.a) && passes_again(me);
+    case part::word_edge:
+      return is_word_edge(me);
+    case part::subject_begin:
+      return here == text.begin;
+    case part::subject_end:
+      return here == text.end;
+    case part::last_line_end:
+      return here == text.end || (is_line_end() && is_last(here));
+    case part::line_begin:
+      return here == text.begin || (has_mode(me, lines, no_lines) &&
+                                    here != text.end && is_behind_line_end());
+    case part::line_end:
+      return here == text.end ||
+             (has_mode(me, lines, no_lines) && is_line_end());
+    case part::reset:
+      note(groups, here, 0);
+      return true;
+    case part::callout:
+      return Callouts::proceed(i, text, here, slots[groups].at);
+    default:
+      return true;
+    }
+  }
+
+  constexpr bool passes_text(const node &me) {
+    const bool any_case = has_mode(me, folds, keeps_case);
+    for (int i = me.a; i < me.a + me.b; ++i) {
+      if (here == text.end ||
+          !is_same(code_of(*here), code.units[i], any_case)) {
+        return false;
+      }
+      ++here;
+    }
+    return true;
+  }
+
+  constexpr bool passes_again(const node &me) {
+    const bool any_case = has_mode(me, folds, keeps_case);
+    const iterator last = slots[groups + 2 * me.a + 1].at;
+    for (iterator i = slots[groups + 2 * me.a].at; i != last; ++i) {
+      if (here == text.end || !is_same(code_of(*here), code_of(*i), any_case)) {
+        return false;
+      }
+      ++here;
+    }
+    return true;
+  }
+
+  constexpr bool is_line_end() const { return code_of(*here) == U'\n'; }
+
+  constexpr bool is_last(iterator at) const { return ++at == text.end; }
+
+  constexpr bool is_behind_line_end() const {
+    iterator before = here;
+    text.step_back(before);
+    return code_of(*before) == U'\n';
+  }
+
+  constexpr bool is_word_edge(const node &me) const {
+    bool is_before = false;
+    if (here != text.begin) {
+      iterator before = here;
+      text.step_back(before);
+      is_before = is_in_word(me, before);
+    }
+    const bool is_after = here != text.end && is_in_word(me, here);
+    return (is_before != is_after) != ((me.traits & negative) != 0);
+  }
+
+  constexpr bool is_in_word(const node &me, iterator at) const {
+    return me.a == none ? is_word(code_of(*at))
+                        : is_in_set(code, me.a, code_of(*at),
+                                    has_mode(me, folds, keeps_case));
+  }
+};
+
+/// Searches with the machine, or tries only the first place. Copies the slots
+/// of the groups, of which there are two for each.
+template <typename Callouts, typename Text>
+constexpr bool run_machine(const program &code, const Text &text, options how,
+                           bool searches,
+                           slot<typename Text::iterator> *groups) {
+  memory<typename Text::iterator> room;
+  machine<Text, Callouts> all(code, text, how, room);
+  auto start = text.from;
+  bool found = all.match_at(start);
+  while (!found && searches && start != text.end) {
+    found = all.match_at(++start);
+  }
+  for (int i = 0; found && i < 2 * code.count.groups + 2; ++i) {
+    groups[i] = all.found(i);
+  }
+  room.release();
+  return found;
+}
+
+} // namespace notre::detail
+
+#endif
+#ifndef NOTRE__RETURN_TYPE__HPP
+#define NOTRE__RETURN_TYPE__HPP
+
 #ifndef NOTRE_IN_A_MODULE
 #include <type_traits>
 #include <tuple>
@@ -5458,7 +6170,6 @@ template <typename T> concept capture_groups = is_regex_results_v<T>;
 
 
 
-template <typename ResultIterator, typename Pattern> using return_type = decltype(regex_results(std::declval<ResultIterator>(), find_captures(Pattern{})));
 
 }
 
@@ -5487,1756 +6198,490 @@ namespace std {
 #endif
 
 #endif
+#ifndef NOTRE__TABLE__HPP
+#define NOTRE__TABLE__HPP
+
+
+// The tables that patterns are matched with. Each is as large as it has to be,
+// because it becomes a part of the program.
+
+namespace notre::detail {
+
+template <int Nodes, int Units, int Items, int Sets> struct table {
+  node nodes[Nodes];
+  char32_t units[Units + 1]; // because no array may be empty
+  set_item items[Items + 1];
+  char_set sets[Sets + 1];
+  part_counts count;
+
+  constexpr program view() const { return {nodes, units, items, sets, count}; }
+};
+
+template <typename T> constexpr void copy(const T *from, T *to, int count) {
+  for (int i = 0; i < count; ++i) {
+    to[i] = from[i];
+  }
+}
+
+/// Finds the function that knows the characters of item I, if it needs one.
+template <const auto &P, int I> constexpr auto find_has() {
+  constexpr set_item item = P.items[I];
+  if constexpr (item.kind == item_kind::property) {
+    using known = decltype(make_property_type<P, static_cast<int>(item.low)>());
+    return type_has<known>;
+  } else {
+    return item.has;
+  }
+}
+
+template <const auto &P, int... Is>
+constexpr void set_has(set_item *items, std::integer_sequence<int, Is...>) {
+  ((items[Is].has = find_has<P, Is>()), ...);
+}
+
+constexpr bool has_property(const set_item *items, int count) {
+  for (int i = 0; i < count; ++i) {
+    if (items[i].kind == item_kind::property) {
+      return true;
+    }
+  }
+  return false;
+}
+
+template <const auto &P> constexpr auto cut_to_size() {
+  constexpr part_counts count = P.count;
+  table<count.nodes, count.units, count.items, count.sets> result{};
+  copy(P.nodes, result.nodes, count.nodes);
+  copy(P.units, result.units, count.units);
+  copy(P.items, result.items, count.items);
+  copy(P.sets, result.sets, count.sets);
+  result.count = count;
+  if constexpr (has_property(P.items, count.items)) {
+    set_has<P>(result.items, std::make_integer_sequence<int, count.items>());
+  }
+  return result;
+}
+
+// Patterns that are written as types
+
+/// No part of a type needs more parts, characters or items than this.
+template <typename T> struct room_for {
+  static constexpr int value = 4;
+};
+template <template <typename...> class Of, typename... Ts>
+struct room_for<Of<Ts...>> {
+  static constexpr int value = (4 + ... + room_for<Ts>::value);
+};
+template <auto... Cs> struct room_for<string<Cs...>> {
+  static constexpr int value = 4 + static_cast<int>(sizeof...(Cs));
+};
+template <auto... Cs> struct room_for<id<Cs...>> : room_for<string<Cs...>> {};
+template <auto... Cs>
+struct room_for<enumeration<Cs...>> : room_for<string<Cs...>> {};
+template <template <size_t, typename...> class Of, size_t N, typename... Ts>
+struct room_for<Of<N, Ts...>> {
+  static constexpr int value =
+      ((4 + static_cast<int>(N)) + ... + room_for<Ts>::value);
+};
+template <template <size_t, size_t, typename...> class Of, size_t A, size_t B,
+          typename... Ts>
+struct room_for<Of<A, B, Ts...>> {
+  static constexpr int value = (4 + ... + room_for<Ts>::value);
+};
+
+template <const auto &P> struct room_for<parsed<P>> : room_for<ast<P>> {};
+
+/// Reads a pattern that is written as a type. CTRE's rule for its loops is
+/// that no round may be empty.
+template <typename RE> constexpr auto read_type() {
+  workshop<room_for<RE>::value> here;
+  builder out = here.begin(true);
+  out.begin(part::group, 0);
+  add_type(out, RE());
+  out.end();
+  here.result.problem = out.resolve();
+  here.end(out);
+  return here.result;
+}
+
+/// The table of a pattern that is written as a type.
+template <typename RE> struct pattern_of {
+  static constexpr auto read = read_type<RE>();
+  static_assert(read.problem == none,
+                "notre: a part of this type names a group that isn't there");
+  static constexpr auto table = cut_to_size<read>();
+};
+
+/// The table of a pattern that was read.
+template <const auto &P> struct pattern_of<parsed<P>> {
+  static constexpr auto table = cut_to_size<P>();
+};
+
+// Lists of parts
+
+constexpr bool has_part(const program &code, part kind) {
+  for (int i = 0; i < code.count.nodes; ++i) {
+    if (code.nodes[i].kind == kind) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// The part that comes behind a part, or behind one that it ends.
+constexpr int find_next(const node *nodes, int i) {
+  while (nodes[i].next < 0 && nodes[i].next != ~i) {
+    i = ~nodes[i].next;
+  }
+  return nodes[i].next;
+}
+
+/// Lists all groups in the order in which they begin.
+constexpr int list_groups(const program &code, int *found) {
+  const node *nodes = code.nodes;
+  int count = 0;
+  int i = nodes[code.count.nodes - 1].first;
+  while (i >= 0) {
+    if (nodes[i].kind == part::group) {
+      found[count++] = i;
+    }
+    i = nodes[i].first >= 0 ? nodes[i].first : find_next(nodes, i);
+  }
+  return count;
+}
+
+constexpr int list_callouts(const program &code, int *found) {
+  int count = 0;
+  for (int i = 0; i < code.count.nodes; ++i) {
+    if (code.nodes[i].kind == part::callout) {
+      found[count++] = i;
+    }
+  }
+  return count;
+}
+
+/// The numbers of some parts.
+template <int Room> struct part_list {
+  int count;
+  int at[Room];
+};
+
+/// Has a function list parts of the table T.
+template <const auto &T, int (*List)(const program &, int *)>
+constexpr auto make_list() {
+  part_list<T.count.nodes> found{};
+  found.count = List(T.view(), found.at);
+  return found;
+}
+
+} // namespace notre::detail
+
+#endif
+
 #ifndef NOTRE_IN_A_MODULE
-#include <array>
 #include <cstddef>
 #include <iterator>
 #include <string_view>
 #include <type_traits>
 #endif
 
-// Regex callouts: (?Cn) and (?C"name") are zero-width observation points
-// inside a pattern. Implementations are attached with the
-// notre::with_callouts modifier in one of two forms.
-//
-// Inline entries (C++20), one ctll::callout per name or number:
+// (?C7) and (?C'name') call a function of the user in the middle of a match.
+// The modifier with_callouts says which one. It has entries (C++20), which
+// are chosen while the program is compiled:
 //
 //   notre::match<"a(?C'go')b(?C2)", notre::with_callouts<
-//       ctll::callout<"go", [](const auto & c) { return c.position < 4; }>,
-//       ctll::callout<2, [](const auto & c) { /* observe only */ }>
-//   >>(input);
+//       ctll::callout<"go", [](const auto &c) { return c.position < 4; }>,
+//       ctll::callout<2, [](const auto &c) { /* only looks */ }>>>(input);
 //
-// Each entry is matched to its callout at compile time (numbers by their
-// decimal spelling) and its callable is invoked directly - no lookup at
-// match time. The callable receives a notre::callout_data and may return
-// notre::callout_result, bool (true = proceed), or void (pure observer).
-// Generic lambdas work with any subject character type.
-//
-// Handler type with a map, for callouts selected at match time:
+// or one type with a map, in which each callout looks up its name:
 //
 //   struct handler {
-//       static constexpr auto callouts() {
-//           return ctll::map{std::pair{"go", ctll::function<
-//               notre::callout_result(const notre::callout_data<char> &)>(...)}};
-//       }
+//     static constexpr auto callouts() {
+//       return ctll::map{std::pair{"go", ctll::function<
+//           notre::callout_result(const notre::callout_data<char> &)>(...)}};
+//     }
 //   };
-//   notre::match<"a(?C'go')b", notre::with_callouts<handler>>(input);
 //
-// Handler::callouts() is re-invoked per callout hit and dispatches by
-// name through the map ((?C7) uses the key "7"; (?C) is "0").
-//
-// In both forms, callout_result::fail vetoes the current position and
-// normal backtracking continues, like PCRE's nonzero callout return. A
-// callout with no matching entry or key - or a pattern used without the
-// modifier - is a no-op, like PCRE with no callout function set.
-//
-// The handler rides the pattern as a type: bind_callouts rewrites the
-// parsed AST's callout markers into atoms carrying it (the same
-// post-parse rewriting technique as resolve_subroutines).
-//
-// Restrictions (diagnosed with static_asserts): the subject must be a
-// contiguous same-iterator range of a plain character type (no UTF-8
-// range adaptor and no zero-terminated pointer subjects), and callouts
-// inside lookbehinds are not supported (evaluation runs on reversed
-// iterators there).
+// A number is looked up as text: (?C7) is "7" and (?C) is "0". A callout that
+// nobody knows does nothing, as in PCRE2.
 
 namespace notre {
 
-NOTRE_EXPORT enum class callout_result {
-	proceed,
-	fail
-};
+/// What a callout says: go on, or don't match this way. After fail the match
+/// tries its other ways.
+NOTRE_EXPORT enum class callout_result { proceed, fail };
 
-// everything a callout sees; CharT is the subject's character type
+/// What a callout gets to see. Positions count characters of the subject.
 NOTRE_EXPORT template <typename CharT> struct callout_data {
-	size_t number;                          // n of (?Cn), 0 for named callouts
-	std::string_view name;                  // "name" of (?C"name"), decimal spelling for numbered
-	std::basic_string_view<CharT> subject;  // the whole searched input
-	size_t position;                        // code-unit offset of the matching position
-	size_t match_start;                     // code-unit offset where this match attempt began
+  size_t number;         ///< the 7 of (?C7), or 0 when it has a name
+  std::string_view name; ///< its name, or its number as text
+  std::basic_string_view<CharT> subject;
+  size_t position;    ///< where the match is now
+  size_t match_start; ///< where it began
 };
 
-// compile-time rendering of a callout's lookup key
+namespace detail {
 
-template <typename> struct callout_name_string;
-
-template <auto... Str> struct callout_name_string<id<Str...>> {
-	static constexpr char content[sizeof...(Str)]{static_cast<char>(Str)...};
-	static constexpr std::string_view view{content, sizeof...(Str)};
-};
-
-constexpr size_t decimal_digit_count(size_t value) noexcept {
-	size_t digits = 1;
-	while (value >= 10) {
-		value /= 10;
-		++digits;
-	}
-	return digits;
+constexpr int count_digits(int number) {
+  int count = 1;
+  while (number >= 10) {
+    number /= 10;
+    ++count;
+  }
+  return count;
 }
 
-template <size_t Number> struct callout_number_string {
-	static constexpr size_t length = decimal_digit_count(Number);
-	static constexpr std::array<char, length> compute() noexcept {
-		std::array<char, length> out{};
-		size_t value = Number;
-		for (size_t i = length; i != 0; --i) {
-			out[i - 1] = static_cast<char>('0' + value % 10);
-			value /= 10;
-		}
-		return out;
-	}
-	static constexpr std::array<char, length> content = compute();
-	static constexpr std::string_view view{content.data(), length};
+/// The text by which callout I of the table T is looked up.
+template <const auto &T, int I> struct callout_name {
+  static constexpr node me = T.nodes[I];
+  static constexpr bool is_number = me.b == none;
+  static constexpr int length = is_number ? count_digits(me.a) : me.a;
+
+  struct text {
+    char at[length + 1];
+  };
+
+  static constexpr text make() {
+    text all{};
+    int number = me.a;
+    for (int i = length - 1; i >= 0; --i) {
+      const auto unit = is_number ? static_cast<char32_t>('0' + number % 10)
+                                  : T.units[me.b + i];
+      all.at[i] = static_cast<char>(unit);
+      number /= 10;
+    }
+    return all;
+  }
+
+  static constexpr text content = make();
+  static constexpr std::string_view view{content.at,
+                                         static_cast<size_t>(length)};
 };
 
-// the first with_callouts<...> in a modifier pack is the callout token
-template <typename... Modifiers> struct callout_token_from {
-	using type = void;
-};
-template <typename... Handler, typename... Rest> struct callout_token_from<with_callouts<Handler...>, Rest...> {
-	using type = with_callouts<Handler...>;
-};
-template <typename Head, typename... Rest> struct callout_token_from<Head, Rest...> {
-	using type = typename callout_token_from<Rest...>::type;
-};
-
-template <typename... Modifiers> using callout_token_from_t = typename callout_token_from<Modifiers...>::type;
-
-// --- the two shapes a with_callouts can have
-
-template <typename T> struct is_callout_entry: std::false_type { };
+/// Whether T is an entry, which is for one callout.
+template <typename T> inline constexpr bool is_callout_entry = false;
 #ifdef CTLL_CALLOUT_SUPPORTED
-template <ctll::callout_key Key, auto Function> struct is_callout_entry<ctll::callout<Key, Function>>: std::true_type { };
+template <ctll::callout_key Key, auto Function>
+inline constexpr bool is_callout_entry<ctll::callout<Key, Function>> = true;
 #endif
 
-// the key an atom dispatches under
-template <typename Atom> struct callout_atom_key;
-template <typename Name> struct callout_atom_key<callout_named<Name>> {
-	static constexpr std::string_view view = callout_name_string<Name>::view;
-};
-template <size_t Number> struct callout_atom_key<callout_numbered<Number>> {
-	static constexpr std::string_view view = callout_number_string<Number>::view;
-};
-
-#ifdef CTLL_CALLOUT_SUPPORTED
-// find the entry whose key matches the atom (void when none does)
-template <typename Atom, typename... Entries> struct callout_entry_for {
-	using type = void;
-};
-template <typename Atom, typename Entry, typename... Rest> struct callout_entry_for<Atom, Entry, Rest...> {
-	using type = std::conditional_t<Entry::key.view() == callout_atom_key<Atom>::view, Entry, typename callout_entry_for<Atom, Rest...>::type>;
-};
-#endif
-
-template <typename Token> struct callout_dispatch;
-
-template <typename... Handler> struct callout_dispatch<with_callouts<Handler...>> {
-	static constexpr bool all_entries = (is_callout_entry<Handler>::value && ...);
-	static constexpr bool legacy_handler = sizeof...(Handler) == 1 && !all_entries;
-	static_assert(all_entries || legacy_handler, "notre::with_callouts takes either one handler type (with a static callouts() map) or a list of ctll::callout entries");
-
-	template <typename Atom> static constexpr auto bound_for() noexcept {
-		if constexpr (legacy_handler) {
-			return bound_as<Handler...>(Atom{});
-		} else {
-#ifdef CTLL_CALLOUT_SUPPORTED
-			using entry = typename callout_entry_for<Atom, Handler...>::type;
-			if constexpr (std::is_void_v<entry>) {
-				return Atom{}; // no entry: the callout stays a no-op
-			} else {
-				return bound_as<entry>(Atom{});
-			}
-#else
-			return Atom{};
-#endif
-		}
-	}
-
-	template <typename H, typename Name> static constexpr auto bound_as(callout_named<Name>) noexcept {
-		return callout<H, Name, 0>{};
-	}
-	template <typename H, size_t Number> static constexpr auto bound_as(callout_numbered<Number>) noexcept {
-		return callout<H, void, Number>{};
-	}
-};
-
-// --- binding: rewrite callout markers to carry their implementation
-
-template <typename Token> struct callout_binder {
-	// leaves stay what they are
-	template <typename T> static constexpr auto bind(T) noexcept {
-		return T{};
-	}
-
-	template <typename Name> static constexpr auto bind(callout_named<Name>) noexcept {
-		return callout_dispatch<Token>::template bound_for<callout_named<Name>>();
-	}
-	template <size_t Number> static constexpr auto bind(callout_numbered<Number>) noexcept {
-		return callout_dispatch<Token>::template bound_for<callout_numbered<Number>>();
-	}
-
-	template <typename... Content> static constexpr auto bind(sequence<Content...>) noexcept {
-		return sequence<decltype(bind(Content{}))...>{};
-	}
-	template <typename... Options> static constexpr auto bind(select<Options...>) noexcept {
-		return select<decltype(bind(Options{}))...>{};
-	}
-	template <size_t A, size_t B, typename... Content> static constexpr auto bind(repeat<A, B, Content...>) noexcept {
-		return repeat<A, B, decltype(bind(Content{}))...>{};
-	}
-	template <size_t A, size_t B, typename... Content> static constexpr auto bind(lazy_repeat<A, B, Content...>) noexcept {
-		return lazy_repeat<A, B, decltype(bind(Content{}))...>{};
-	}
-	template <size_t A, size_t B, typename... Content> static constexpr auto bind(possessive_repeat<A, B, Content...>) noexcept {
-		return possessive_repeat<A, B, decltype(bind(Content{}))...>{};
-	}
-	template <typename... Content> static constexpr auto bind(atomic_group<Content...>) noexcept {
-		return atomic_group<decltype(bind(Content{}))...>{};
-	}
-	template <size_t Id, typename... Content> static constexpr auto bind(capture<Id, Content...>) noexcept {
-		return capture<Id, decltype(bind(Content{}))...>{};
-	}
-	template <size_t Id, typename Name, typename... Content> static constexpr auto bind(capture_with_name<Id, Name, Content...>) noexcept {
-		return capture_with_name<Id, Name, decltype(bind(Content{}))...>{};
-	}
-	template <typename... Content> static constexpr auto bind(lookahead_positive<Content...>) noexcept {
-		return lookahead_positive<decltype(bind(Content{}))...>{};
-	}
-	template <typename... Content> static constexpr auto bind(lookahead_negative<Content...>) noexcept {
-		return lookahead_negative<decltype(bind(Content{}))...>{};
-	}
-	// callouts inside lookbehinds are rejected at evaluation; binding is
-	// still performed so the static_assert there fires with a clear message
-	template <typename... Content> static constexpr auto bind(lookbehind_positive<Content...>) noexcept {
-		return lookbehind_positive<decltype(bind(Content{}))...>{};
-	}
-	template <typename... Content> static constexpr auto bind(lookbehind_negative<Content...>) noexcept {
-		return lookbehind_negative<decltype(bind(Content{}))...>{};
-	}
-	template <size_t Id, typename Yes, typename No> static constexpr auto bind(condition_capture<Id, Yes, No>) noexcept {
-		return condition_capture<Id, decltype(bind(Yes{})), decltype(bind(No{}))>{};
-	}
-	template <typename Name, typename Yes, typename No> static constexpr auto bind(condition_capture_with_name<Name, Yes, No>) noexcept {
-		return condition_capture_with_name<Name, decltype(bind(Yes{})), decltype(bind(No{}))>{};
-	}
-	template <typename... Content> static constexpr auto bind(define_group<Content...>) noexcept {
-		return define_group<decltype(bind(Content{}))...>{};
-	}
-};
-
-// entry point: no with_callouts modifier means no rewrite (markers
-// evaluate as no-ops)
-template <typename Token, typename RE> constexpr auto bind_callouts(RE re) noexcept {
-	if constexpr (std::is_void_v<Token>) {
-		return re;
-	} else {
-		return callout_binder<Token>::bind(re);
-	}
+template <typename Handler, typename Name> constexpr bool is_handler_of() {
+  if constexpr (is_callout_entry<Handler>) {
+    return Handler::key.view() == Name::view;
+  } else {
+    return true;
+  }
 }
 
-template <typename... Modifiers> struct callout_binding {
-	template <typename RE> using bound = decltype(bind_callouts<callout_token_from_t<Modifiers...>>(RE{}));
-};
-
-// --- invocation, from the evaluation engine
-
-template <typename Handler, typename = void> struct callout_handler_has_map: std::false_type { };
-template <typename Handler> struct callout_handler_has_map<Handler, std::void_t<decltype(Handler::callouts())>>: std::true_type { };
-
-template <typename Handler, typename Name, size_t Number, typename R, typename BeginIterator, typename Iterator, typename EndIterator>
-constexpr NOTRE_FORCE_INLINE callout_result invoke_callout(BeginIterator begin, Iterator current, EndIterator last, const R & captures) noexcept {
-	constexpr bool same_iterators = std::is_same_v<BeginIterator, Iterator> && std::is_same_v<Iterator, EndIterator>;
-	static_assert(same_iterators, "callouts need a subject given as a plain range (not a zero-terminated pointer, not a utf-8 range) and are not supported inside lookbehinds");
-
-	if constexpr (same_iterators) {
-		using char_type = typename std::iterator_traits<Iterator>::value_type;
-		constexpr bool contiguous = is_random_accessible<typename std::iterator_traits<Iterator>::iterator_category> && !is_reverse_iterator<Iterator>;
-		static_assert(contiguous, "callouts need a contiguous, non-reverse subject range (callouts inside lookbehinds are not supported)");
-
-		if constexpr (contiguous) {
-			constexpr std::string_view key = [] {
-				if constexpr (std::is_void_v<Name>) {
-					return callout_number_string<Number>::view;
-				} else {
-					return callout_name_string<Name>::view;
-				}
-			}();
-
-			const auto subject_size = static_cast<size_t>(std::distance(begin, last));
-			const callout_data<char_type> data{
-				Number,
-				key,
-				subject_size != 0 ? std::basic_string_view<char_type>(&*begin, subject_size) : std::basic_string_view<char_type>(),
-				static_cast<size_t>(std::distance(begin, current)),
-				static_cast<size_t>(std::distance(begin, Iterator(captures.template get<0>().begin())))
-			};
-
-			if constexpr (callout_handler_has_map<Handler>::value) {
-				// handler type: dispatch by key through its map
-				const auto table = Handler::callouts();
-				using table_type = std::remove_cv_t<decltype(table)>;
-				static_assert(std::is_invocable_r_v<callout_result, const typename table_type::mapped_type &, const callout_data<char_type> &>,
-					"callout handler map values must be callable as notre::callout_result(const notre::callout_data<CharT> &) with the subject's character type");
-
-				const auto it = table.find(key);
-				if (it == table.end()) {
-					return callout_result::proceed;
-				}
-				return it->second(data);
-			} else {
-				// inline entry: bound at compile time, invoked directly;
-				// the result may be callout_result, bool or void
-				using entry_result = decltype(Handler::invoke(data));
-				if constexpr (std::is_void_v<entry_result>) {
-					Handler::invoke(data);
-					return callout_result::proceed;
-				} else if constexpr (std::is_same_v<entry_result, bool>) {
-					return Handler::invoke(data) ? callout_result::proceed : callout_result::fail;
-				} else {
-					static_assert(std::is_same_v<std::remove_cv_t<std::remove_reference_t<entry_result>>, callout_result>,
-						"a ctll::callout callable must return notre::callout_result, bool or void");
-					return Handler::invoke(data);
-				}
-			}
-		} else {
-			return callout_result::fail;
-		}
-	} else {
-		return callout_result::fail;
-	}
+/// Looks a callout up in the map of a type, and calls what is there.
+template <typename Handler, typename Data>
+constexpr bool ask_map(const Data &data) {
+  const auto table = Handler::callouts();
+  using function = typename std::remove_cv_t<decltype(table)>::mapped_type;
+  static_assert(
+      std::is_invocable_r_v<callout_result, const function &, const Data &>,
+      "callout handler map values must be callable as "
+      "notre::callout_result(const notre::callout_data<CharT> &) with the "
+      "subject's character type");
+  const auto found = table.find(data.name);
+  return found == table.end() || found->second(data) == callout_result::proceed;
 }
 
+template <typename Entry, typename Data>
+constexpr bool ask_entry(const Data &data) {
+  using answer =
+      std::remove_cv_t<std::remove_reference_t<decltype(Entry::invoke(data))>>;
+  if constexpr (std::is_void_v<answer>) {
+    Entry::invoke(data);
+    return true;
+  } else if constexpr (std::is_same_v<answer, bool>) {
+    return Entry::invoke(data);
+  } else {
+    static_assert(std::is_same_v<answer, callout_result>,
+                  "a ctll::callout callable must return "
+                  "notre::callout_result, bool or void");
+    return Entry::invoke(data) == callout_result::proceed;
+  }
+}
+
+/// Asks the first handler that knows the callout.
+template <typename Name, typename Data>
+constexpr bool ask_handlers(const Data &) {
+  return true;
+}
+template <typename Name, typename First, typename... Others, typename Data>
+constexpr bool ask_handlers(const Data &data) {
+  if constexpr (!is_handler_of<First, Name>()) {
+    return ask_handlers<Name, Others...>(data);
+  } else if constexpr (is_callout_entry<First>) {
+    return ask_entry<First>(data);
+  } else {
+    return ask_map<First>(data);
+  }
+}
+
+/// Knows what the callouts of the table T have to call.
+template <const auto &T, typename... Handlers> struct callout_caller {
+  static_assert((is_callout_entry<Handlers> && ...) || sizeof...(Handlers) == 1,
+                "notre::with_callouts takes either one handler type (with a "
+                "static callouts() map) or a list of ctll::callout entries");
+  static constexpr auto callouts = make_list<T, list_callouts>();
+
+  /// Calls what the callout with number i asks for. Gives false when the match
+  /// can't go on this way.
+  template <typename It, typename End>
+  static constexpr bool proceed(int i, const subject<It, End> &text, It here,
+                                It start) {
+    static_assert(std::is_same_v<It, End>,
+                  "callouts need a subject given as a plain range (not a "
+                  "zero-terminated pointer, not a utf-8 range)");
+    static_assert(is_random_accessible<
+                      typename std::iterator_traits<It>::iterator_category> &&
+                      !is_reverse_iterator<It>,
+                  "callouts need a contiguous, non-reverse subject range");
+    using char_type = typename std::iterator_traits<It>::value_type;
+    const auto size = static_cast<size_t>(text.end - text.begin);
+    callout_data<char_type> data{0,
+                                 {},
+                                 {size == 0 ? nullptr : &*text.begin, size},
+                                 static_cast<size_t>(here - text.begin),
+                                 static_cast<size_t>(start - text.begin)};
+    return ask(i, data, std::make_integer_sequence<int, callouts.count>());
+  }
+
+private:
+  template <typename Data, int... Is>
+  static constexpr bool ask(int i, Data &data,
+                            std::integer_sequence<int, Is...>) {
+    return ((callouts.at[Is] != i || ask_one<callouts.at[Is]>(data)) && ...);
+  }
+
+  template <int I, typename Data> static constexpr bool ask_one(Data &data) {
+    using name = callout_name<T, I>;
+    data.number = name::is_number ? static_cast<size_t>(name::me.a) : 0;
+    data.name = name::view;
+    return ask_handlers<name, Handlers...>(data);
+  }
+};
+
+/// Finds the first with_callouts among some modifiers.
+template <const auto &T, typename Modifier> struct caller_for {
+  using type = no_callouts;
+};
+template <const auto &T, typename... Handlers>
+struct caller_for<T, with_callouts<Handlers...>> {
+  using type = callout_caller<T, Handlers...>;
+};
+template <const auto &T, typename First, typename... Others>
+struct caller_for<T, ctll::list<First, Others...>>
+    : caller_for<T, ctll::list<Others...>> {};
+template <const auto &T, typename... Handlers, typename... Others>
+struct caller_for<T, ctll::list<with_callouts<Handlers...>, Others...>>
+    : caller_for<T, with_callouts<Handlers...>> {};
+
+template <const auto &T, typename Modifier>
+using callout_caller_for =
+    typename caller_for<T, std::conditional_t<has_part(T.view(), part::callout),
+                                              Modifier, void>>::type;
+
+} // namespace detail
 } // namespace notre
 
 #endif
-#ifndef NOTRE__STARTS_WITH_ANCHOR__HPP
-#define NOTRE__STARTS_WITH_ANCHOR__HPP
 
-
-namespace notre {
-
-template <typename... Content> 
-constexpr bool starts_with_anchor(const flags &, ctll::list<Content...>) noexcept {
-	return false;
-}
-
-template <typename... Content> 
-constexpr bool starts_with_anchor(const flags &, ctll::list<assert_subject_begin, Content...>) noexcept {
-	// yes! start subject anchor is here
-	return true;
-}
-
-template <typename... Content> 
-constexpr bool starts_with_anchor(const flags & f, ctll::list<assert_line_begin, Content...>) noexcept {
-	// yes! start line anchor is here
-	return !notre::multiline_mode(f) || starts_with_anchor(f, ctll::list<Content...>{});
-}
-
-template <typename CharLike, typename... Content> 
-constexpr bool starts_with_anchor(const flags & f, ctll::list<boundary<CharLike>, Content...>) noexcept {
-	// check if all options starts with anchor or if they are empty, there is an anchor behind them
-	return starts_with_anchor(f, ctll::list<Content...>{});
-}
-
-template <typename... Options, typename... Content> 
-constexpr bool starts_with_anchor(const flags & f, ctll::list<select<Options...>, Content...>) noexcept {
-	// check if all options starts with anchor or if they are empty, there is an anchor behind them
-	return (starts_with_anchor(f, ctll::list<Options, Content...>{}) && ... && true);
-}
-
-template <typename... Optional, typename... Content> 
-constexpr bool starts_with_anchor(const flags & f, ctll::list<optional<Optional...>, Content...>) noexcept {
-	// check if all options starts with anchor or if they are empty, there is an anchor behind them
-	return starts_with_anchor(f, ctll::list<Optional..., Content...>{}) && starts_with_anchor(f, ctll::list<Content...>{});
-}
-
-template <typename... Optional, typename... Content> 
-constexpr bool starts_with_anchor(const flags & f, ctll::list<lazy_optional<Optional...>, Content...>) noexcept {
-	// check if all options starts with anchor or if they are empty, there is an anchor behind them
-	return starts_with_anchor(f, ctll::list<Optional..., Content...>{}) && starts_with_anchor(f, ctll::list<Content...>{});
-}
-
-template <typename... Seq, typename... Content> 
-constexpr bool starts_with_anchor(const flags & f, ctll::list<sequence<Seq...>, Content...>) noexcept {
-	// check if all options starts with anchor or if they are empty, there is an anchor behind them
-	return starts_with_anchor(f, ctll::list<Seq..., Content...>{});
-}
-
-template <size_t A, size_t B, typename... Seq, typename... Content> 
-constexpr bool starts_with_anchor(const flags & f, ctll::list<repeat<A, B, Seq...>, Content...>) noexcept {
-	// check if all options starts with anchor or if they are empty, there is an anchor behind them
-	return starts_with_anchor(f, ctll::list<Seq..., Content...>{});
-}
-
-template <size_t A, size_t B, typename... Seq, typename... Content> 
-constexpr bool starts_with_anchor(const flags & f, ctll::list<lazy_repeat<A, B, Seq...>, Content...>) noexcept {
-	// check if all options starts with anchor or if they are empty, there is an anchor behind them
-	return starts_with_anchor(f, ctll::list<Seq..., Content...>{});
-}
-
-template <size_t A, size_t B, typename... Seq, typename... Content> 
-constexpr bool starts_with_anchor(const flags & f, ctll::list<possessive_repeat<A, B, Seq...>, Content...>) noexcept {
-	// check if all options starts with anchor or if they are empty, there is an anchor behind them
-	return starts_with_anchor(f, ctll::list<Seq..., Content...>{});
-}
-
-template <size_t Index, typename... Seq, typename... Content> 
-constexpr bool starts_with_anchor(const flags & f, ctll::list<capture<Index, Seq...>, Content...>) noexcept {
-	// check if all options starts with anchor or if they are empty, there is an anchor behind them
-	return starts_with_anchor(f, ctll::list<Seq..., Content...>{});
-}
-
-template <size_t Index, typename... Seq, typename... Content> 
-constexpr bool starts_with_anchor(const flags & f, ctll::list<capture_with_name<Index, Seq...>, Content...>) noexcept {
-	// check if all options starts with anchor or if they are empty, there is an anchor behind them
-	return starts_with_anchor(f, ctll::list<Seq..., Content...>{});
-}
-
-}
-
-#endif
-#ifndef NOTRE__FIND_CAPTURES__HPP
-#define NOTRE__FIND_CAPTURES__HPP
-
+// Finds a pattern in a subject, and makes the result that the user gets.
 
 namespace notre {
-
-NOTRE_EXPORT template <typename Pattern> constexpr auto find_captures(Pattern) noexcept {
-	return find_captures(ctll::list<Pattern>(), ctll::list<>());
-}
-
-NOTRE_EXPORT template <typename... Output> constexpr auto find_captures(ctll::list<>, ctll::list<Output...> output) noexcept {
-	return output;
-}
-
-
-
-NOTRE_EXPORT template <auto... String, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<string<String...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Tail...>(), output);
-}
-
-NOTRE_EXPORT template <typename... Options, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<select<Options...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Options..., Tail...>(), output);
-}
-
-NOTRE_EXPORT template <typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<optional<Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-NOTRE_EXPORT template <typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<lazy_optional<Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-NOTRE_EXPORT template <typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<sequence<Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-NOTRE_EXPORT template <typename... Tail, typename Output> constexpr auto find_captures(ctll::list<empty, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Tail...>(), output);
-}
-
-
-NOTRE_EXPORT template <typename... Tail, typename Output> constexpr auto find_captures(ctll::list<assert_subject_begin, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Tail...>(), output);
-}
-
-
-NOTRE_EXPORT template <typename... Tail, typename Output> constexpr auto find_captures(ctll::list<assert_subject_end, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Tail...>(), output);
-}
-
-
-// , typename = std::enable_if_t<(MatchesCharacter<CharacterLike>::template value<char>)
-NOTRE_EXPORT template <typename CharacterLike, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<CharacterLike, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Tail...>(), output);
-}
-
-
-NOTRE_EXPORT template <typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<plus<Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-NOTRE_EXPORT template <typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<star<Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-NOTRE_EXPORT template <size_t A, size_t B, typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<repeat<A,B,Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-
-NOTRE_EXPORT template <typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<lazy_plus<Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-NOTRE_EXPORT template <typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<lazy_star<Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-NOTRE_EXPORT template <size_t A, size_t B, typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<lazy_repeat<A,B,Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-
-NOTRE_EXPORT template <typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<possessive_plus<Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-NOTRE_EXPORT template <typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<possessive_star<Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-NOTRE_EXPORT template <size_t A, size_t B, typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<possessive_repeat<A,B,Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-
-
-NOTRE_EXPORT template <typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<lookahead_positive<Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-
-NOTRE_EXPORT template <typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<lookahead_negative<Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), output);
-}
-
-
-
-
-// captures in either conditional branch are real; a DEFINE body is never
-// evaluated, so its groups get no result slot (they can only be reached
-// through subroutine calls, which do not capture)
-NOTRE_EXPORT template <size_t Id, typename Yes, typename No, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<condition_capture<Id, Yes, No>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Yes, No, Tail...>(), output);
-}
-
-NOTRE_EXPORT template <typename Name, typename Yes, typename No, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<condition_capture_with_name<Name, Yes, No>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Yes, No, Tail...>(), output);
-}
-
-NOTRE_EXPORT template <typename... Content, typename... Tail, typename Output> constexpr auto find_captures(ctll::list<define_group<Content...>, Tail...>, Output output) noexcept {
-	return find_captures(ctll::list<Tail...>(), output);
-}
-
-NOTRE_EXPORT template <size_t Id, typename... Content, typename... Tail, typename... Output> constexpr auto find_captures(ctll::list<capture<Id,Content...>, Tail...>, ctll::list<Output...>) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), ctll::list<Output..., captured_content<Id>>());
-}
-
-
-NOTRE_EXPORT template <size_t Id, typename Name, typename... Content, typename... Tail, typename... Output> constexpr auto find_captures(ctll::list<capture_with_name<Id,Name,Content...>, Tail...>, ctll::list<Output...>) noexcept {
-	return find_captures(ctll::list<Content..., Tail...>(), ctll::list<Output..., captured_content<Id, Name>>());
-}
-
-}
-
-#endif
-#ifndef NOTRE__FIRST__HPP
-#define NOTRE__FIRST__HPP
-
-
-namespace notre {
-	
-struct can_be_anything {};
-	
-
-template <typename... Content> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<>) noexcept {
-	return l;
-}
-
-template <typename... Content, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<accept, Tail...>) noexcept {
-	return l;
-}
-
-template <typename... Content, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<end_mark, Tail...>) noexcept {
-	return l;
-}
-
-template <typename... Content, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<end_cycle_mark, Tail...>) noexcept {
-	return l;
-}
-
-template <typename... Content, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<end_lookahead_mark, Tail...>) noexcept {
-	return l;
-}
-
-template <typename... Content, size_t Id, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<numeric_mark<Id>, Tail...>) noexcept {
-	return first(l, ctll::list<Tail...>{});
-}
-
-// empty
-template <typename... Content, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<empty, Tail...>) noexcept {
-	return first(l, ctll::list<Tail...>{});
-}
-
-// boundary
-template <typename... Content, typename CharLike, typename... Tail>
-constexpr auto first(ctll::list<Content...> l, ctll::list<boundary<CharLike>, Tail...>) noexcept {
-	return first(l, ctll::list<Tail...>{});
-}
-
-// match point reset is zero-width: look through it
-template <typename... Content, typename... Tail>
-constexpr auto first(ctll::list<Content...> l, ctll::list<match_point_reset, Tail...>) noexcept {
-	return first(l, ctll::list<Tail...>{});
-}
-
-// conditional: either branch may begin the match
-template <typename... Content, size_t Id, typename Yes, typename No, typename... Tail>
-constexpr auto first(ctll::list<Content...> l, ctll::list<condition_capture<Id, Yes, No>, Tail...>) noexcept {
-	return first(first(l, ctll::list<Yes, Tail...>{}), ctll::list<No, Tail...>{});
-}
-
-template <typename... Content, typename Name, typename Yes, typename No, typename... Tail>
-constexpr auto first(ctll::list<Content...> l, ctll::list<condition_capture_with_name<Name, Yes, No>, Tail...>) noexcept {
-	return first(first(l, ctll::list<Yes, Tail...>{}), ctll::list<No, Tail...>{});
-}
-
-// a DEFINE group is never evaluated: look through it
-template <typename... Content, typename... Def, typename... Tail>
-constexpr auto first(ctll::list<Content...> l, ctll::list<define_group<Def...>, Tail...>) noexcept {
-	return first(l, ctll::list<Tail...>{});
-}
-
-// unbound callouts are no-ops and zero-width: look through them
-template <typename... Content, size_t Number, typename... Tail>
-constexpr auto first(ctll::list<Content...> l, ctll::list<callout_numbered<Number>, Tail...>) noexcept {
-	return first(l, ctll::list<Tail...>{});
-}
-
-template <typename... Content, typename Name, typename... Tail>
-constexpr auto first(ctll::list<Content...> l, ctll::list<callout_named<Name>, Tail...>) noexcept {
-	return first(l, ctll::list<Tail...>{});
-}
-
-// a BOUND callout is opaque: it can veto a position, so the possessive
-// optimization of preceding repeats (which assumes backtracking cannot
-// help when first sets do not collide) must stay disabled around it
-template <typename... Content, typename Handler, typename Name, size_t Number, typename... Tail>
-constexpr auto first(ctll::list<Content...>, ctll::list<callout<Handler, Name, Number>, Tail...>) noexcept {
-	return ctll::list<can_be_anything>{};
-}
-
-// asserts
-template <typename... Content, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<assert_subject_begin, Tail...>) noexcept {
-	return first(l, ctll::list<Tail...>{});
-}
-
-template <typename... Content, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<assert_subject_end, Tail...>) noexcept {
-	return l;
-}
-
-template <typename... Content, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<assert_subject_end_line, Tail...>) noexcept {
-	// FIXME allow endline here
-	return l;
-}
-
-template <typename... Content, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<assert_line_begin, Tail...>) noexcept {
-	// FIXME line begin is a bit different than subject begin
-	return first(l, ctll::list<Tail...>{});
-}
-
-template <typename... Content, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<assert_line_end, Tail...>) noexcept {
-	// FIXME line end is a bit different than subject begin
-	return l;
-}
-
-// sequence
-template <typename... Content, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<sequence<Seq...>, Tail...>) noexcept {
-	return first(l, ctll::list<Seq..., Tail...>{});
-}
-
-// atomic group
-template <typename... Content, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<atomic_group<Seq...>, Tail...>) noexcept {
-	return first(l, ctll::list<possessive_repeat<1, 1, Seq...>, Tail...>{});
-}
-
-// plus
-template <typename... Content, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<plus<Seq...>, Tail...>) noexcept {
-	return first(l, ctll::list<Seq..., Tail...>{});
-}
-
-// lazy_plus
-template <typename... Content, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<lazy_plus<Seq...>, Tail...>) noexcept {
-	return first(l, ctll::list<Seq..., Tail...>{});
-}
-
-// possessive_plus
-template <typename... Content, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<possessive_plus<Seq...>, Tail...>) noexcept {
-	return first(l, ctll::list<Seq..., Tail...>{});
-}
-
-// star
-template <typename... Content, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<star<Seq...>, Tail...>) noexcept {
-	return first(first(l, ctll::list<Tail...>{}), ctll::list<Seq..., Tail...>{});
-}
-
-// lazy_star
-template <typename... Content, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<lazy_star<Seq...>, Tail...>) noexcept {
-	return first(first(l, ctll::list<Tail...>{}), ctll::list<Seq..., Tail...>{});
-}
-
-// possessive_star
-template <typename... Content, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<possessive_star<Seq...>, Tail...>) noexcept {
-	return first(first(l, ctll::list<Tail...>{}), ctll::list<Seq..., Tail...>{});
-}
-
-// lazy_repeat
-template <typename... Content, size_t A, size_t B, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<lazy_repeat<A, B, Seq...>, Tail...>) noexcept {
-	return first(l, ctll::list<Seq..., Tail...>{});
-}
-
-template <typename... Content, size_t B, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<lazy_repeat<0, B, Seq...>, Tail...>) noexcept {
-	return first(first(l, ctll::list<Tail...>{}), ctll::list<Seq..., Tail...>{});
-}
-
-// possessive_repeat
-template <typename... Content, size_t A, size_t B, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<possessive_repeat<A, B, Seq...>, Tail...>) noexcept {
-	return first(l, ctll::list<Seq..., Tail...>{});
-}
-
-template <typename... Content, size_t B, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<possessive_repeat<0, B, Seq...>, Tail...>) noexcept {
-	return first(first(l, ctll::list<Tail...>{}), ctll::list<Seq..., Tail...>{});
-}
-
-// repeat
-template <typename... Content, size_t A, size_t B, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<repeat<A, B, Seq...>, Tail...>) noexcept {
-	return first(l, ctll::list<Seq..., Tail...>{});
-}
-
-template <typename... Content, size_t B, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<repeat<0, B, Seq...>, Tail...>) noexcept {
-	return first(first(l, ctll::list<Tail...>{}), ctll::list<Seq..., Tail...>{});
-}
-
-// lookahead_positive
-template <typename... Content, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<lookahead_positive<Seq...>, Tail...>) noexcept {
-	return ctll::list<can_be_anything>{};
-}
-
-// lookbehind_negative TODO fixme
-template <typename... Content, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<lookbehind_negative<Seq...>, Tail...>) noexcept {
-	return ctll::list<can_be_anything>{};
-}
-
-// lookbehind_positive
-template <typename... Content, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<lookbehind_positive<Seq...>, Tail...>) noexcept {
-	return ctll::list<can_be_anything>{};
-}
-
-// lookahead_negative TODO fixme
-template <typename... Content, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<lookahead_negative<Seq...>, Tail...>) noexcept {
-	return ctll::list<can_be_anything>{};
-}
-
-// capture
-template <typename... Content, size_t Id, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<capture<Id, Seq...>, Tail...>) noexcept {
-	return first(l, ctll::list<Seq..., Tail...>{});
-}
-
-template <typename... Content, size_t Id, typename Name, typename... Seq, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<capture_with_name<Id, Name, Seq...>, Tail...>) noexcept {
-	return first(l, ctll::list<Seq..., Tail...>{});
-}
-
-// backreference
-template <typename... Content, size_t Id, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<back_reference<Id>, Tail...>) noexcept {
-	return ctll::list<can_be_anything>{};
-}
-
-template <typename... Content, typename Name, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<back_reference_with_name<Name>, Tail...>) noexcept {
-	return ctll::list<can_be_anything>{};
-}
-
-
-// string First extraction
-template <typename... Content, auto First, auto... String, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<string<First, String...>, Tail...>) noexcept {
-	return ctll::list<Content..., character<First>>{};
-}
-
-template <typename... Content, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<string<>, Tail...>) noexcept {
-	return first(l, ctll::list<Tail...>{});
-}
-
-// optional
-template <typename... Content, typename... Opt, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<optional<Opt...>, Tail...>) noexcept {
-	return first(first(l, ctll::list<Opt..., Tail...>{}), ctll::list<Tail...>{});
-}
-
-template <typename... Content, typename... Opt, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<lazy_optional<Opt...>, Tail...>) noexcept {
-	return first(first(l, ctll::list<Opt..., Tail...>{}), ctll::list<Tail...>{});
-}
-
-// select (alternation)
-template <typename... Content, typename SHead, typename... STail, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<select<SHead, STail...>, Tail...>) noexcept {
-	return first(first(l, ctll::list<SHead, Tail...>{}), ctll::list<select<STail...>, Tail...>{});
-}
-
-template <typename... Content, typename... Tail> 
-constexpr auto first(ctll::list<Content...> l, ctll::list<select<>, Tail...>) noexcept {
-	return l;
-}
-
-
-// unicode property => anything
-template <typename... Content, typename PropertyType, PropertyType Property, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<notre::binary_property<PropertyType, Property>, Tail...>) noexcept {
-	return ctll::list<can_be_anything>{};
-}
-
-template <typename... Content, typename PropertyType, PropertyType Property, auto Value, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<notre::property<PropertyType, Property, Value>, Tail...>) noexcept {
-	return ctll::list<can_be_anything>{};
-}
-
-// characters / sets
-
-template <typename... Content, auto V, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<character<V>, Tail...>) noexcept {
-	return ctll::list<Content..., character<V>>{};
-}
-
-template <typename... Content, auto... Values, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<enumeration<Values...>, Tail...>) noexcept {
-	return ctll::list<Content..., character<Values>...>{};
-}
-
-template <typename... Content, typename... SetContent, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<set<SetContent...>, Tail...>) noexcept {
-	return ctll::list<Content..., SetContent...>{};
-}
-
-template <typename... Content, auto A, auto B, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<char_range<A,B>, Tail...>) noexcept {
-	return ctll::list<Content..., char_range<A,B>>{};
-}
-
-template <typename... Content, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<any, Tail...>) noexcept {
-	return ctll::list<can_be_anything>{};
-}
-
-// negative
-template <typename... Content, typename... SetContent, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<negate<SetContent...>, Tail...>) noexcept {
-	return ctll::list<Content..., negative_set<SetContent...>>{};
-}
-
-template <typename... Content, typename... SetContent, typename... Tail> 
-constexpr auto first(ctll::list<Content...>, ctll::list<negative_set<SetContent...>, Tail...>) noexcept {
-	return ctll::list<Content..., negative_set<SetContent...>>{};
-}
-
-
-// user facing interface
-template <typename... Content> constexpr auto calculate_first(Content...) noexcept {
-	return first(ctll::list<>{}, ctll::list<Content...>{});
-}
-
-
-// calculate mutual exclusivity
-template <typename... Content> constexpr size_t calculate_size_of_first(notre::negative_set<Content...>) {
-	return 1 + calculate_size_of_first(notre::set<Content...>{});
-}
-
-template <auto... V> constexpr size_t calculate_size_of_first(notre::enumeration<V...>) {
-	return sizeof...(V);
-}
-
-constexpr size_t calculate_size_of_first(...) {
-	return 1;
-}
-
-
-
-template <typename... Content> constexpr size_t calculate_size_of_first(ctll::list<Content...>) {
-	return (calculate_size_of_first(Content{}) + ... + 0);
-}
-
-template <typename... Content> constexpr size_t calculate_size_of_first(notre::set<Content...>) {
-	return (calculate_size_of_first(Content{}) + ... + 0);
-}
-
-template <auto A, typename CB> constexpr int64_t negative_helper(notre::character<A>, CB & cb, int64_t start) {
-	if (A != (std::numeric_limits<int64_t>::min)()) {
-		if (start < A) {
-			cb(start, A-1);
-		}
-	}
-	if (A != (std::numeric_limits<int64_t>::max)()) {
-		return A+1;
-	} else {
-		return A;
-	}
-}	
-
-template <auto A, auto B, typename CB> constexpr int64_t negative_helper(notre::char_range<A,B>, CB & cb, int64_t start) {
-	if (A != (std::numeric_limits<int64_t>::min)()) {
-		if (start < A) {
-			cb(start, A-1);
-		}
-	}
-	if (B != (std::numeric_limits<int64_t>::max)()) {
-		return B+1;
-	} else {
-		return B;
-	}
-}	
-
-template <auto Head, auto... Tail, typename CB> constexpr int64_t negative_helper(notre::enumeration<Head, Tail...>, CB & cb, int64_t start) {
-	int64_t nstart = negative_helper(notre::character<Head>{}, cb, start);
-	return negative_helper(notre::enumeration<Tail...>{}, cb, nstart);
-}
-
-template <typename CB> constexpr int64_t negative_helper(notre::enumeration<>, CB &, int64_t start) {
-	return start;
-}
-
-template <typename CB> constexpr int64_t negative_helper(notre::set<>, CB &, int64_t start) {
-	return start;
-}
-
-template <typename PropertyType, PropertyType Property, typename CB> 
-constexpr auto negative_helper(notre::binary_property<PropertyType, Property>, CB &&, int64_t start) {
-	return start;
-}
-
-template <typename PropertyType, PropertyType Property, auto Value, typename CB> 
-constexpr auto negative_helper(notre::property<PropertyType, Property, Value>, CB &&, int64_t start) {
-	return start;
-}
-
-template <typename Head, typename... Rest, typename CB> constexpr int64_t negative_helper(notre::set<Head, Rest...>, CB & cb, int64_t start) {
-	start = negative_helper(Head{}, cb, start);
-	return negative_helper(notre::set<Rest...>{}, cb, start);
-}
-
-template <typename Head, typename... Rest, typename CB> constexpr void negative_helper(notre::negative_set<Head, Rest...>, CB && cb, int64_t start = (std::numeric_limits<int64_t>::min)()) {
-	start = negative_helper(Head{}, cb, start);
-	negative_helper(notre::negative_set<Rest...>{}, std::forward<CB>(cb), start);
-}
-
-template <typename CB> constexpr void negative_helper(notre::negative_set<>, CB && cb, int64_t start = (std::numeric_limits<int64_t>::min)()) {
-	if (start < (std::numeric_limits<int64_t>::max)()) {
-		cb(start, (std::numeric_limits<int64_t>::max)());
-	}
-}
-
-// simple fixed set
-// TODO: this needs some optimizations
-template <size_t Capacity> class point_set {
-	struct point {
-		int64_t low{};
-		int64_t high{};
-		constexpr bool operator<(const point & rhs) const {
-			return low < rhs.low;
-		}
-		constexpr point() { }
-		constexpr point(int64_t l, int64_t h): low{l}, high{h} { }
-	};
-	point points[Capacity+1]{};
-	size_t used{0};
-	constexpr point * begin() {
-		return points;
-	}
-	constexpr point * begin() const {
-		return points;
-	}
-	constexpr point * end() {
-		return points + used;
-	}
-	constexpr point * end() const {
-		return points + used;
-	}
-	constexpr point * lower_bound(point obj) {
-		auto first = begin();
-		auto last = end();
-		auto it = first;
-		auto count = std::distance(first, last);
-		while (count != 0) {
-			it = first;
-			auto step = count / 2;
-			std::advance(it, step);
-			if (*it < obj) {
-				first = ++it;
-				count -= step + 1;
-			} else {
-				count = step;
-			}
-		}
-		return it;
-	}
-	constexpr point * insert_point(int64_t position, int64_t other) {
-		point obj{position, other};
-		auto it = lower_bound(obj);
-		if (it == end()) {
-			*it = obj;
-			used++;
-			return it;
-		} else {
-			auto out = it;
-			auto e = end();
-			while (it != e) {
-				auto tmp = *it;
-				*it = obj;
-				obj = tmp;
-				//std::swap(*it, obj);
-				it++;
-			}
-			auto tmp = *it;
-			*it = obj;
-			obj = tmp;
-			//std::swap(*it, obj);
-			
-			used++;
-			return out;
-		}
-	}
-public:
-	constexpr point_set() { }
-	constexpr void insert(int64_t low, int64_t high) {
-		insert_point(low, high);
-		//insert_point(high, low);
-	}
-	constexpr bool check(int64_t low, int64_t high) {
-		for (const auto & r: *this) {
-			if (r.low <= low && low <= r.high) {
-				return true;
-			} else if (r.low <= high && high <= r.high) {
-				return true;
-			} else if (low <= r.low && r.low <= high) {
-				return true;
-			} else if (low <= r.high && r.high <= high) {
-				return true;
-			}
-		}
-		return false;
-	}
-	
-	
-	template <auto V> constexpr bool check(notre::character<V>) {
-		return check(V,V);
-	}
-	template <auto A, auto B> constexpr bool check(notre::char_range<A,B>) {
-		return check(A,B);
-	}
-	constexpr bool check(can_be_anything) {
-		return used > 0;
-	}
-	template <typename PropertyType, PropertyType Property> 
-	constexpr bool check(notre::binary_property<PropertyType, Property>) {
-		return check(can_be_anything{});
-	}
-
-	template <typename PropertyType, PropertyType Property, auto Value> 
-	constexpr bool check(notre::property<PropertyType, Property, Value>) {
-		return check(can_be_anything{});
-	}
-	template <typename... Content> constexpr bool check(notre::negative_set<Content...> nset) {
-		bool collision = false;
-		negative_helper(nset, [&](int64_t low, int64_t high){
-			collision |= this->check(low, high);
-		});
-		return collision;
-	}
-	template <auto... V> constexpr bool check(notre::enumeration<V...>) {
-		
-		return (check(V,V) || ... || false);
-	}
-	template <typename... Content> constexpr bool check(ctll::list<Content...>) {
-		return (check(Content{}) || ... || false);
-	}
-	template <typename... Content> constexpr bool check(notre::set<Content...>) {
-		return (check(Content{}) || ... || false);
-	}
-	
-	
-	template <auto V> constexpr void populate(notre::character<V>) {
-		insert(V,V);
-	}
-	template <auto A, auto B> constexpr void populate(notre::char_range<A,B>) {
-		insert(A,B);
-	}
-	constexpr void populate(...) {
-		points[0].low = (std::numeric_limits<int64_t>::min)();
-		points[0].high = (std::numeric_limits<int64_t>::max)();
-		used = 1;
-	}
-	template <typename... Content> constexpr void populate(notre::negative_set<Content...> nset) {
-		negative_helper(nset, [&](int64_t low, int64_t high){
-			this->insert(low, high);
-		});
-	}
-	template <typename... Content> constexpr void populate(notre::set<Content...>) {
-		(populate(Content{}), ...);
-	}
-	template <typename... Content> constexpr void populate(ctll::list<Content...>) {
-		(populate(Content{}), ...);
-	}
+namespace detail {
+
+/// What a call looks for.
+enum class goal {
+  match,       ///< whether the pattern matches the whole subject
+  starts_with, ///< a match that begins where the search begins
+  search       ///< the first match from there on
 };
 
-template <typename... A, typename... B> constexpr bool collides(ctll::list<A...> rhs, ctll::list<B...> lhs) {
-	constexpr size_t capacity = calculate_size_of_first(rhs);
-	
-	point_set<capacity> set;
-	set.populate(rhs);
-	
-	return set.check(lhs);
+/// The type of the result for a group of the table T.
+template <const auto &T, int I> constexpr auto make_group_result() {
+  constexpr node me = T.nodes[I];
+  if constexpr (me.b == none) {
+    return captured_content<static_cast<size_t>(me.a)>{};
+  } else {
+    return captured_content<static_cast<size_t>(me.a), name_of<T, me.b>>{};
+  }
 }
 
+/// A pattern for matching, whether it was read or written as a type.
+template <typename RE> struct matcher {
+  static constexpr const auto &table = pattern_of<RE>::table;
+  static constexpr auto groups = make_list<table, list_groups>();
+  using group_indices = std::make_integer_sequence<int, groups.count>;
 
-}
+  template <typename ResultIterator, int... Is>
+  static constexpr auto make_result(std::integer_sequence<int, Is...>) {
+    return regex_results<
+        ResultIterator,
+        decltype(make_group_result<table, groups.at[Is]>())...>{};
+  }
 
-#endif
-#ifndef NOTRE_IN_A_MODULE
-#include <iterator>
-#endif
+  /// Puts what the machine has found into a result.
+  template <typename Result, typename It, int... Is>
+  static constexpr void fill(Result &result, const slot<It> *found,
+                             std::integer_sequence<int, Is...>) {
+    result.set_start_mark(found[0].at).set_end_mark(found[1].at).matched();
+    (fill_group<table.nodes[groups.at[Is]].a>(result, found), ...);
+  }
 
-// remove me when MSVC fix the constexpr bug
-#ifdef _MSC_VER
-#ifndef NOTRE_MSVC_GREEDY_WORKAROUND
-#define NOTRE_MSVC_GREEDY_WORKAROUND
-#endif
-#endif
+  template <int Number, typename Result, typename It>
+  static constexpr void fill_group(Result &result, const slot<It> *found) {
+    if (found[2 * Number + 1].n != 0) {
+      result.template start_capture<Number>(found[2 * Number].at);
+      result.template end_capture<Number>(found[2 * Number + 1].at);
+    }
+  }
 
-namespace notre {
-
-template <size_t Limit> constexpr NOTRE_FORCE_INLINE bool less_than_or_infinite([[maybe_unused]] size_t i) noexcept {
-	if constexpr (Limit == 0) {
-		// infinite
-		return true;
-	} else {
-		return i < Limit;
-	}
-}
-
-template <size_t Limit> constexpr NOTRE_FORCE_INLINE bool less_than([[maybe_unused]] size_t i) noexcept {
-	if constexpr (Limit == 0) {
-		// infinite
-		return false;
-	} else {
-		return i < Limit;
-	}
-}
-
-constexpr bool is_bidirectional(const std::bidirectional_iterator_tag &) { return true; }
-constexpr bool is_bidirectional(...) { return false; }
-
-// sink for making the errors shorter
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator, Iterator, const EndIterator, flags, R, ...) noexcept {
-	return not_matched;
-}
-
-// if we found "accept" object on stack => ACCEPT
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator, Iterator, const EndIterator, flags, R captures, ctll::list<accept>) noexcept {
-	return captures.matched();
-}
-
-// if we found "reject" object on stack => REJECT
-template <typename R, typename... Rest, typename BeginIterator, typename Iterator, typename EndIterator> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator, Iterator, const EndIterator, flags, R, ctll::list<reject, Rest...>) noexcept {
-	return not_matched;
-}
-
-// mark start of outer capture
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<start_mark, Tail...>) noexcept {
-	return evaluate(begin, current, last, f, captures.set_start_mark(current), ctll::list<Tail...>());
-}
-
-// mark end of outer capture
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail>
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<end_mark, Tail...>) noexcept {
-	return evaluate(begin, current, last, f, captures.set_end_mark(current), ctll::list<Tail...>());
-}
-
-// match point reset \K: restart the outer capture here; everything matched
-// so far stays required but is left out of the reported match
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail>
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<match_point_reset, Tail...>) noexcept {
-	return evaluate(begin, current, last, f, captures.set_start_mark(current), ctll::list<Tail...>());
-}
-
-// conditional pattern (?(N)yes|no): pick the branch by whether the group
-// has participated in the match so far; no backtracking into the other branch
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, size_t Id, typename Yes, typename No, typename... Tail>
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<condition_capture<Id, Yes, No>, Tail...>) noexcept {
-	if (captures.template get<Id>()) {
-		return evaluate(begin, current, last, f, captures, ctll::list<Yes, Tail...>());
-	} else {
-		return evaluate(begin, current, last, f, captures, ctll::list<No, Tail...>());
-	}
-}
-
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename Name, typename Yes, typename No, typename... Tail>
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<condition_capture_with_name<Name, Yes, No>, Tail...>) noexcept {
-	if (captures.template get<Name>()) {
-		return evaluate(begin, current, last, f, captures, ctll::list<Yes, Tail...>());
-	} else {
-		return evaluate(begin, current, last, f, captures, ctll::list<No, Tail...>());
-	}
-}
-
-// (?(DEFINE)...) is never evaluated
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Content, typename... Tail>
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<define_group<Content...>, Tail...>) noexcept {
-	return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-}
-
-// callouts without a bound handler are no-ops
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, size_t Number, typename... Tail>
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<callout_numbered<Number>, Tail...>) noexcept {
-	return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-}
-
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename Name, typename... Tail>
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<callout_named<Name>, Tail...>) noexcept {
-	return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-}
-
-// a bound callout invokes the handler, which may veto this position
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename Handler, typename Name, size_t Number, typename... Tail>
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<callout<Handler, Name, Number>, Tail...>) noexcept {
-	if (invoke_callout<Handler, Name, Number>(begin, current, last, captures) != callout_result::proceed) {
-		return not_matched;
-	}
-	return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-}
-
-// mark end of cycle
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator, Iterator current, const EndIterator, [[maybe_unused]] const flags & f, R captures, ctll::list<end_cycle_mark>) noexcept {
-	if (cannot_be_empty_match(f)) {
-		return not_matched;
-	}
-	
-	return captures.set_end_mark(current).matched();
-}
-
-// matching everything which behave as a one character matcher
-
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename CharacterLike, typename... Tail, typename = std::enable_if_t<(MatchesCharacter<CharacterLike>::template value<decltype(*std::declval<Iterator>())>)>> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<CharacterLike, Tail...>) noexcept {
-	if (current == last) return not_matched;
-	if (!CharacterLike::match_char(*current, f)) return not_matched;
-	
-	return evaluate(begin, ++current, last, consumed_something(f), captures, ctll::list<Tail...>());
-}
-
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<any, Tail...>) noexcept {
-	if (current == last) return not_matched;
-	
-	if (multiline_mode(f)) {
-		// TODO add support for different line ending and unicode (in a future unicode mode)
-		if (*current == '\n') return not_matched;
-	}
-	return evaluate(begin, ++current, last, consumed_something(f), captures, ctll::list<Tail...>());
-}
-
-// matching strings in patterns
-template <auto... String, typename Iterator, typename EndIterator> constexpr NOTRE_FORCE_INLINE bool match_string([[maybe_unused]] Iterator & current, [[maybe_unused]] const EndIterator last, [[maybe_unused]] const flags & f) {
-	return ((current != last && character<String>::match_char(*current++, f)) && ... && true);
-}
-
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, auto... String, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, [[maybe_unused]] const flags & f, R captures, ctll::list<string<String...>, Tail...>) noexcept {
-	if (!match_string<String...>(current, last, f)) {
-		return not_matched;
-	}
-
-	return evaluate(begin, current, last, consumed_something(f, sizeof...(String) > 0), captures, ctll::list<Tail...>());
-}
-
-// matching select in patterns
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename HeadOptions, typename... TailOptions, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<select<HeadOptions, TailOptions...>, Tail...>) noexcept {
-	if (auto r = evaluate(begin, current, last, f, captures, ctll::list<HeadOptions, Tail...>())) {
-		return r;
-	} else {
-		return evaluate(begin, current, last, f, captures, ctll::list<select<TailOptions...>, Tail...>());
-	}
-}
-
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator, Iterator, const EndIterator, flags, R, ctll::list<select<>, Tail...>) noexcept {
-	// no previous option was matched => REJECT
-	return not_matched;
-}
-
-// matching sequence in patterns
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename HeadContent, typename... TailContent, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<sequence<HeadContent, TailContent...>, Tail...>) noexcept {
-	if constexpr (sizeof...(TailContent) > 0) {
-		return evaluate(begin, current, last, f, captures, ctll::list<HeadContent, sequence<TailContent...>, Tail...>());
-	} else {
-		return evaluate(begin, current, last, f, captures, ctll::list<HeadContent, Tail...>());
-	}
-}
-
-// matching empty in patterns
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<empty, Tail...>) noexcept {
-	return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-}
-
-// matching asserts
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<assert_subject_begin, Tail...>) noexcept {
-	if (begin != current) {
-		return not_matched;
-	}
-	return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-}
-
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<assert_subject_end, Tail...>) noexcept {
-	if (last != current) {
-		return not_matched;
-	}
-	return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-}
-
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<assert_subject_end_line, Tail...>) noexcept {
-	if (multiline_mode(f)) {
-		if (last == current) {
-			return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-		} else if (*current == '\n' && std::next(current) == last) {
-			return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-		} else {
-			return not_matched;
-		}
-	} else {
-		if (last != current) {
-			return not_matched;
-		}
-		return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-	}
-}
-
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<assert_line_begin, Tail...>) noexcept {
-	if (multiline_mode(f)) {
-		if (begin == current) {
-			return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-		} else if (*std::prev(current) == '\n') {
-			return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-		} else {
-			return not_matched;
-		}
-	} else {
-		if (begin != current) {
-			return not_matched;
-		}
-		return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-	}
-}
-
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<assert_line_end, Tail...>) noexcept {
-	if (multiline_mode(f)) {
-		if (last == current) {
-			return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-		} else if (*current == '\n') {
-			return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-		} else {
-			return not_matched;
-		}
-	}
-	
-	// TODO properly match line end
-	if (last != current) {
-		return not_matched;
-	}
-	return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-}
-
-// matching boundary
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename CharacterLike, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<boundary<CharacterLike>, Tail...>) noexcept {
-	
-	// reason why I need bidirectional iterators or some clever hack
-	bool before = false;
-	bool after = false;
-	
-	static_assert(is_bidirectional(typename std::iterator_traits<Iterator>::iterator_category{}), "To use boundary in regex you need to provide bidirectional iterator or range.");
-	
-	if (last != current) {
-		after = CharacterLike::match_char(*current, f);
-	}
-	if (begin != current) {
-		before = CharacterLike::match_char(*std::prev(current), f);
-	}
-	
-	if (before == after) return not_matched;
-	
-	return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-}
-
-// matching not_boundary
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename CharacterLike, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<not_boundary<CharacterLike>, Tail...>) noexcept {
-	
-	// reason why I need bidirectional iterators or some clever hack
-	bool before = false;
-	bool after = false;
-	
-	static_assert(is_bidirectional(typename std::iterator_traits<Iterator>::iterator_category{}), "To use boundary in regex you need to provide bidirectional iterator or range.");
-	
-	if (last != current) {
-		after = CharacterLike::match_char(*current, f);
-	}
-	if (begin != current) {
-		before = CharacterLike::match_char(*std::prev(current), f);
-	}
-	
-	if (before != after) return not_matched;
-	
-	return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-}
-
-// lazy repeat
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, size_t A, size_t B, typename... Content, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, [[maybe_unused]] const flags & f, R captures, ctll::list<lazy_repeat<A,B,Content...>, Tail...>) noexcept {
-
-	if constexpr (B != 0 && A > B) {
-		return not_matched;
-	} else {
-		const Iterator backup_current = current;
-	
-		size_t i{0};
-	
-		while (less_than<A>(i)) {
-			auto outer_result = evaluate(begin, current, last, not_empty_match(f), captures, ctll::list<Content..., end_cycle_mark>());
-		
-			if (!outer_result) return not_matched;
-		
-			captures = outer_result.unmatch();
-			current = outer_result.get_end_position();
-		
-			++i;
-		}
-	
-		if (auto outer_result = evaluate(begin, current, last, consumed_something(f, backup_current != current), captures, ctll::list<Tail...>())) {
-			return outer_result;
-		}
-	
-		while (less_than_or_infinite<B>(i)) {
-			auto inner_result = evaluate(begin, current, last, not_empty_match(f), captures, ctll::list<Content..., end_cycle_mark>());
-		
-			if (!inner_result) return not_matched;
-		
-			auto outer_result = evaluate(begin, inner_result.get_end_position(), last, consumed_something(f), inner_result.unmatch(), ctll::list<Tail...>());
-		
-			if (outer_result) {
-				return outer_result;
-			}
-		
-			captures = inner_result.unmatch();
-			current = inner_result.get_end_position();
-		
-			++i;
-		}
-	
-		// rest of regex
-		return evaluate(begin, current, last, consumed_something(f), captures, ctll::list<Tail...>());
-	}
-}
-
-// possessive repeat
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, size_t A, size_t B, typename... Content, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, [[maybe_unused]] const flags & f, R captures, ctll::list<possessive_repeat<A,B,Content...>, Tail...>) noexcept {
-
-	if constexpr ((B != 0) && (A > B)) {
-		return not_matched;
-	} else {
-		const auto backup_current = current;
-
-		for (size_t i{0}; less_than_or_infinite<B>(i); ++i) {
-			// try as many of inner as possible and then try outer once
-			auto inner_result = evaluate(begin, current, last, not_empty_match(f), captures, ctll::list<Content..., end_cycle_mark>());
-		
-			if (!inner_result) {
-				if (!less_than<A>(i)) break;
-				return not_matched;
-			}
-		
-			captures = inner_result.unmatch();
-			current = inner_result.get_end_position();
-		}
-	
-		return evaluate(begin, current, last, consumed_something(f, backup_current != current), captures, ctll::list<Tail...>());
-	}
-}
-
-// (gready) repeat
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, size_t A, size_t B, typename... Content, typename... Tail> 
-#ifdef NOTRE_MSVC_GREEDY_WORKAROUND
-constexpr inline void evaluate_recursive(R & result, size_t i, const BeginIterator begin, Iterator current, const EndIterator last, [[maybe_unused]] const flags & f, R captures, ctll::list<repeat<A,B,Content...>, Tail...> stack) noexcept {
-#else
-constexpr inline R evaluate_recursive(size_t i, const BeginIterator begin, Iterator current, const EndIterator last, [[maybe_unused]] const flags & f, R captures, ctll::list<repeat<A,B,Content...>, Tail...> stack) noexcept {
-#endif
-	if (less_than_or_infinite<B>(i)) {
-		 
-		// a*ab
-		// aab
-		
-		if (auto inner_result = evaluate(begin, current, last, not_empty_match(f), captures, ctll::list<Content..., end_cycle_mark>())) {
-			// TODO MSVC issue:
-			// if I uncomment this return it will not fail in constexpr (but the matching result will not be correct)
-			//  return inner_result
-			// I tried to add all constructors to R but without any success
-			auto tmp_current = current;
-			tmp_current = inner_result.get_end_position();
-			#ifdef NOTRE_MSVC_GREEDY_WORKAROUND
-			evaluate_recursive(result, i+1, begin, tmp_current, last, f, inner_result.unmatch(), stack);
-			if (result) {
-				return;
-			}
-			#else
-			if (auto rec_result = evaluate_recursive(i+1, begin, tmp_current, last, f, inner_result.unmatch(), stack)) {
-				return rec_result;
-			}
-			#endif
-		}
-	}
-	#ifdef NOTRE_MSVC_GREEDY_WORKAROUND
-	result = evaluate(begin, current, last, consumed_something(f), captures, ctll::list<Tail...>());
-	#else
-	return evaluate(begin, current, last, consumed_something(f), captures, ctll::list<Tail...>());
-	#endif
-}	
-
-
-
-// (greedy) repeat 
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, size_t A, size_t B, typename... Content, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, [[maybe_unused]] const flags & f, R captures, [[maybe_unused]] ctll::list<repeat<A,B,Content...>, Tail...> stack) {
-
-	if constexpr ((B != 0) && (A > B)) {
-		return not_matched;
-	}
-
-#ifndef NOTRE_DISABLE_GREEDY_OPT
-	else if constexpr (!collides(calculate_first(Content{}...), calculate_first(Tail{}...))) {
-		return evaluate(begin, current, last, f, captures, ctll::list<possessive_repeat<A,B,Content...>, Tail...>());
-	}
-#endif
-	else {
-		// A..B
-		size_t i{0};
-		while (less_than<A>(i)) {
-			auto inner_result = evaluate(begin, current, last, not_empty_match(f), captures, ctll::list<Content..., end_cycle_mark>());
-		
-			if (!inner_result) return not_matched;
-		
-			captures = inner_result.unmatch();
-			current = inner_result.get_end_position();
-		
-			++i;
-		}
-	
-#ifdef NOTRE_MSVC_GREEDY_WORKAROUND
-		R result;
-		evaluate_recursive(result, i, begin, current, last, f, captures, stack);
-		return result;
-#else
-		return evaluate_recursive(i, begin, current, last, f, captures, stack);
-#endif
-	}
-
-}
-
-// capture (numeric ID)
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, size_t Id, typename... Content, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<capture<Id, Content...>, Tail...>) noexcept {
-	return evaluate(begin, current, last, f, captures.template start_capture<Id>(current), ctll::list<sequence<Content...>, numeric_mark<Id>, Tail...>());
-}
-
-// capture end mark (numeric and string ID)
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, size_t Id, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<numeric_mark<Id>, Tail...>) noexcept {
-	return evaluate(begin, current, last, f, captures.template end_capture<Id>(current), ctll::list<Tail...>());
-}
-
-// capture (string ID)
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, size_t Id, typename Name, typename... Content, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<capture_with_name<Id, Name, Content...>, Tail...>) noexcept {
-	return evaluate(begin, current, last, f, captures.template start_capture<Id>(current), ctll::list<sequence<Content...>, numeric_mark<Id>, Tail...>());
-}
-
-// backreference support (match agains content of iterators)
-template <typename Iterator> struct string_match {
-	Iterator position;
-	bool match;
+  /// Says what a pattern needs that the subject can't do.
+  template <typename It> static constexpr void check_iterator() {
+    static_assert(goes_back<It> || !has_part(table.view(), part::word_edge),
+                  "To use boundary in regex you need to provide bidirectional "
+                  "iterator or range.");
+    static_assert(goes_back<It> || !has_part(table.view(), part::back),
+                  "to use lookbehind you must provide bi-directional iterator");
+  }
 };
 
-template <typename Iterator, typename EndIterator> constexpr NOTRE_FORCE_INLINE string_match<Iterator> match_against_range(Iterator current, const EndIterator last, Iterator range_current, const Iterator range_end, flags) noexcept {
-	while (last != current && range_end != range_current) {
-		if (*current == *range_current) {
-			current++;
-			range_current++;
-		} else {
-			return {current, false};
-		}
-	}
-	return {current, range_current == range_end};
+constexpr unsigned char get_mode(flags how) {
+  return static_cast<unsigned char>((how.case_insensitive ? folds : 0) |
+                                    (how.multiline ? lines | dot_line : 0));
 }
 
-// backreference with name
-template <typename R, typename Id, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<back_reference_with_name<Id>, Tail...>) noexcept {
-	
-	if (const auto ref = captures.template get<Id>()) {
-		if (auto result = match_against_range(current, last, ref.begin(), ref.end(), f); result.match) {
-			return evaluate(begin, result.position, last, consumed_something(f, ref.begin() != ref.end()), captures, ctll::list<Tail...>());
-		}
-	}
-	return not_matched;
+/// The type of what a search for a pattern gives.
+template <typename ResultIterator, typename RE>
+using return_type = decltype(matcher<RE>::template make_result<ResultIterator>(
+    typename matcher<RE>::group_indices()));
+
+/// Looks for a pattern from a place of the subject on.
+template <typename RE, typename Modifier, typename ResultIterator, typename It,
+          typename End>
+constexpr auto find(goal what, It begin, It from, End end) {
+  using pattern = matcher<RE>;
+  using caller = callout_caller_for<pattern::table, Modifier>;
+  pattern::template check_iterator<It>();
+  slot<It> found[2 * pattern::table.count.groups + 2]{};
+  return_type<ResultIterator, RE> result;
+  const options how{get_mode(flags(Modifier())), what == goal::match, false};
+  if (run_machine<caller>(pattern::table.view(),
+                          subject<It, End>{begin, from, end}, how,
+                          what == goal::search, found)) {
+    pattern::fill(result, found, typename pattern::group_indices());
+  }
+  return result;
 }
 
-// backreference
-template <typename R, size_t Id, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<back_reference<Id>, Tail...>) noexcept {
-	
-	if (const auto ref = captures.template get<Id>()) {
-		if (auto result = match_against_range(current, last, ref.begin(), ref.end(), f); result.match) {
-			return evaluate(begin, result.position, last, consumed_something(f, ref.begin() != ref.end()), captures, ctll::list<Tail...>());
-		}
-	}
-	return not_matched;
-}
-
-// end of lookahead
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator, Iterator, const EndIterator, flags, R captures, ctll::list<end_lookahead_mark>) noexcept {
-	// TODO check interaction with non-empty flag
-	return captures.matched();
-}
-
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator, Iterator, const EndIterator, flags, R captures, ctll::list<end_lookbehind_mark>) noexcept {
-	// TODO check interaction with non-empty flag
-	return captures.matched();
-}
-
-// lookahead positive
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Content, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<lookahead_positive<Content...>, Tail...>) noexcept {
-	
-	if (auto lookahead_result = evaluate(begin, current, last, f, captures, ctll::list<sequence<Content...>, end_lookahead_mark>())) {
-		captures = lookahead_result.unmatch();
-		return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-	} else {
-		return not_matched;
-	}
-}
-
-// lookahead negative
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Content, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<lookahead_negative<Content...>, Tail...>) noexcept {
-	
-	if (auto lookahead_result = evaluate(begin, current, last, f, captures, ctll::list<sequence<Content...>, end_lookahead_mark>())) {
-		return not_matched;
-	} else {
-		return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-	}
-}
-
-// lookbehind positive
-constexpr bool is_at_least_bidirectional(std::input_iterator_tag) {
-	return false;
-}
-
-constexpr bool is_at_least_bidirectional(std::bidirectional_iterator_tag) {
-	return true;
-}
-
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Content, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<lookbehind_positive<Content...>, Tail...>) noexcept {
-	static_assert(is_at_least_bidirectional(typename std::iterator_traits<Iterator>::iterator_category{}), "to use lookbehind you must provide bi-directional iterator");
-	
-	if (auto lookbehind_result = evaluate(std::make_reverse_iterator(last), std::make_reverse_iterator(current), std::make_reverse_iterator(begin), f, captures, ctll::list<sequence<Content...>, end_lookbehind_mark>())) {
-		captures = lookbehind_result.unmatch();
-		return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-	} else {
-		return not_matched;
-	}
-}
-
-// lookbehind negative
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Content, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<lookbehind_negative<Content...>, Tail...>) noexcept {
-	static_assert(is_at_least_bidirectional(typename std::iterator_traits<Iterator>::iterator_category{}), "to use negative lookbehind you must provide bi-directional iterator");
-	
-	if (auto lookbehind_result = evaluate(std::make_reverse_iterator(last), std::make_reverse_iterator(current), std::make_reverse_iterator(begin), f, captures, ctll::list<sequence<Content...>, end_lookbehind_mark>())) {
-		return not_matched;
-	} else {
-		return evaluate(begin, current, last, f, captures, ctll::list<Tail...>());
-	}
-}
-
-template <typename...> constexpr auto dependent_false = false;
-
-// atomic_group<...> is just transformation to possessive_repeat<1,1,...>
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename... Content, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<atomic_group<Content...>, Tail...>) noexcept {
-	return evaluate(begin, current, last, f, captures, ctll::list<possessive_repeat<1,1,Content...>, Tail...>{});
-}
-
-// switching modes
-template <typename R, typename BeginIterator, typename Iterator, typename EndIterator, typename Mode, typename... Tail> 
-constexpr NOTRE_FORCE_INLINE R evaluate(const BeginIterator begin, Iterator current, const EndIterator last, const flags & f, R captures, ctll::list<mode_switch<Mode>, Tail...>) noexcept {
-	return evaluate(begin, current, last, f + Mode{}, captures, ctll::list<Tail...>());
-}
-
-
-}
+} // namespace detail
+} // namespace notre
 
 #endif
-#ifndef NOTRE__WRAPPER__HPP
-#define NOTRE__WRAPPER__HPP
-
 #ifndef NOTRE_V2__NOTRE__RANGE__HPP
 #define NOTRE_V2__NOTRE__RANGE__HPP
 
@@ -7354,7 +6799,9 @@ template <typename BeginIterator, typename EndIterator, typename RE, typename Re
 	}
 	
 	constexpr NOTRE_FORCE_INLINE void match_rest() {
-		// the end is there set by search_method
+		auto last = current;
+		while (last != end) { ++last; }
+		current_match.set_end_mark(last);
 		current_match.set_start_mark(current);
 		current_match.matched();
 		current = current_match.template get<0>().end();
@@ -7581,621 +7028,6 @@ namespace std::ranges {
 #endif 
 
 #endif
-#ifndef NOTRE__RESOLVE_SUBROUTINES__HPP
-#define NOTRE__RESOLVE_SUBROUTINES__HPP
-
-#ifndef NOTRE__ROTATE__HPP
-#define NOTRE__ROTATE__HPP
-
-
-namespace notre {
-
-// helper functions
-template <size_t Index, typename... Content> auto convert_to_capture(ctll::list<Content...>) -> capture<Index, Content...>;
-template <size_t Index, typename Name, typename... Content> auto convert_to_named_capture(ctll::list<Content...>) -> capture_with_name<Index, Name, Content...>;
-template <template <size_t, size_t, typename...> typename CycleType, size_t A, size_t B, typename... Content> auto convert_to_repeat(ctll::list<Content...>) -> CycleType<A, B, Content...>;
-template <template <typename...> typename ListType, typename... Content> auto convert_to_basic_list(ctll::list<Content...>) -> ListType<Content...>;
-
-template <auto V> struct rotate_value {
-	template <auto... Vs> friend constexpr auto operator+(string<Vs...>, rotate_value<V>) noexcept -> string<V, Vs...> { return {}; }
-};
-
-struct rotate_for_lookbehind {
-
-// from atoms_characters.hpp
-template <auto V> static auto rotate(character<V>) -> character<V>;
-template <typename... Content> static auto rotate(negative_set<Content...>) -> negative_set<Content...>;
-template <typename... Content> static auto rotate(set<Content...>) -> set<Content...>;
-template <auto... Cs> static auto rotate(enumeration<Cs...>) -> enumeration<Cs...>;
-template <typename... Content> static auto rotate(negate<Content...>) -> negate<Content...>;
-template <auto A, auto B> static auto rotate(char_range<A,B>) -> char_range<A,B>;
-
-// from atoms_unicode.hpp
-template <auto... Str> static auto rotate(property_name<Str...>) -> property_name<Str...>;
-template <auto... Str> static auto rotate(property_value<Str...>) -> property_value<Str...>;
-template <typename T, T Type> static auto rotate(binary_property<T, Type>) -> binary_property<T, Type>;
-template <typename T, T Type, auto Value> static auto rotate(property<T, Type, Value>) -> property<T, Type, Value>;
-
-// from atoms.hpp
-static auto rotate(accept) -> accept;
-static auto rotate(reject) -> reject;
-static auto rotate(start_mark) -> start_mark;
-static auto rotate(end_mark) -> end_mark;
-static auto rotate(end_cycle_mark) -> end_cycle_mark;
-static auto rotate(end_lookahead_mark) -> end_lookahead_mark;
-static auto rotate(end_lookbehind_mark) -> end_lookbehind_mark;
-template <size_t Id> static auto rotate(numeric_mark<Id>) -> numeric_mark<Id>;
-static auto rotate(any) -> any;
-
-static auto rotate(empty) -> empty;
-
-// select rotates only insides of selection, not select itself
-template <typename... Content> static auto rotate(select<Content...>) {
-  return select<decltype(rotate(Content{}))...>{};
-}
-
-
-template <size_t a, size_t b, typename... Content> static auto rotate(repeat<a,b,Content...>) -> decltype(notre::convert_to_repeat<repeat, a, b>(ctll::rotate(ctll::list<decltype(rotate(Content{}))...>{})));
-template <size_t a, size_t b, typename... Content> static auto rotate(lazy_repeat<a,b,Content...>) -> decltype(notre::convert_to_repeat<lazy_repeat, a, b>(ctll::rotate(ctll::list<decltype(rotate(Content{}))...>{})));
-template <size_t a, size_t b, typename... Content> static auto rotate(possessive_repeat<a,b,Content...>) -> decltype(notre::convert_to_repeat<possessive_repeat, a, b>(ctll::rotate(ctll::list<decltype(rotate(Content{}))...>{})));
-
-template <size_t Index, typename... Content> static auto rotate(capture<Index, Content...>) {
-	return notre::convert_to_capture<Index>(ctll::rotate(ctll::list<decltype(rotate(Content{}))...>{}));
-}
-
-template <size_t Index, typename Name, typename... Content> static auto rotate(capture_with_name<Index, Name, Content...>) {
-	return notre::convert_to_named_capture<Index, Name>(ctll::rotate(ctll::list<decltype(rotate(Content{}))...>{}));
-}
-
-template <size_t Index> static auto rotate(back_reference<Index>) -> back_reference<Index>;
-template <typename Name> static auto rotate(back_reference_with_name<Name>) -> back_reference_with_name<Name>;
-
-// subroutine-call markers are leaves here; the expansion is rotated as a
-// whole when a call inside a lookbehind is resolved
-template <size_t Index> static auto rotate(subroutine_call<Index>) -> subroutine_call<Index>;
-template <typename Name> static auto rotate(subroutine_call_with_name<Name>) -> subroutine_call_with_name<Name>;
-
-// callouts are zero-width leaves
-template <size_t Number> static auto rotate(callout_numbered<Number>) -> callout_numbered<Number>;
-template <typename Name> static auto rotate(callout_named<Name>) -> callout_named<Name>;
-template <typename Handler, typename Name, size_t Number> static auto rotate(callout<Handler, Name, Number>) -> callout<Handler, Name, Number>;
-
-// conditional branches rotate (bodies, not trailing return types, so the
-// recursive rotate calls see members declared later in this class);
-// a DEFINE body is never evaluated
-template <size_t Index, typename Yes, typename No> static auto rotate(condition_capture<Index, Yes, No>) {
-	return condition_capture<Index, decltype(rotate(Yes{})), decltype(rotate(No{}))>{};
-}
-template <typename Name, typename Yes, typename No> static auto rotate(condition_capture_with_name<Name, Yes, No>) {
-	return condition_capture_with_name<Name, decltype(rotate(Yes{})), decltype(rotate(No{}))>{};
-}
-template <typename... Content> static auto rotate(define_group<Content...>) -> define_group<Content...>;
-
-template <typename... Content> static auto rotate(look_start<Content...>) -> look_start<Content...>;
-
-template <auto... Str> static auto rotate(string<Str...>) -> decltype((string<>{} + ... + rotate_value<Str>{}));
-
-template <typename... Content> static auto rotate(sequence<Content...>) {
-	return notre::convert_to_basic_list<sequence>(ctll::rotate(ctll::list<decltype(rotate(Content{}))...>{}));
-}
-
-// we don't rotate lookaheads
-template <typename... Content> static auto rotate(lookahead_positive<Content...>) -> lookahead_positive<Content...>;
-template <typename... Content> static auto rotate(lookahead_negative<Content...>) -> lookahead_negative<Content...>;
-template <typename... Content> static auto rotate(lookbehind_positive<Content...>) -> lookbehind_positive<Content...>;
-template <typename... Content> static auto rotate(lookbehind_negative<Content...>) -> lookbehind_negative<Content...>;
-
-static auto rotate(atomic_start) -> atomic_start;
-
-template <typename... Content> static auto rotate(atomic_group<Content...>) {
-	return notre::convert_to_basic_list<atomic_group>(ctll::rotate(ctll::list<decltype(rotate(Content{}))...>{}));
-}
-
-template <typename... Content> static auto rotate(boundary<Content...>) -> boundary<Content...>;
-template <typename... Content> static auto rotate(not_boundary<Content...>) -> not_boundary<Content...>;
-
-static auto rotate(assert_subject_begin) -> assert_subject_begin;
-static auto rotate(assert_subject_end) -> assert_subject_end;
-static auto rotate(assert_subject_end_line) -> assert_subject_end_line;
-static auto rotate(assert_line_begin) -> assert_line_begin;
-static auto rotate(assert_line_end) -> assert_line_end;
-
-// parse must survive \K in a lookbehind so the post-parse check can
-// reject it with a readable message (resolve_subroutines.hpp)
-static auto rotate(match_point_reset) -> match_point_reset;
-
-};
-
-}
-
-#endif
-#ifndef NOTRE_IN_A_MODULE
-#include <type_traits>
-#endif
-
-// Replaces subroutine-call placeholders — (?N), (?&name), \g<name>, ... —
-// with an inlined copy of the referenced group, after the pattern has been
-// parsed. Matching PCRE semantics, the inlined copy is atomic and does not
-// capture: captures set during a call revert when it returns, so the copy
-// has its capture groups turned into plain sequences.
-//
-// A call inside a lookbehind is rotated the same way the surrounding
-// lookbehind content was rotated by the parser, and is inlined as a plain
-// (non-atomic) sequence, because the evaluator cannot run atomic groups on
-// reversed input — the same limitation applies to writing (?>...) inside
-// (?<=...) directly.
-//
-// Recursive calls — a group calling itself, directly or through other
-// groups — would need an unbounded expansion and are rejected with a
-// static_assert; so are calls to groups that do not exist.
-
-namespace notre {
-
-struct subroutine_not_found { };
-
-template <size_t> constexpr bool subroutine_id_dependent_false = false;
-
-// how a subroutine call site behaves during resolution
-enum class subroutine_mode {
-	normal,           // expansion is wrapped as an atomic group
-	lookbehind,       // marker sits in parser-rotated content: expansion is
-	                  // built in original orientation, then rotated, non-atomic
-	lookbehind_inner  // inside an expansion that a lookbehind call started:
-	                  // non-atomic, no additional rotation
-};
-
-// --- \K may not appear inside a lookaround (same rule as modern PCRE2);
-// checked on resolved content so it is also found in inlined subroutines
-
-constexpr bool contains_match_point_reset(ctll::list<>) noexcept {
-	return false;
-}
-
-template <typename... Tail> constexpr bool contains_match_point_reset(ctll::list<match_point_reset, Tail...>) noexcept {
-	return true;
-}
-
-template <typename... Content, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<sequence<Content...>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Content..., Tail...>{});
-}
-
-template <typename... Options, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<select<Options...>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Options..., Tail...>{});
-}
-
-template <size_t A, size_t B, typename... Content, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<repeat<A, B, Content...>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t A, size_t B, typename... Content, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<lazy_repeat<A, B, Content...>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t A, size_t B, typename... Content, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<possessive_repeat<A, B, Content...>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Content..., Tail...>{});
-}
-
-template <typename... Content, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<atomic_group<Content...>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t Id, typename... Content, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<capture<Id, Content...>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t Id, typename Name, typename... Content, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<capture_with_name<Id, Name, Content...>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Content..., Tail...>{});
-}
-
-template <typename... Content, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<lookahead_positive<Content...>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Content..., Tail...>{});
-}
-
-template <typename... Content, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<lookahead_negative<Content...>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Content..., Tail...>{});
-}
-
-template <typename... Content, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<lookbehind_positive<Content...>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Content..., Tail...>{});
-}
-
-template <typename... Content, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<lookbehind_negative<Content...>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t Id, typename Yes, typename No, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<condition_capture<Id, Yes, No>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Yes, No, Tail...>{});
-}
-
-template <typename Name, typename Yes, typename No, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<condition_capture_with_name<Name, Yes, No>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Yes, No, Tail...>{});
-}
-
-template <typename... Content, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<define_group<Content...>, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Content..., Tail...>{});
-}
-
-template <typename Head, typename... Tail> constexpr bool contains_match_point_reset(ctll::list<Head, Tail...>) noexcept {
-	return contains_match_point_reset(ctll::list<Tail...>{});
-}
-
-// --- lookup of the referenced group anywhere in the pattern (worklist walk)
-
-template <size_t Id> constexpr auto subroutine_target_by_id(ctll::list<>) noexcept {
-	return subroutine_not_found{};
-}
-
-template <size_t Id, size_t Id2, typename... Content, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<capture<Id2, Content...>, Tail...>) noexcept {
-	if constexpr (Id == Id2) {
-		return capture<Id2, Content...>{};
-	} else {
-		return subroutine_target_by_id<Id>(ctll::list<Content..., Tail...>{});
-	}
-}
-
-template <size_t Id, size_t Id2, typename Name, typename... Content, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<capture_with_name<Id2, Name, Content...>, Tail...>) noexcept {
-	if constexpr (Id == Id2) {
-		return capture_with_name<Id2, Name, Content...>{};
-	} else {
-		return subroutine_target_by_id<Id>(ctll::list<Content..., Tail...>{});
-	}
-}
-
-template <size_t Id, typename... Content, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<sequence<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t Id, typename... Options, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<select<Options...>, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Options..., Tail...>{});
-}
-
-template <size_t Id, size_t A, size_t B, typename... Content, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<repeat<A, B, Content...>, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t Id, size_t A, size_t B, typename... Content, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<lazy_repeat<A, B, Content...>, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t Id, size_t A, size_t B, typename... Content, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<possessive_repeat<A, B, Content...>, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t Id, typename... Content, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<atomic_group<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t Id, typename... Content, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<lookahead_positive<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t Id, typename... Content, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<lookahead_negative<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t Id, typename... Content, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<lookbehind_positive<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t Id, typename... Content, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<lookbehind_negative<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t Id, size_t Id2, typename Yes, typename No, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<condition_capture<Id2, Yes, No>, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Yes, No, Tail...>{});
-}
-
-template <size_t Id, typename Name, typename Yes, typename No, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<condition_capture_with_name<Name, Yes, No>, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Yes, No, Tail...>{});
-}
-
-// groups inside (?(DEFINE)...) exist to be called
-template <size_t Id, typename... Content, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<define_group<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Content..., Tail...>{});
-}
-
-template <size_t Id, typename Head, typename... Tail> constexpr auto subroutine_target_by_id(ctll::list<Head, Tail...>) noexcept {
-	return subroutine_target_by_id<Id>(ctll::list<Tail...>{});
-}
-
-// same walk, selecting by group name
-
-template <typename Name> constexpr auto subroutine_target_by_name(ctll::list<>) noexcept {
-	return subroutine_not_found{};
-}
-
-template <typename Name, size_t Id2, typename Name2, typename... Content, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<capture_with_name<Id2, Name2, Content...>, Tail...>) noexcept {
-	if constexpr (std::is_same_v<Name, Name2>) {
-		return capture_with_name<Id2, Name2, Content...>{};
-	} else {
-		return subroutine_target_by_name<Name>(ctll::list<Content..., Tail...>{});
-	}
-}
-
-template <typename Name, size_t Id2, typename... Content, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<capture<Id2, Content...>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Content..., Tail...>{});
-}
-
-template <typename Name, typename... Content, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<sequence<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Content..., Tail...>{});
-}
-
-template <typename Name, typename... Options, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<select<Options...>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Options..., Tail...>{});
-}
-
-template <typename Name, size_t A, size_t B, typename... Content, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<repeat<A, B, Content...>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Content..., Tail...>{});
-}
-
-template <typename Name, size_t A, size_t B, typename... Content, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<lazy_repeat<A, B, Content...>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Content..., Tail...>{});
-}
-
-template <typename Name, size_t A, size_t B, typename... Content, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<possessive_repeat<A, B, Content...>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Content..., Tail...>{});
-}
-
-template <typename Name, typename... Content, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<atomic_group<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Content..., Tail...>{});
-}
-
-template <typename Name, typename... Content, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<lookahead_positive<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Content..., Tail...>{});
-}
-
-template <typename Name, typename... Content, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<lookahead_negative<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Content..., Tail...>{});
-}
-
-template <typename Name, typename... Content, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<lookbehind_positive<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Content..., Tail...>{});
-}
-
-template <typename Name, typename... Content, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<lookbehind_negative<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Content..., Tail...>{});
-}
-
-template <typename Name, size_t Id2, typename Yes, typename No, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<condition_capture<Id2, Yes, No>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Yes, No, Tail...>{});
-}
-
-template <typename Name, typename Name2, typename Yes, typename No, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<condition_capture_with_name<Name2, Yes, No>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Yes, No, Tail...>{});
-}
-
-// groups inside (?(DEFINE)...) exist to be called
-template <typename Name, typename... Content, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<define_group<Content...>, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Content..., Tail...>{});
-}
-
-template <typename Name, typename Head, typename... Tail> constexpr auto subroutine_target_by_name(ctll::list<Head, Tail...>) noexcept {
-	return subroutine_target_by_name<Name>(ctll::list<Tail...>{});
-}
-
-// --- turning the inlined copy into a non-capturing one
-
-template <typename T> constexpr auto strip_captures(T) noexcept {
-	return T{};
-}
-
-template <typename... Content> constexpr auto strip_captures(sequence<Content...>) noexcept {
-	return sequence<decltype(strip_captures(Content{}))...>{};
-}
-
-template <typename... Options> constexpr auto strip_captures(select<Options...>) noexcept {
-	return select<decltype(strip_captures(Options{}))...>{};
-}
-
-template <size_t A, size_t B, typename... Content> constexpr auto strip_captures(repeat<A, B, Content...>) noexcept {
-	return repeat<A, B, decltype(strip_captures(Content{}))...>{};
-}
-
-template <size_t A, size_t B, typename... Content> constexpr auto strip_captures(lazy_repeat<A, B, Content...>) noexcept {
-	return lazy_repeat<A, B, decltype(strip_captures(Content{}))...>{};
-}
-
-template <size_t A, size_t B, typename... Content> constexpr auto strip_captures(possessive_repeat<A, B, Content...>) noexcept {
-	return possessive_repeat<A, B, decltype(strip_captures(Content{}))...>{};
-}
-
-template <typename... Content> constexpr auto strip_captures(atomic_group<Content...>) noexcept {
-	return atomic_group<decltype(strip_captures(Content{}))...>{};
-}
-
-template <typename... Content> constexpr auto strip_captures(lookahead_positive<Content...>) noexcept {
-	return lookahead_positive<decltype(strip_captures(Content{}))...>{};
-}
-
-template <typename... Content> constexpr auto strip_captures(lookahead_negative<Content...>) noexcept {
-	return lookahead_negative<decltype(strip_captures(Content{}))...>{};
-}
-
-template <typename... Content> constexpr auto strip_captures(lookbehind_positive<Content...>) noexcept {
-	return lookbehind_positive<decltype(strip_captures(Content{}))...>{};
-}
-
-template <typename... Content> constexpr auto strip_captures(lookbehind_negative<Content...>) noexcept {
-	return lookbehind_negative<decltype(strip_captures(Content{}))...>{};
-}
-
-template <size_t Id, typename... Content> constexpr auto strip_captures(capture<Id, Content...>) noexcept {
-	return sequence<decltype(strip_captures(Content{}))...>{};
-}
-
-template <size_t Id, typename Name, typename... Content> constexpr auto strip_captures(capture_with_name<Id, Name, Content...>) noexcept {
-	return sequence<decltype(strip_captures(Content{}))...>{};
-}
-
-// conditional branches lose their captures too; the condition reference
-// itself stays (it reads the original group's state at the call site)
-template <size_t Id, typename Yes, typename No> constexpr auto strip_captures(condition_capture<Id, Yes, No>) noexcept {
-	return condition_capture<Id, decltype(strip_captures(Yes{})), decltype(strip_captures(No{}))>{};
-}
-
-template <typename Name, typename Yes, typename No> constexpr auto strip_captures(condition_capture_with_name<Name, Yes, No>) noexcept {
-	return condition_capture_with_name<Name, decltype(strip_captures(Yes{})), decltype(strip_captures(No{}))>{};
-}
-
-// --- the resolver itself
-//
-// Whole is the complete parsed pattern (for lookups), the ctll::list of
-// numeric_mark<Id> carries the groups currently being expanded (for cycle
-// detection), and the subroutine_mode says how a call site must expand.
-
-template <typename Whole> struct subroutine_resolver {
-
-	template <size_t Id, subroutine_mode Mode, typename... Visited> static constexpr auto expand_call(ctll::list<Visited...>) noexcept {
-		using target = decltype(subroutine_target_by_id<Id>(ctll::list<Whole>{}));
-		static_assert(!std::is_same_v<target, subroutine_not_found> || subroutine_id_dependent_false<Id>, "subroutine call (?N) references a capture group which does not exist in the pattern");
-		return expand_target<target, Mode>(ctll::list<Visited...>{});
-	}
-
-	template <typename Name, subroutine_mode Mode, typename... Visited> static constexpr auto expand_call_with_name(ctll::list<Visited...>) noexcept {
-		using target = decltype(subroutine_target_by_name<Name>(ctll::list<Whole>{}));
-		static_assert(!std::is_same_v<target, subroutine_not_found> || subroutine_id_dependent_false<sizeof...(Visited)>, "subroutine call (?&name) references a capture group name which does not exist in the pattern");
-		return expand_target<target, Mode>(ctll::list<Visited...>{});
-	}
-
-	template <typename Target, subroutine_mode Mode, typename... Visited> static constexpr auto expand_target(ctll::list<Visited...>) noexcept {
-		if constexpr (std::is_same_v<Target, subroutine_not_found>) {
-			return reject{};
-		} else {
-			return expand_group<Mode>(Target{}, ctll::list<Visited...>{});
-		}
-	}
-
-	template <subroutine_mode Mode, size_t Id, typename... Content, typename... Visited> static constexpr auto expand_group(capture<Id, Content...>, ctll::list<Visited...>) noexcept {
-		constexpr bool recursive = (std::is_same_v<numeric_mark<Id>, Visited> || ...);
-		static_assert(!recursive || subroutine_id_dependent_false<Id>, "recursive subroutine calls are not supported (the pattern is expanded at compile time and recursion would never finish)");
-		// nested calls in the expansion keep the original orientation; only
-		// the outermost lookbehind call site rotates the whole expansion
-		constexpr subroutine_mode inner = (Mode == subroutine_mode::normal) ? subroutine_mode::normal : subroutine_mode::lookbehind_inner;
-		if constexpr (recursive) {
-			return reject{};
-		} else if constexpr (Mode == subroutine_mode::normal) {
-			return atomic_group<decltype(strip_captures(resolve<inner>(ctll::list<numeric_mark<Id>, Visited...>{}, Content{})))...>{};
-		} else {
-			return sequence<decltype(strip_captures(resolve<inner>(ctll::list<numeric_mark<Id>, Visited...>{}, Content{})))...>{};
-		}
-	}
-
-	template <subroutine_mode Mode, size_t Id, typename Name, typename... Content, typename... Visited> static constexpr auto expand_group(capture_with_name<Id, Name, Content...>, ctll::list<Visited...>) noexcept {
-		return expand_group<Mode>(capture<Id, Content...>{}, ctll::list<Visited...>{});
-	}
-
-	// leaves stay what they are
-	template <subroutine_mode Mode, typename Visited, typename T> static constexpr auto resolve(Visited, T) noexcept {
-		return T{};
-	}
-
-	// the calls: atomic per PCRE; inside a lookbehind the expansion is
-	// rotated once at the outermost call site and inlined non-atomically
-	template <subroutine_mode Mode, typename Visited, size_t Id> static constexpr auto resolve(Visited, subroutine_call<Id>) noexcept {
-		using expanded = decltype(expand_call<Id, Mode>(Visited{}));
-		if constexpr (Mode == subroutine_mode::lookbehind) {
-			return decltype(rotate_for_lookbehind::rotate(expanded{})){};
-		} else {
-			return expanded{};
-		}
-	}
-
-	template <subroutine_mode Mode, typename Visited, typename Name> static constexpr auto resolve(Visited, subroutine_call_with_name<Name>) noexcept {
-		using expanded = decltype(expand_call_with_name<Name, Mode>(Visited{}));
-		if constexpr (Mode == subroutine_mode::lookbehind) {
-			return decltype(rotate_for_lookbehind::rotate(expanded{})){};
-		} else {
-			return expanded{};
-		}
-	}
-
-	// compound nodes are rebuilt with their content resolved
-	template <subroutine_mode Mode, typename Visited, typename... Content> static constexpr auto resolve(Visited v, sequence<Content...>) noexcept {
-		return sequence<decltype(resolve<Mode>(v, Content{}))...>{};
-	}
-
-	template <subroutine_mode Mode, typename Visited, typename... Options> static constexpr auto resolve(Visited v, select<Options...>) noexcept {
-		return select<decltype(resolve<Mode>(v, Options{}))...>{};
-	}
-
-	template <subroutine_mode Mode, typename Visited, size_t A, size_t B, typename... Content> static constexpr auto resolve(Visited v, repeat<A, B, Content...>) noexcept {
-		return repeat<A, B, decltype(resolve<Mode>(v, Content{}))...>{};
-	}
-
-	template <subroutine_mode Mode, typename Visited, size_t A, size_t B, typename... Content> static constexpr auto resolve(Visited v, lazy_repeat<A, B, Content...>) noexcept {
-		return lazy_repeat<A, B, decltype(resolve<Mode>(v, Content{}))...>{};
-	}
-
-	template <subroutine_mode Mode, typename Visited, size_t A, size_t B, typename... Content> static constexpr auto resolve(Visited v, possessive_repeat<A, B, Content...>) noexcept {
-		return possessive_repeat<A, B, decltype(resolve<Mode>(v, Content{}))...>{};
-	}
-
-	template <subroutine_mode Mode, typename Visited, typename... Content> static constexpr auto resolve(Visited v, atomic_group<Content...>) noexcept {
-		return atomic_group<decltype(resolve<Mode>(v, Content{}))...>{};
-	}
-
-	template <subroutine_mode Mode, typename Visited, size_t Id, typename... Content> static constexpr auto resolve(Visited v, capture<Id, Content...>) noexcept {
-		return capture<Id, decltype(resolve<Mode>(v, Content{}))...>{};
-	}
-
-	template <subroutine_mode Mode, typename Visited, size_t Id, typename Name, typename... Content> static constexpr auto resolve(Visited v, capture_with_name<Id, Name, Content...>) noexcept {
-		return capture_with_name<Id, Name, decltype(resolve<Mode>(v, Content{}))...>{};
-	}
-
-	template <subroutine_mode Mode, typename Visited, size_t Id, typename Yes, typename No> static constexpr auto resolve(Visited v, condition_capture<Id, Yes, No>) noexcept {
-		return condition_capture<Id, decltype(resolve<Mode>(v, Yes{})), decltype(resolve<Mode>(v, No{}))>{};
-	}
-
-	template <subroutine_mode Mode, typename Visited, typename Name, typename Yes, typename No> static constexpr auto resolve(Visited v, condition_capture_with_name<Name, Yes, No>) noexcept {
-		return condition_capture_with_name<Name, decltype(resolve<Mode>(v, Yes{})), decltype(resolve<Mode>(v, No{}))>{};
-	}
-
-	// DEFINE bodies may themselves contain subroutine calls
-	template <subroutine_mode Mode, typename Visited, typename... Content> static constexpr auto resolve(Visited v, define_group<Content...>) noexcept {
-		return define_group<decltype(resolve<Mode>(v, Content{}))...>{};
-	}
-
-	template <typename... Content> static constexpr bool lookaround_content_is_valid() noexcept {
-		constexpr bool has_match_point_reset = contains_match_point_reset(ctll::list<Content...>{});
-		static_assert(!has_match_point_reset, "match point reset \\K is not allowed inside a lookahead or lookbehind");
-		return !has_match_point_reset;
-	}
-
-	template <subroutine_mode Mode, typename Visited, typename... Content> static constexpr auto resolve(Visited v, lookahead_positive<Content...>) noexcept {
-		using result = lookahead_positive<decltype(resolve<Mode>(v, Content{}))...>;
-		static_assert(lookaround_content_is_valid<decltype(resolve<Mode>(v, Content{}))...>());
-		return result{};
-	}
-
-	template <subroutine_mode Mode, typename Visited, typename... Content> static constexpr auto resolve(Visited v, lookahead_negative<Content...>) noexcept {
-		using result = lookahead_negative<decltype(resolve<Mode>(v, Content{}))...>;
-		static_assert(lookaround_content_is_valid<decltype(resolve<Mode>(v, Content{}))...>());
-		return result{};
-	}
-
-	// lookbehind content was rotated during parsing, so call sites inside
-	// switch to the rotating mode
-	template <subroutine_mode Mode, typename Visited, typename... Content> static constexpr auto resolve(Visited v, lookbehind_positive<Content...>) noexcept {
-		using result = lookbehind_positive<decltype(resolve<subroutine_mode::lookbehind>(v, Content{}))...>;
-		static_assert(lookaround_content_is_valid<decltype(resolve<subroutine_mode::lookbehind>(v, Content{}))...>());
-		return result{};
-	}
-
-	template <subroutine_mode Mode, typename Visited, typename... Content> static constexpr auto resolve(Visited v, lookbehind_negative<Content...>) noexcept {
-		using result = lookbehind_negative<decltype(resolve<subroutine_mode::lookbehind>(v, Content{}))...>;
-		static_assert(lookaround_content_is_valid<decltype(resolve<subroutine_mode::lookbehind>(v, Content{}))...>());
-		return result{};
-	}
-};
-
-// entry point: resolves every subroutine call in a parsed pattern
-NOTRE_EXPORT template <typename RE> constexpr auto resolve_subroutines(RE re) noexcept {
-	return subroutine_resolver<RE>::template resolve<subroutine_mode::normal>(ctll::list<>{}, re);
-}
-
-}
-
-#endif
 #ifndef NOTRE_IN_A_MODULE
 #include <string_view>
 #endif
@@ -8259,7 +7091,7 @@ struct match_method {
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, RE) noexcept {
 		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
 
-		return evaluate(orig_begin, begin, end, Modifier{}, return_type<result_iterator, RE>{}, ctll::list<start_mark, RE, assert_subject_end, end_mark, accept>());
+		return detail::find<RE, Modifier, result_iterator>(detail::goal::match, orig_begin, begin, end);
 	}
 
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
@@ -8271,23 +7103,7 @@ struct search_method {
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, RE) noexcept {
 		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
 
-		constexpr bool fixed = starts_with_anchor(Modifier{}, ctll::list<RE>{});
-
-		auto it = begin;
-
-		for (; end != it && !fixed; ++it) {
-			if (auto out = evaluate(orig_begin, it, end, Modifier{}, return_type<result_iterator, RE>{}, ctll::list<start_mark, RE, end_mark, accept>())) {
-				return out;
-			}
-		}
-
-		// in case the RE is empty or fixed
-		auto out = evaluate(orig_begin, it, end, Modifier{}, return_type<result_iterator, RE>{}, ctll::list<start_mark, RE, end_mark, accept>());
-
-		// ALERT: ugly hack
-		// propagate end even if it didn't match (this is needed for split function)
-		if (!out) out.set_end_mark(it);
-		return out;
+		return detail::find<RE, Modifier, result_iterator>(detail::goal::search, orig_begin, begin, end);
 	}
 
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
@@ -8298,7 +7114,8 @@ struct search_method {
 struct starts_with_method {
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, RE) noexcept {
 		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
-		return evaluate(orig_begin, begin, end, Modifier{}, return_type<result_iterator, RE>{}, ctll::list<start_mark, RE, end_mark, accept>());
+
+		return detail::find<RE, Modifier, result_iterator>(detail::goal::starts_with, orig_begin, begin, end);
 	}
 
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
@@ -8545,53 +7362,46 @@ template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct regex_builder {
 	              || verbose_regex_error<n, verbose_line_of(_input, n), verbose_column_of(_input, n)>::instantiated);
 #endif
 
-	using parsed_type = ctll::conditional<result::is_correct, decltype(ctll::front(typename result::output_type::stack_type())), ctll::list<reject>>;
-
-	// subroutine calls are inlined here, after the whole pattern is known
-	using type = decltype(notre::resolve_subroutines(parsed_type{}));
+	using type = ctll::conditional<result::is_correct, detail::parsed<result::pattern>, reject>;
 };
-
-// a with_callouts<Handler> modifier is bound into the pattern's callout
-// atoms here, after parsing and subroutine resolution (callouts.hpp)
-template <typename RE, typename... Modifiers> using with_callouts_bound = typename callout_binding<Modifiers...>::template bound<RE>;
 
 // case-sensitive
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto match = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, match_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto match = regular_expression<typename regex_builder<input>::type, match_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto search = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, search_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto search = regular_expression<typename regex_builder<input>::type, search_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto starts_with = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, starts_with_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto starts_with = regular_expression<typename regex_builder<input>::type, starts_with_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto search_all = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, range_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto search_all = regular_expression<typename regex_builder<input>::type, range_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> [[deprecated("use search_all")]] constexpr auto range = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, range_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> [[deprecated("use search_all")]] constexpr auto range = regular_expression<typename regex_builder<input>::type, range_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto split = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, split_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto split = regular_expression<typename regex_builder<input>::type, split_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto tokenize = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, tokenize_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto tokenize = regular_expression<typename regex_builder<input>::type, tokenize_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto iterator = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, iterator_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto iterator = regular_expression<typename regex_builder<input>::type, iterator_method, ctll::list<singleline, Modifiers...>>();
 
 NOTRE_EXPORT constexpr auto sentinel = regex_end_iterator();
 
 // multiline
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_match = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, match_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_match = regular_expression<typename regex_builder<input>::type, match_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_search = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, search_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_search = regular_expression<typename regex_builder<input>::type, search_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_starts_with = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, starts_with_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_starts_with = regular_expression<typename regex_builder<input>::type, starts_with_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_search_all = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, range_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_search_all = regular_expression<typename regex_builder<input>::type, range_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> [[deprecated("use multiline_search_all")]] constexpr auto multiline_range = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, range_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> [[deprecated("use multiline_search_all")]] constexpr auto multiline_range = regular_expression<typename regex_builder<input>::type, range_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_split = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, split_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_split = regular_expression<typename regex_builder<input>::type, split_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_tokenize = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, tokenize_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_tokenize = regular_expression<typename regex_builder<input>::type, tokenize_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_iterator = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, iterator_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_iterator = regular_expression<typename regex_builder<input>::type, iterator_method, ctll::list<multiline, Modifiers...>>();
 
 NOTRE_EXPORT constexpr auto multiline_sentinel = regex_end_iterator();
 
@@ -8660,7 +7470,7 @@ template <ctll::fixed_string input> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE a
 	using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
 	static_assert(tmp(), "Regular Expression contains syntax error.");
 	if constexpr (tmp()) {
-		using re = decltype(notre::resolve_subroutines(front(typename tmp::output_type::stack_type())));
+		using re = detail::parsed<tmp::pattern>;
 		return notre::regular_expression(re());
 	} else {
 		return notre::regular_expression(reject());
@@ -8767,7 +7577,7 @@ constexpr auto & _input = input;
 	
 	using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
 	static_assert(tmp(), "Regular Expression contains syntax error.");
-	using regex = decltype(notre::resolve_subroutines(front(typename tmp::output_type::stack_type())));
+	using regex = detail::parsed<tmp::pattern>;
 	return notre::regular_expression<regex, Modifier, singleline>();
 }
 
@@ -9123,14 +7933,11 @@ using notre::detail::diag_count;
 using notre::detail::diag_fill;
 using notre::detail::put_uint;
 
-// --- the parsed atom tree of a pattern (subroutines resolved), matching
-// what regex_builder<pattern>::type produces, but without the assert
+// --- the parsed atom tree of a pattern
 
 template <NOTRE_PATTERN_COPY input> struct ast_of {
 	using probe = notre::detail::parse_probe<input>;
-	using parsed = ctll::conditional<probe::ok,
-	    decltype(ctll::front(typename probe::result::output_type::stack_type())), ctll::list<notre::reject>>;
-	using type = decltype(notre::resolve_subroutines(parsed{}));
+	using type = decltype(ctll::front(typename probe::result::output_type::stack_type()));
 };
 
 // --- rendering primitives
@@ -9272,11 +8079,6 @@ template <typename... Cs> struct ast_node<ctll::list<Cs...>> {
 template <> struct ast_node<notre::empty> {
 	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
 		line(s, ind, "empty");
-	}
-};
-template <> struct ast_node<notre::accept> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "accept");
 	}
 };
 template <> struct ast_node<notre::reject> {
@@ -9561,11 +8363,6 @@ template <typename Name> struct ast_node<notre::callout_named<Name>> {
 		s.put("callout (?C'");
 		put_name(s, Name{});
 		s.put("')\n");
-	}
-};
-template <typename Handler, typename Name, size_t N> struct ast_node<notre::callout<Handler, Name, N>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "callout (bound)");
 	}
 };
 

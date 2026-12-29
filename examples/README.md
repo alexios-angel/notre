@@ -14,7 +14,7 @@ time.
 | [`search-all.cpp`](search-all.cpp) | `search_all` ranges, pipe syntax, `iterator`/`sentinel`, multi-subject piping |
 | [`split-tokenize.cpp`](split-tokenize.cpp) | `split` (with separator captures) and `tokenize` |
 | [`flags-and-modes.cpp`](flags-and-modes.cpp) | `notre::case_insensitive`, inline `(?i)` modes, `multiline_*` functions |
-| [`subroutines.cpp`](subroutines.cpp) | `(?1)` / `(?&name)` calls vs backreferences, atomicity, `(?(DEFINE)...)` pattern libraries |
+| [`subroutines.cpp`](subroutines.cpp) | `(?1)` / `(?&name)` calls vs backreferences, brackets in brackets, `(?(DEFINE)...)` pattern libraries |
 | [`conditionals.cpp`](conditionals.cpp) | `(?(1)yes\|no)` group and assertion conditions, the quoted-or-bare idiom |
 | [`match-point-reset.cpp`](match-point-reset.cpp) | `\K` — required-but-unreported prefixes, variable-length lookbehind alternative |
 | [`callouts.cpp`](callouts.cpp) | `(?C'name')` / `(?Cn)` with inline `ctll::callout` entries and a map handler, vetoing and observing |

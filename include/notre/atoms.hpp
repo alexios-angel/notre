@@ -8,15 +8,8 @@
 
 namespace notre {
 	
-// special helpers for matching
-struct accept { };
+// never matches
 struct reject { };
-struct start_mark { };
-struct end_mark { };
-struct end_cycle_mark { };
-struct end_lookahead_mark { };
-struct end_lookbehind_mark { };
-template <size_t Id> struct numeric_mark { };
 
 struct any { };
 
@@ -49,8 +42,7 @@ template <size_t Index, typename Name, typename... Content> struct capture_with_
 template <size_t Index> struct back_reference { };
 template <typename Name> struct back_reference_with_name { };
 
-// subroutine calls (?N) / (?&name); replaced by an inlined atomic copy of
-// the referenced group before the expression is used (resolve_subroutines.hpp)
+// subroutine calls (?N) / (?&name) match again what the group matches
 template <size_t Index> struct subroutine_call { };
 template <typename Name> struct subroutine_call_with_name { };
 
@@ -59,27 +51,20 @@ template <typename Name> struct subroutine_call_with_name { };
 template <size_t Index, typename Yes, typename No> struct condition_capture { };
 template <typename Name, typename Yes, typename No> struct condition_capture_with_name { };
 
-// callouts (?Cn) / (?C"name"): zero-width observation points. As parsed
-// they carry only their number or name and evaluate as no-ops; when a
-// handler is supplied via notre::with_callouts, bind_callouts rewrites them
-// into the bound form which invokes the handler (callouts.hpp)
+// callouts (?Cn) / (?C"name"): what notre::with_callouts has for them is
+// called when a match comes here (callouts.hpp)
 template <size_t Number> struct callout_numbered { };
 template <typename Name> struct callout_named { };
-template <typename Handler, typename Name, size_t Number> struct callout { };
 
 // (?(DEFINE)...): never evaluated; the content only defines groups to be
 // used by subroutine calls
 template <typename... Content> struct define_group { };
-
-template <typename Type> struct look_start { };
 
 template <typename... Content> struct lookahead_positive { };
 template <typename... Content> struct lookahead_negative { };
 
 template <typename... Content> struct lookbehind_positive { };
 template <typename... Content> struct lookbehind_negative { };
-
-struct atomic_start { };
 
 template <typename... Content> struct atomic_group { };
 

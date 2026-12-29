@@ -118,9 +118,18 @@ template <const auto &P> struct pattern_of<parsed<P>> {
   static constexpr auto table = cut_to_size<P>();
 };
 
-// The groups of a pattern, in the order in which they begin
+// Lists of parts
 
-/// The part that comes next when a part is left out.
+constexpr bool has_part(const program &code, part kind) {
+  for (int i = 0; i < code.count.nodes; ++i) {
+    if (code.nodes[i].kind == kind) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// The part that comes behind a part, or behind one that it ends.
 constexpr int find_next(const node *nodes, int i) {
   while (nodes[i].next < 0 && nodes[i].next != ~i) {
     i = ~nodes[i].next;
@@ -128,18 +137,42 @@ constexpr int find_next(const node *nodes, int i) {
   return nodes[i].next;
 }
 
-/// Calls something for each group except the whole pattern. Those that are
-/// only defined to be called give no result.
-template <typename Found>
-constexpr void find_groups(const node *nodes, int whole, Found &found) {
-  int i = nodes[whole].first;
+/// Lists all groups in the order in which they begin.
+constexpr int list_groups(const program &code, int *found) {
+  const node *nodes = code.nodes;
+  int count = 0;
+  int i = nodes[code.count.nodes - 1].first;
   while (i >= 0) {
     if (nodes[i].kind == part::group) {
-      found(i);
+      found[count++] = i;
     }
-    const bool goes_in = nodes[i].first >= 0 && nodes[i].kind != part::define;
-    i = goes_in ? nodes[i].first : find_next(nodes, i);
+    i = nodes[i].first >= 0 ? nodes[i].first : find_next(nodes, i);
   }
+  return count;
+}
+
+constexpr int list_callouts(const program &code, int *found) {
+  int count = 0;
+  for (int i = 0; i < code.count.nodes; ++i) {
+    if (code.nodes[i].kind == part::callout) {
+      found[count++] = i;
+    }
+  }
+  return count;
+}
+
+/// The numbers of some parts.
+template <int Room> struct part_list {
+  int count;
+  int at[Room];
+};
+
+/// Has a function list parts of the table T.
+template <const auto &T, int (*List)(const program &, int *)>
+constexpr auto make_list() {
+  part_list<T.count.nodes> found{};
+  found.count = List(T.view(), found.at);
+  return found;
 }
 
 } // namespace notre::detail

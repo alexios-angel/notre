@@ -10,12 +10,8 @@ include/notre/assert.hpp
 include/notre/atoms.hpp
 include/notre/atoms_characters.hpp
 include/notre/atoms_unicode.hpp
-include/notre/callouts.hpp
 include/notre/debug.hpp
 include/notre/diagnostics.hpp
-include/notre/evaluation.hpp
-include/notre/find_captures.hpp
-include/notre/first.hpp
 include/notre/flags_and_modes.hpp
 include/notre/functions.hpp
 include/notre/id.hpp
@@ -23,10 +19,7 @@ include/notre/iterators.hpp
 include/notre/literals.hpp
 include/notre/operators.hpp
 include/notre/range.hpp
-include/notre/resolve_subroutines.hpp
 include/notre/return_type.hpp
-include/notre/rotate.hpp
-include/notre/starts_with_anchor.hpp
 include/notre/utf8.hpp
 include/notre/utility.hpp
 include/notre/wrapper.hpp

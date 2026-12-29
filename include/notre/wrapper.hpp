@@ -1,10 +1,9 @@
 #ifndef NOTRE__WRAPPER__HPP
 #define NOTRE__WRAPPER__HPP
 
-#include "evaluation.hpp"
+#include "matching.hpp"
+#include "pcre_parser.hpp"
 #include "range.hpp"
-#include "resolve_subroutines.hpp"
-#include "return_type.hpp"
 #include "utf8.hpp"
 #include "utility.hpp"
 #ifndef NOTRE_IN_A_MODULE
@@ -70,7 +69,7 @@ struct match_method {
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, RE) noexcept {
 		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
 
-		return evaluate(orig_begin, begin, end, Modifier{}, return_type<result_iterator, RE>{}, ctll::list<start_mark, RE, assert_subject_end, end_mark, accept>());
+		return detail::find<RE, Modifier, result_iterator>(detail::goal::match, orig_begin, begin, end);
 	}
 
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
@@ -82,23 +81,7 @@ struct search_method {
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, RE) noexcept {
 		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
 
-		constexpr bool fixed = starts_with_anchor(Modifier{}, ctll::list<RE>{});
-
-		auto it = begin;
-
-		for (; end != it && !fixed; ++it) {
-			if (auto out = evaluate(orig_begin, it, end, Modifier{}, return_type<result_iterator, RE>{}, ctll::list<start_mark, RE, end_mark, accept>())) {
-				return out;
-			}
-		}
-
-		// in case the RE is empty or fixed
-		auto out = evaluate(orig_begin, it, end, Modifier{}, return_type<result_iterator, RE>{}, ctll::list<start_mark, RE, end_mark, accept>());
-
-		// ALERT: ugly hack
-		// propagate end even if it didn't match (this is needed for split function)
-		if (!out) out.set_end_mark(it);
-		return out;
+		return detail::find<RE, Modifier, result_iterator>(detail::goal::search, orig_begin, begin, end);
 	}
 
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
@@ -109,7 +92,8 @@ struct search_method {
 struct starts_with_method {
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, RE) noexcept {
 		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
-		return evaluate(orig_begin, begin, end, Modifier{}, return_type<result_iterator, RE>{}, ctll::list<start_mark, RE, end_mark, accept>());
+
+		return detail::find<RE, Modifier, result_iterator>(detail::goal::starts_with, orig_begin, begin, end);
 	}
 
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
@@ -356,53 +340,46 @@ template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct regex_builder {
 	              || verbose_regex_error<n, verbose_line_of(_input, n), verbose_column_of(_input, n)>::instantiated);
 #endif
 
-	using parsed_type = ctll::conditional<result::is_correct, decltype(ctll::front(typename result::output_type::stack_type())), ctll::list<reject>>;
-
-	// subroutine calls are inlined here, after the whole pattern is known
-	using type = decltype(notre::resolve_subroutines(parsed_type{}));
+	using type = ctll::conditional<result::is_correct, detail::parsed<result::pattern>, reject>;
 };
-
-// a with_callouts<Handler> modifier is bound into the pattern's callout
-// atoms here, after parsing and subroutine resolution (callouts.hpp)
-template <typename RE, typename... Modifiers> using with_callouts_bound = typename callout_binding<Modifiers...>::template bound<RE>;
 
 // case-sensitive
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto match = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, match_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto match = regular_expression<typename regex_builder<input>::type, match_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto search = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, search_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto search = regular_expression<typename regex_builder<input>::type, search_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto starts_with = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, starts_with_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto starts_with = regular_expression<typename regex_builder<input>::type, starts_with_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto search_all = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, range_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto search_all = regular_expression<typename regex_builder<input>::type, range_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> [[deprecated("use search_all")]] constexpr auto range = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, range_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> [[deprecated("use search_all")]] constexpr auto range = regular_expression<typename regex_builder<input>::type, range_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto split = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, split_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto split = regular_expression<typename regex_builder<input>::type, split_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto tokenize = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, tokenize_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto tokenize = regular_expression<typename regex_builder<input>::type, tokenize_method, ctll::list<singleline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto iterator = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, iterator_method, ctll::list<singleline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto iterator = regular_expression<typename regex_builder<input>::type, iterator_method, ctll::list<singleline, Modifiers...>>();
 
 NOTRE_EXPORT constexpr auto sentinel = regex_end_iterator();
 
 // multiline
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_match = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, match_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_match = regular_expression<typename regex_builder<input>::type, match_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_search = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, search_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_search = regular_expression<typename regex_builder<input>::type, search_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_starts_with = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, starts_with_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_starts_with = regular_expression<typename regex_builder<input>::type, starts_with_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_search_all = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, range_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_search_all = regular_expression<typename regex_builder<input>::type, range_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> [[deprecated("use multiline_search_all")]] constexpr auto multiline_range = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, range_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> [[deprecated("use multiline_search_all")]] constexpr auto multiline_range = regular_expression<typename regex_builder<input>::type, range_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_split = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, split_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_split = regular_expression<typename regex_builder<input>::type, split_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_tokenize = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, tokenize_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_tokenize = regular_expression<typename regex_builder<input>::type, tokenize_method, ctll::list<multiline, Modifiers...>>();
 
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_iterator = regular_expression<with_callouts_bound<typename regex_builder<input>::type, Modifiers...>, iterator_method, ctll::list<multiline, Modifiers...>>();
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_iterator = regular_expression<typename regex_builder<input>::type, iterator_method, ctll::list<multiline, Modifiers...>>();
 
 NOTRE_EXPORT constexpr auto multiline_sentinel = regex_end_iterator();
 

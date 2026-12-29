@@ -548,7 +548,6 @@ template <typename T> concept capture_groups = is_regex_results_v<T>;
 
 
 
-template <typename ResultIterator, typename Pattern> using return_type = decltype(regex_results(std::declval<ResultIterator>(), find_captures(Pattern{})));
 
 }
 

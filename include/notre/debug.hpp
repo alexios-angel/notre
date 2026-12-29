@@ -5,7 +5,6 @@
 #include "atoms.hpp"
 #include "atoms_characters.hpp"
 #include "atoms_unicode.hpp"
-#include "resolve_subroutines.hpp"
 #include "id.hpp"
 #ifndef NOTRE_IN_A_MODULE
 #include <cstddef>
@@ -46,14 +45,11 @@ using notre::detail::diag_count;
 using notre::detail::diag_fill;
 using notre::detail::put_uint;
 
-// --- the parsed atom tree of a pattern (subroutines resolved), matching
-// what regex_builder<pattern>::type produces, but without the assert
+// --- the parsed atom tree of a pattern
 
 template <NOTRE_PATTERN_COPY input> struct ast_of {
 	using probe = notre::detail::parse_probe<input>;
-	using parsed = ctll::conditional<probe::ok,
-	    decltype(ctll::front(typename probe::result::output_type::stack_type())), ctll::list<notre::reject>>;
-	using type = decltype(notre::resolve_subroutines(parsed{}));
+	using type = decltype(ctll::front(typename probe::result::output_type::stack_type()));
 };
 
 // --- rendering primitives
@@ -195,11 +191,6 @@ template <typename... Cs> struct ast_node<ctll::list<Cs...>> {
 template <> struct ast_node<notre::empty> {
 	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
 		line(s, ind, "empty");
-	}
-};
-template <> struct ast_node<notre::accept> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "accept");
 	}
 };
 template <> struct ast_node<notre::reject> {
@@ -484,11 +475,6 @@ template <typename Name> struct ast_node<notre::callout_named<Name>> {
 		s.put("callout (?C'");
 		put_name(s, Name{});
 		s.put("')\n");
-	}
-};
-template <typename Handler, typename Name, size_t N> struct ast_node<notre::callout<Handler, Name, N>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "callout (bound)");
 	}
 };
 

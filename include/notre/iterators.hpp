@@ -114,7 +114,9 @@ template <typename BeginIterator, typename EndIterator, typename RE, typename Re
 	}
 	
 	constexpr NOTRE_FORCE_INLINE void match_rest() {
-		// the end is there set by search_method
+		auto last = current;
+		while (last != end) { ++last; }
+		current_match.set_end_mark(last);
 		current_match.set_start_mark(current);
 		current_match.matched();
 		current = current_match.template get<0>().end();

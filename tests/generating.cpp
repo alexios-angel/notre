@@ -355,8 +355,7 @@ CHECK(same_f(NOTRE_GEN("(?'name'x|y)"),
                                       notre::select<notre::character<'x'>,
                                                     notre::character<'y'>>>()));
 
-// subroutine calls parse into placeholders (inlined later by
-// resolve_subroutines)
+// subroutine calls name the group that they call
 CHECK(same_f(NOTRE_GEN("(x)(?1)"),
              notre::sequence<notre::capture<1, notre::character<'x'>>,
                              notre::subroutine_call<1>>()));

@@ -6,9 +6,8 @@
 //   (?(DEFINE)...)   a group container that never matches by itself;
 //                    its groups exist to be called
 //
-// Calls are inlined at compile time as atomic, non-capturing copies of
-// the called group, so recursion is a compile error - but pattern
-// libraries via DEFINE work beautifully.
+// A call may be inside of its own group, so patterns can match brackets
+// in brackets. DEFINE makes libraries of patterns.
 //
 // Build: make subroutines
 
@@ -26,9 +25,14 @@ static_assert(!notre::match<"([ab]c)\\g{1}">(
 // captures set inside a call revert when it returns (calls do not capture)
 static_assert(notre::match<"([ab]c)(?1)">("acbc"sv).get<1>() == "ac"sv);
 
-// calls are atomic, like PCRE: no backtracking into a finished call
+// a call can go another way when what follows needs it, as in PCRE2
 static_assert(notre::match<"(a|ab)z(?1)c">("azac"sv));
-static_assert(!notre::match<"(a|ab)z(?1)c">("azabc"sv));
+static_assert(notre::match<"(a|ab)z(?1)c">("azabc"sv));
+
+// a group that calls itself: brackets in brackets
+constexpr auto is_balanced = notre::match<"(\\((?:[^()]|(?1))*\\))">;
+static_assert(is_balanced("(a(b)(c(d)))"sv));
+static_assert(!is_balanced("(a(b)"sv));
 
 // a DEFINE library: named building blocks, used by calling them
 constexpr auto is_date =

@@ -51,7 +51,7 @@ What the library can do:
 * Iterating over all matches (`search_all`), splitting (`split`), tokenizing (`tokenize`)
 * Capturing content, including named captures — `(?<name>...)`, `(?P<name>...)`, and `(?'name'...)` syntaxes
 * Back-references (`\g{N}` syntax, and `\1`...`\9` too)
-* Subroutine calls — `(?N)`, relative `(?+N)`/`(?-N)`, `(?&name)`, `(?P>name)`, `\g<name>`, `\g'name'` — inlined at compile time as atomic, non-capturing copies of the called group (recursive calls are a compile error)
+* Subroutine calls — `(?N)`, relative `(?+N)`/`(?-N)`, `(?&name)`, `(?P>name)`, `\g<name>`, `\g'name'` — also inside of the group that is called, so patterns can match brackets in brackets
 * Match point reset (`\K`) — the part before it must match but is excluded from the reported match (not allowed inside lookarounds, as in PCRE2)
 * Conditional patterns — `(?(1)yes|no)`, relative `(?(-1)`/`(?(+1)`, named `(?(<name>)`/`(?('name')`/`(?(name)`, assertion conditions `(?(?=...)yes|no)`, and `(?(DEFINE)...)` for building reusable subpattern libraries with subroutine calls
 * Lookahead `(?=...)` / `(?!...)` and lookbehind `(?<=...)` / `(?<!...)`
@@ -69,7 +69,7 @@ The library implements most of the PCRE syntax with a few exceptions:
 
 * named characters
 * options / modes — except the inline mode switches `(?i)`, `(?c)`, `(?s)`, `(?m)` (and combinations like `(?im)`), which are supported
-* recursion — `(?R)`, `(?0)`, and recursive subroutine calls (non-recursive calls are supported and expanded at compile time; unbounded recursion cannot be)
+* recursion into the whole pattern — `(?R)` and `(?0)`; a group may call itself, as in `(\((?:[^()]|(?1))*\))`
 * octal escapes without a leading zero (`\100`) — write `\o{100}` or `\040`; `\1`..`\9` always mean backreferences
 
 More documentation on the PCRE syntax at [pcre.org](https://www.pcre.org/current/doc/html/pcre2syntax.html).
@@ -154,8 +154,8 @@ backtrace (`verbose_regex_error<5, 1, 6>`), no query needed.
 
 **What did my pattern actually compile to?** The single most useful
 thing when a regex does not behave the way you read it is to see the
-atom tree the matcher walks — after desugaring, quantifier lowering,
-alternation and subroutine inlining:
+atom tree of the pattern — after desugaring, quantifier lowering and
+alternation:
 
 ```c++
 constexpr auto tree = notre::debug::dump_ast<"a(b|c)+\\d">();

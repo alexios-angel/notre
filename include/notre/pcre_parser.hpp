@@ -63,6 +63,7 @@ template <const auto &P, bool HasActions> struct parse_result {
   static constexpr size_t position =
       static_cast<size_t>(P.problem == none ? P.size : P.problem);
   using output_type = parsed_types<P>;
+  static constexpr const auto &pattern = P;
 
   constexpr operator bool() const noexcept { return is_correct; }
 };

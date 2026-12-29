@@ -282,7 +282,8 @@ TEST_MATCH(271, "(?'w'ab)\\g'w'", "abab");
 TEST_MATCH(272, "(ab)\\g<1>", "abab");
 TEST_MATCH(273, "(ab)\\g'1'", "abab");
 TEST_MATCH(274, "(a|ab)z(?1)c", "azac");
-TEST_NOT_MATCH(275, "(a|ab)z(?1)c", "azabc"); // calls are atomic, like PCRE
+TEST_MATCH(275, "(a|ab)z(?1)c",
+           "azabc"); // calls can go another way since PCRE2 10.30
 TEST_MATCH(276, "(ab)(?1)+", "ababab");
 TEST_MATCH(277, "(ab)c(?<=(?1)c)d", "abcd"); // call inside lookbehind
 TEST_NOT_MATCH(278, "(ab)c(?<=(?1)x)d", "abcd");

@@ -9,7 +9,7 @@ The library supports most of the `PCRE <pcre.org>`_ syntax with a few exceptions
 - named characters
 - octal numbers without a leading zero (\\o{ddd} and \\0dd work)
 - options / modes
-- recursion ((?R), (?0), recursive subroutine calls; non-recursive calls work)
+- recursion into the whole pattern ((?R), (?0); a group may call itself)
 - full UAX #29 grapheme clusters (\\X uses the \\P{M}\\p{M}* approximation)
 
 TODO more detailed regex information

@@ -15,10 +15,8 @@ struct case_insensitive { };
 using ci = case_insensitive;
 using cs = case_sensitive;
 
-// modifier attaching callout implementations to the pattern: either one
-// handler type with a static callouts() map, or a pack of inline
-// ctll::callout entries; bound into the callout atoms before evaluation
-// (callouts.hpp)
+// modifier that says what callouts call: either one handler type with a
+// static callouts() map, or a pack of ctll::callout entries (callouts.hpp)
 template <typename... Handler> struct with_callouts { };
 
 template <typename... Flags> struct flag_list { };
@@ -78,7 +76,7 @@ struct flags {
 		case_insensitive = false;
 	}
 
-	// the callout handler is bound into the AST, not into the runtime flags
+	// callouts are no option of the match
 	template <typename... Handler> constexpr NOTRE_FORCE_INLINE void set_flag(notre::with_callouts<Handler...>) noexcept { }
 };
 

@@ -3,10 +3,8 @@
 
 #include "../ctll.hpp"
 #include "pcre_parser.hpp"
-#include "evaluation.hpp"
 #include "wrapper.hpp"
 #include "id.hpp"
-#include "resolve_subroutines.hpp"
 
 namespace notre {
 
@@ -40,7 +38,7 @@ constexpr auto & _input = input;
 	
 	using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
 	static_assert(tmp(), "Regular Expression contains syntax error.");
-	using regex = decltype(notre::resolve_subroutines(front(typename tmp::output_type::stack_type())));
+	using regex = detail::parsed<tmp::pattern>;
 	return notre::regular_expression<regex, Modifier, singleline>();
 }
 
