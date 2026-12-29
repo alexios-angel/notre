@@ -48,13 +48,13 @@ template <typename Text> struct found_in {
   }
 };
 
-static constexpr auto all = "ab abca 12 c3"sv;
+static constexpr auto sample = "ab abca 12 c3"sv;
 
-CHECK_RUNNING(found_in<std::vector<char>>(all).holds());
-CHECK_RUNNING(found_in<std::string>(all).holds());
-CHECK_RUNNING(found_in<std::deque<char>>(all).holds());
-CHECK_RUNNING(found_in<std::list<char>>(all).holds());
-CHECK_RUNNING(found_in<std::forward_list<char>>(all).holds());
+CHECK_RUNNING(found_in<std::vector<char>>(sample).holds());
+CHECK_RUNNING(found_in<std::string>(sample).holds());
+CHECK_RUNNING(found_in<std::deque<char>>(sample).holds());
+CHECK_RUNNING(found_in<std::list<char>>(sample).holds());
+CHECK_RUNNING(found_in<std::forward_list<char>>(sample).holds());
 
 // Only an iterator that can go back sees whether a line begins at a place.
 template <typename Text> bool has_lines() {
@@ -72,7 +72,7 @@ CHECK_RUNNING(has_lines<std::list<char>>());
 // Before C++20, only pointers can say it.
 #if defined(__cpp_lib_ranges)
 template <typename Text> bool has_addresses() {
-  const Text text(all.begin(), all.end());
+  const Text text(sample.begin(), sample.end());
   const auto last = notre::search<end>(text);
   const auto none = notre::match<number>(text);
   return last.data() == text.data() + text.size() && last.to_view().empty() &&

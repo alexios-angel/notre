@@ -33,6 +33,9 @@
 #undef interface
 #undef near
 #undef far
+#undef hyper
+#undef pascal
+#undef cdecl
 #define min(a, b) a macro
 #define max(a, b) a macro
 #define small a macro
