@@ -114,6 +114,7 @@ constexpr set_item read_set_item(cursor &in, parts &out) {
       return read_property(in, out, letter == U'P');
     }
     if (letter == U'N') {
+      in.object("\\N can't be in a set", 1);
       return {item_kind::range, true, U'\n', U'\n'};
     }
     c = letter == U'b' ? U'\b' : read_code(in, letter);
@@ -149,6 +150,9 @@ constexpr set_item read_set_range(cursor &in, parts &out) {
   if (!is_character(item) || !is_character(last)) {
     in.fail("a class can't be the end of a range");
   }
+  if (last.low < item.low) {
+    in.object("this range ends before it begins", 1);
+  }
   item.high = last.high;
   return item;
 }
@@ -156,13 +160,15 @@ constexpr set_item read_set_range(cursor &in, parts &out) {
 /// Reads a set and gives its number. The bracket that opens it has been read.
 constexpr int read_set(cursor &in, parts &out) {
   const int first = out.count.items;
+  if (has_posix_end(in)) {
+    in.object("a class such as [:digit:] can only be in a set", 1);
+  }
   const bool negative = in.take(U'^');
   if (ends_at_once(in)) {
-    if (!negative) {
-      in.fail("this set has no ]");
-    }
+    const char *const why = "this set has no ]";
+    negative ? in.object(why) : in.fail(why);
     ++in.at;
-    return out.add_set(first, negative, false); // As in CTRE, [^] is all.
+    return out.add_set(first, negative, false); // To CTRE, [^] is all.
   }
   do {
     out.add_item(read_set_range(in, out));

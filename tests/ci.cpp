@@ -43,9 +43,3 @@ TEST_CI_MATCH("[a-z]+", "ALOHA", true);
 
 TEST_CI_MATCH("[a-z]+", "9", false);
 TEST_CI_MATCH("[a-z]+", " ", false);
-
-TEST_CI_MATCH("[a-Z]+", "9", false);
-TEST_CI_MATCH("[a-Z]+", " ", false);
-
-TEST_CI_MATCH("[a-Z]+", "z", false);
-TEST_CI_MATCH("[a-Z]+", "z", false);

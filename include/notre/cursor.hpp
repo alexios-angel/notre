@@ -12,6 +12,14 @@
 
 namespace notre::detail {
 
+// CTRE takes some patterns that are wrong, such as [z-a]. Its header in compat/
+// lets notre take them too, so that no program for CTRE stops to compile.
+#ifdef NOTRE_READS_LIKE_CTRE
+inline constexpr bool reads_like_ctre = true;
+#else
+inline constexpr bool reads_like_ctre = false;
+#endif
+
 /// A place in the text of a pattern.
 struct cursor {
   const char32_t *text;
@@ -43,6 +51,13 @@ struct cursor {
       reason = why;
     }
     at = size;
+  }
+
+  /// The same for a mistake that CTRE doesn't see.
+  constexpr void object(const char *why, int back = 0) {
+    if (!reads_like_ctre) {
+      fail(why, back);
+    }
   }
 
   /// Goes behind a character that has to come next.
@@ -77,6 +92,13 @@ constexpr void skip_spaces(cursor &in) {
   }
 }
 
+/// Says that a number is too large for a character.
+constexpr void check_code(cursor &in, int code) {
+  if (code > 0x10FFFF) {
+    in.object("there is no character with this number", 1);
+  }
+}
+
 /// Goes behind the character that ends a number or a name. As in PCRE2, there
 /// may be spaces before a brace.
 constexpr void need_end(cursor &in, char32_t end) {
@@ -93,6 +115,7 @@ constexpr char32_t read_braced_code(cursor &in, int base) {
   if (code == none) {
     in.fail("a digit is missing here");
   }
+  check_code(in, code);
   need_end(in, U'}');
   return static_cast<char32_t>(code);
 }
@@ -208,11 +231,10 @@ constexpr bool read_counts(cursor &in, int &low, int &high) {
     in.at = begin;
     return false;
   }
-  if (low > 0 && high == 0) {
-    high = none; // As in CTRE, {1,0} has no limit.
-  }
   if (high != none && high < low) {
-    in.fail("the second number is less than the first", 1);
+    const char *const why = "the second number is less than the first";
+    high == 0 ? in.object(why, 1) : in.fail(why, 1);
+    high = none; // To CTRE, {1,0} has no limit.
   }
   low = low == none ? 0 : low;
   return true;

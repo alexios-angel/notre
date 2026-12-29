@@ -47,6 +47,30 @@ struct reference {
   int at; ///< where it is in the text
 };
 
+/// The name of a group.
+struct known_name {
+  int text; ///< the unit where it begins
+  int number;
+};
+
+/// Whether a part only asks something about its place, so that it makes no
+/// sense to repeat it.
+constexpr bool is_about_place(part kind) {
+  switch (kind) {
+  case part::word_edge:
+  case part::subject_begin:
+  case part::subject_end:
+  case part::last_line_end:
+  case part::line_begin:
+  case part::line_end:
+  case part::reset:
+  case part::callout:
+    return true;
+  default:
+    return false;
+  }
+}
+
 /// Stands for a group that can't exist.
 inline constexpr int no_group = INT_MAX;
 
@@ -73,13 +97,16 @@ struct open_group {
 struct builder : parts {
   open_group *open;
   reference *references;
+  known_name *names;
   int reference_count;
+  int name_count;
   int depth;
-  int looks;          ///< how many of the open groups are looks
-  bool goes_back;     ///< the pattern looks at what comes before
-  bool backwards;     ///< the parts come from right to left
-  bool fills;         ///< loops take no empty round
-  unsigned char mode; ///< what (?i) and its like have changed
+  int looks;            ///< how many of the open groups are looks
+  bool goes_back;       ///< the pattern looks at what comes before
+  bool backwards;       ///< the parts come from right to left
+  bool fills;           ///< loops take no empty round
+  bool ends_with_place; ///< the last part is about its place, outside a group
+  unsigned char mode;   ///< what (?i) and its like have changed
 
   constexpr open_group &top() { return open[depth - 1]; }
 
@@ -118,6 +145,7 @@ struct builder : parts {
   constexpr void add(row parts) {
     settle();
     top().last = parts;
+    ends_with_place = false;
   }
 
   constexpr void add(int one) { add(row{one, one}); }
@@ -127,6 +155,7 @@ struct builder : parts {
   constexpr void add(part kind, int a = none, int b = none, int traits = 0) {
     settle();
     add(make(kind, a, b, traits));
+    ends_with_place = is_about_place(kind);
   }
 
   /// Adds a part that no quantifier can repeat.
@@ -194,6 +223,9 @@ struct builder : parts {
     looks += kind == part::look ? 1 : 0;
     if (kind == part::group && a > count.groups) {
       count.groups = a;
+    }
+    if (kind == part::group && b != none) {
+      names[name_count++] = {b, a};
     }
     begin_branch();
   }
@@ -263,6 +295,16 @@ struct builder : parts {
     return none;
   }
 
+  /// The number of the first group with a name, or no_group.
+  constexpr int find_group(int name) const {
+    for (int i = 0; i < name_count; ++i) {
+      if (is_same_name(units + names[i].text, units + name)) {
+        return names[i].number;
+      }
+    }
+    return no_group;
+  }
+
 private:
   static constexpr bool is_character(const node &one) {
     return one.kind == part::dot || one.kind == part::one_of ||
@@ -280,17 +322,6 @@ private:
     return number > 0 && number <= count.groups &&
            nodes[groups[number]].kind == part::group &&
            nodes[groups[number]].a == number;
-  }
-
-  /// The number of the group with a name, or no_group.
-  constexpr int find_group(int name) const {
-    for (int number = 1; number <= count.groups; ++number) {
-      const int other = nodes[groups[number]].b;
-      if (other != none && is_same_name(units + other, units + name)) {
-        return number;
-      }
-    }
-    return no_group;
   }
 
   /// The last part is complete, because no quantifier has come.

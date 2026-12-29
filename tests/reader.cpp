@@ -69,18 +69,37 @@ CHECK(mistake_in(U"(?(1)(a))") == notre::detail::none);
 CHECK(mistake_in(U"(a)(?(1)b|c|d)") == 11);
 CHECK(mistake_in(U"(?(DEFINE)a|b)") == 11);
 
-#if NOTRE_CNTTP_COMPILER_CHECK
-#define MATCHES(pattern, subject) CHECK(notre::match<pattern>(subject))
-#define DIFFERS(pattern, subject) CHECK(!notre::match<pattern>(subject))
-#else
-#define PATTERN_NAME(line) CHECK_JOIN(pattern_, line)
-#define MATCHES(pattern, subject)                                              \
-  static constexpr auto PATTERN_NAME(__LINE__) = ctll::fixed_string(pattern);  \
-  CHECK(notre::re<PATTERN_NAME(__LINE__)>().match(subject))
-#define DIFFERS(pattern, subject)                                              \
-  static constexpr auto PATTERN_NAME(__LINE__) = ctll::fixed_string(pattern);  \
-  CHECK(!notre::re<PATTERN_NAME(__LINE__)>().match(subject))
-#endif
+// what CTRE takes although it is wrong
+CHECK(mistake_in(U"[a-Z]+") == 3);
+CHECK(mistake_in(U"[^]") == 2);
+CHECK(mistake_in(U"[a\\N]") == 3);
+CHECK(mistake_in(U"[:digit:]") == 0);
+CHECK(mistake_in(U"a[.b.]") == 1);
+CHECK(mistake_in(U"[=a=]+") == 0);
+CHECK(mistake_in(U"a{1,0}") == 5);
+CHECK(mistake_in(U"\\x{110000}") == 8);
+CHECK(mistake_in(U"\\N{LATIN SMALL LETTER A}") == 3);
+CHECK(mistake_in(U"\\N{U+ 41}") == 5);
+CHECK(mistake_in(U"(?<a>x)(?<b>y)|(?<a>z)") == 18);
+
+// a place can't be repeated, except in a group
+CHECK(mistake_in(U"^*") == 1);
+CHECK(mistake_in(U"(?m)^+$") == 5);
+CHECK(mistake_in(U"$?") == 1);
+CHECK(mistake_in(U"(?m)a$*") == 6);
+CHECK(mistake_in(U"\\A*") == 2);
+CHECK(mistake_in(U"\\z{2}") == 2);
+CHECK(mistake_in(U"\\Z*?") == 2);
+CHECK(mistake_in(U"a\\b?") == 3);
+CHECK(mistake_in(U"a\\B+") == 3);
+CHECK(mistake_in(U"a\\K*") == 3);
+CHECK(mistake_in(U"a(?C1)*") == 6);
+CHECK(mistake_in(U"(?:^)*(\\b)?(?:a|$)+(?=b)*()*a*") == notre::detail::none);
+
+// what looks like these mistakes, but is right
+CHECK(mistake_in(U"[a-a][^]a][:x][[:x][a:]") == notre::detail::none);
+CHECK(mistake_in(U"a{0,0}b{1,1}\\x{10FFFF}") == notre::detail::none);
+CHECK(mistake_in(U"(?<a>x)(?<ab>y)(?<b>z)") == notre::detail::none);
 
 // characters by their number
 MATCHES("\\x4\\x41", "\x04"
@@ -89,6 +108,9 @@ MATCHES("\\x{41}\\x{ 42 }\\u{43}\\u0044", "ABCD"sv);
 MATCHES("\\o{101}\\101\\0\\012", "AA\0\n"sv);
 MATCHES("\\11\\e\\a", "\t\x1B\a"sv);
 MATCHES("\\cA\\ca\\c5\\c?", "\x01\x01u\x7F"sv);
+MATCHES("\\N{U+41}\\N{ U+42 }+", "ABB"sv);
+MATCHES("\\N\\N{2}\\N{ 1, }", "abcd"sv);
+DIFFERS("\\N", "\n"sv);
 
 // a brace that begins no quantifier is a character
 MATCHES("a{,2}", "aa"sv);
@@ -106,8 +128,6 @@ MATCHES("[\\w-]+", "a-b"sv);
 MATCHES("[\\d-]+", "1-2"sv);
 MATCHES("[[:b]+", "[:b"sv);
 MATCHES("[\\b]", "\b"sv);
-MATCHES("[\\N]+", "ab"sv);
-DIFFERS("[\\N]", "\n"sv);
 
 // \B is at every place that is not the begin or the end of a word
 MATCHES("a\\Bb", "ab"sv);

@@ -9,6 +9,8 @@
 #ifdef CTRE_STRING_IS_UTF8
 #define NOTRE_STRING_IS_UTF8
 #endif
+// Some patterns have mistakes that CTRE doesn't see, and notre does.
+#define NOTRE_READS_LIKE_CTRE
 
 #include <notre.hpp>
 

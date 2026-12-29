@@ -94,9 +94,12 @@ private:
 
   constexpr void repeat(int low, int high) {
     const int how = in.take(U'?') ? lazy : in.take(U'+') ? possessive : 0;
+    const char *const why = "there is nothing to repeat";
+    if (out.ends_with_place) {
+      in.object(why, in.at - began);
+    }
     if (!out.repeat(low, high, how)) {
-      in.at = began;
-      in.fail("there is nothing to repeat");
+      in.fail(why, in.at - began);
     }
   }
 
@@ -137,7 +140,7 @@ private:
       return out.looks > 0 ? in.fail("\\K can't be inside of a look", 1)
                            : out.add(part::reset);
     case U'N':
-      return out.add_bare_set({item_kind::range, true, U'\n', U'\n'});
+      return read_n();
     case U'X':
       return add_grapheme();
     case U'p':
@@ -150,6 +153,24 @@ private:
     default:
       return read_plain_escape(letter);
     }
+  }
+
+  /// Reads \N, which is all but a line end, or \N{U+41}, which is a character.
+  constexpr void read_n() {
+    cursor counts = in;
+    int low = 0;
+    int high = 0;
+    if (!counts.take(U'{') || read_counts(counts, low, high)) {
+      return out.add_bare_set({item_kind::range, true, U'\n', U'\n'});
+    }
+    ++in.at;
+    skip_spaces(in);
+    in.need(U'U', "\\N{ needs the number of a character, as in \\N{U+41}");
+    in.need(U'+', "\\N{U needs a + and the number of a character");
+    if (digit_value(in.peek()) > 15) {
+      in.fail("a digit is missing here");
+    }
+    out.add_text(read_braced_code(in, 16));
   }
 
   /// Reads an escape that stands for one character, or \1 and its like, which
@@ -297,7 +318,11 @@ private:
   }
 
   constexpr void begin_named(char32_t last) {
+    const int place = in.at;
     const int name = read_name(in, out, last);
+    if (out.find_group(name) != no_group) {
+      in.object("another group has this name", in.at - place);
+    }
     out.begin(part::group, out.count.groups + 1, name);
   }
 
@@ -405,11 +430,13 @@ template <int Size> struct workshop {
   reading<Size> result{};
   open_group open[Size + 8]{};
   reference references[Size + 8]{};
+  known_name names[Size + 8]{};
 
   constexpr builder begin(bool fills) {
     const parts arrays{result.nodes, result.units,  result.items,
                        result.sets,  result.groups, {}};
-    return {arrays, open, references, 0, 0, 0, false, false, fills, 0};
+    return {arrays, open,  references, names, 0,     0, 0,
+            0,      false, false,      fills, false, 0};
   }
 
   constexpr void end(const builder &out) {

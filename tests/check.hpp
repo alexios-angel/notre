@@ -34,4 +34,13 @@ struct statement {
   static_assert(__VA_ARGS__);                                                  \
   CHECK_RUNNING(__VA_ARGS__)
 
+/// Whether a pattern matches a subject, written so that C++17 takes it too.
+#define PATTERN_NAME(line) CHECK_JOIN(pattern_, line)
+#define MATCHES(pattern, subject)                                              \
+  static constexpr auto PATTERN_NAME(__LINE__) = ctll::fixed_string(pattern);  \
+  CHECK(notre::re<PATTERN_NAME(__LINE__)>().match(subject))
+#define DIFFERS(pattern, subject)                                              \
+  static constexpr auto PATTERN_NAME(__LINE__) = ctll::fixed_string(pattern);  \
+  CHECK(!notre::re<PATTERN_NAME(__LINE__)>().match(subject))
+
 #endif

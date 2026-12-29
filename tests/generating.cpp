@@ -233,29 +233,29 @@ CHECK(same_f(NOTRE_GEN("a??a??a??"),
 // combine possessive
 CHECK(same_f(NOTRE_GEN("a{0,0}+a{0,0}+"),
              notre::possessive_repeat<0, 0, notre::character<'a'>>()));
-CHECK(same_f(NOTRE_GEN("a{1,0}+a{0,0}+"),
+CHECK(same_f(NOTRE_GEN("a{1,}+a{0,0}+"),
              notre::possessive_repeat<1, 0, notre::character<'a'>>()));
-CHECK(same_f(NOTRE_GEN("a{0,0}+a{1,0}+"),
+CHECK(same_f(NOTRE_GEN("a{0,0}+a{1,}+"),
              notre::sequence<notre::reject, notre::character<'a'>>()));
-CHECK(same_f(NOTRE_GEN("a{1,0}+a{1,0}+"),
+CHECK(same_f(NOTRE_GEN("a{1,}+a{1,}+"),
              notre::sequence<notre::reject, notre::character<'a'>>()));
 
 CHECK(same_f(NOTRE_GEN("a{0,1}+a{0,0}+"),
              notre::possessive_repeat<0, 0, notre::character<'a'>>()));
 CHECK(same_f(NOTRE_GEN("a{1,1}+a{0,0}+"),
              notre::possessive_repeat<1, 0, notre::character<'a'>>()));
-CHECK(same_f(NOTRE_GEN("a{0,1}+a{1,0}+"),
+CHECK(same_f(NOTRE_GEN("a{0,1}+a{1,}+"),
              notre::possessive_repeat<2, 0, notre::character<'a'>>()));
-CHECK(same_f(NOTRE_GEN("a{1,1}+a{1,0}+"),
+CHECK(same_f(NOTRE_GEN("a{1,1}+a{1,}+"),
              notre::possessive_repeat<2, 0, notre::character<'a'>>()));
 
 CHECK(same_f(NOTRE_GEN("a{0,0}+a{0,1}+"),
              notre::possessive_repeat<0, 0, notre::character<'a'>>()));
-CHECK(same_f(NOTRE_GEN("a{1,0}+a{0,1}+"),
+CHECK(same_f(NOTRE_GEN("a{1,}+a{0,1}+"),
              notre::possessive_repeat<1, 0, notre::character<'a'>>()));
 CHECK(same_f(NOTRE_GEN("a{0,0}+a{1,1}+"),
              notre::sequence<notre::reject, notre::character<'a'>>()));
-CHECK(same_f(NOTRE_GEN("a{1,0}+a{1,1}+"),
+CHECK(same_f(NOTRE_GEN("a{1,}+a{1,1}+"),
              notre::sequence<notre::reject, notre::character<'a'>>()));
 
 CHECK(same_f(NOTRE_GEN("a{0,1}+a{0,1}+"),
@@ -267,11 +267,11 @@ CHECK(same_f(NOTRE_GEN("a{0,1}+a{1,1}+"),
 CHECK(same_f(NOTRE_GEN("a{1,1}+a{1,1}+"),
              notre::possessive_repeat<2, 2, notre::character<'a'>>()));
 
-CHECK(same_f(NOTRE_GEN("a{1,2}+a{2,0}+"),
+CHECK(same_f(NOTRE_GEN("a{1,2}+a{2,}+"),
              notre::possessive_repeat<4, 0, notre::character<'a'>>()));
 CHECK(same_f(NOTRE_GEN("a{1,2}+a{1,2}+"),
              notre::possessive_repeat<3, 4, notre::character<'a'>>()));
-CHECK(same_f(NOTRE_GEN("a{1,1}+a{2,0}+"),
+CHECK(same_f(NOTRE_GEN("a{1,1}+a{2,}+"),
              notre::possessive_repeat<3, 0, notre::character<'a'>>()));
 CHECK(same_f(NOTRE_GEN("a{1,1}+a{1,2}+"),
              notre::possessive_repeat<2, 3, notre::character<'a'>>()));

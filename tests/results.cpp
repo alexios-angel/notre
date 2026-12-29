@@ -58,27 +58,19 @@ constexpr bool finds_group_before(std::string_view text) {
 
 CHECK(finds_group_before("bac"));
 
-// Of two groups with one name, the first one has it.
-static constexpr auto one_name = ctll::fixed_string("(b)(?<a>.)(?<a>.)");
+// Three ways to ask for a group: by its name, by a type and by its number.
+static constexpr auto two_names = ctll::fixed_string("(b)(?<ab>.)(?<a>.)");
 static constexpr auto name = ctll::fixed_string("a");
 
 constexpr bool finds_name(std::string_view text) {
-  const auto match = notre::match<one_name>(text);
+  const auto match = notre::match<two_names>(text);
   const auto group = match.get<name>();
   using by_name = notre::id<'a'>;
-  return group == "x" && group.get_id() == 2 && match.get<by_name>() == "x" &&
-         notre::get<3>(match) == "y";
+  return group == "y" && group.get_id() == 3 && match.get<by_name>() == "y" &&
+         notre::get<2>(match) == "x";
 }
 
 CHECK(finds_name("bxy"));
-
-static constexpr auto two_names = ctll::fixed_string("(?<b>.)(?<a>.)");
-
-constexpr bool finds_other_name(std::string_view text) {
-  return notre::match<two_names>(text).get<name>() == "y";
-}
-
-CHECK(finds_other_name("xy"));
 
 // In a pattern that is written as a type, the numbers can have any order.
 constexpr bool finds_numbers(std::string_view text) {

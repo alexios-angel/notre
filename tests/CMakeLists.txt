@@ -33,6 +33,7 @@ foreach(source IN LISTS sources)
   get_filename_component(name ${source} NAME_WE)
   add_program(test-${name} ${source} notre-test-main)
 endforeach()
+target_link_libraries(test-compat PRIVATE notre::ctre)
 if(CMAKE_CXX_STANDARD EQUAL 17 AND NOT MSVC)
   target_compile_options(test-__utf8 PRIVATE -fchar8_t) # which has the type before C++20
 endif()

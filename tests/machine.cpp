@@ -169,7 +169,6 @@ CHECK(look_for(U"a(?i)B|c", "C") == "0,1");
 CHECK(look_for(U"(?:(?i)a)A", "aa") == "");
 CHECK(look_for(U"(?i)(?c)a|A", "a") == "0,1");
 CHECK(look_for(U"(?i)[^a]", "Ab") == "1,2");
-CHECK(look_for(U"[\\N]", "\na") == "1,2");
 CHECK(look_for(U"(?i)[a-c]+", "xABCd") == "1,4");
 CHECK(look_for(U"(?i)[[:^lower:]]", "aA1") == "2,3");
 CHECK(look_for(U"(?s).(?m).", "\n\n") == "0,2");

@@ -11,7 +11,7 @@ CHECK(notre::match<"a(?C255)b">("ab"sv));
 CHECK(notre::match<"a(?C'named')b">("ab"sv));
 CHECK(notre::match<"a(?C\"named\")b">("ab"sv));
 CHECK(notre::match<"(?C1)(?C'x')">(""sv));
-CHECK(notre::match<"a(?C'x')*b">("ab"sv));
+CHECK(notre::match<"a(?:(?C'x'))*b">("ab"sv));
 
 // handlers need ctll::function/ctll::map, so C++20
 #if defined(__cpp_constexpr_dynamic_alloc) &&                                  \

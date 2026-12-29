@@ -68,7 +68,8 @@ CHECK(NOTRE_TEST("\\t")); // tab
 CHECK(NOTRE_TEST("\\0")); // NULL
 CHECK(NOTRE_TEST("\\xAB"));
 CHECK(NOTRE_TEST("\\x{A}"));
-CHECK(NOTRE_TEST("\\x{ABCDEF}"));
+CHECK(NOTRE_TEST("\\x{10ABCD}"));
+CHECK(not NOTRE_TEST("\\x{ABCDEF}"));
 CHECK(not NOTRE_TEST("\\x{ABCDEFG}"));
 
 // named sets

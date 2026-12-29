@@ -1613,6 +1613,30 @@ struct reference {
   int at; ///< where it is in the text
 };
 
+/// The name of a group.
+struct known_name {
+  int text; ///< the unit where it begins
+  int number;
+};
+
+/// Whether a part only asks something about its place, so that it makes no
+/// sense to repeat it.
+constexpr bool is_about_place(part kind) {
+  switch (kind) {
+  case part::word_edge:
+  case part::subject_begin:
+  case part::subject_end:
+  case part::last_line_end:
+  case part::line_begin:
+  case part::line_end:
+  case part::reset:
+  case part::callout:
+    return true;
+  default:
+    return false;
+  }
+}
+
 /// Stands for a group that can't exist.
 inline constexpr int no_group = INT_MAX;
 
@@ -1639,13 +1663,16 @@ struct open_group {
 struct builder : parts {
   open_group *open;
   reference *references;
+  known_name *names;
   int reference_count;
+  int name_count;
   int depth;
-  int looks;          ///< how many of the open groups are looks
-  bool goes_back;     ///< the pattern looks at what comes before
-  bool backwards;     ///< the parts come from right to left
-  bool fills;         ///< loops take no empty round
-  unsigned char mode; ///< what (?i) and its like have changed
+  int looks;            ///< how many of the open groups are looks
+  bool goes_back;       ///< the pattern looks at what comes before
+  bool backwards;       ///< the parts come from right to left
+  bool fills;           ///< loops take no empty round
+  bool ends_with_place; ///< the last part is about its place, outside a group
+  unsigned char mode;   ///< what (?i) and its like have changed
 
   constexpr open_group &top() { return open[depth - 1]; }
 
@@ -1684,6 +1711,7 @@ struct builder : parts {
   constexpr void add(row parts) {
     settle();
     top().last = parts;
+    ends_with_place = false;
   }
 
   constexpr void add(int one) { add(row{one, one}); }
@@ -1693,6 +1721,7 @@ struct builder : parts {
   constexpr void add(part kind, int a = none, int b = none, int traits = 0) {
     settle();
     add(make(kind, a, b, traits));
+    ends_with_place = is_about_place(kind);
   }
 
   /// Adds a part that no quantifier can repeat.
@@ -1760,6 +1789,9 @@ struct builder : parts {
     looks += kind == part::look ? 1 : 0;
     if (kind == part::group && a > count.groups) {
       count.groups = a;
+    }
+    if (kind == part::group && b != none) {
+      names[name_count++] = {b, a};
     }
     begin_branch();
   }
@@ -1829,6 +1861,16 @@ struct builder : parts {
     return none;
   }
 
+  /// The number of the first group with a name, or no_group.
+  constexpr int find_group(int name) const {
+    for (int i = 0; i < name_count; ++i) {
+      if (is_same_name(units + names[i].text, units + name)) {
+        return names[i].number;
+      }
+    }
+    return no_group;
+  }
+
 private:
   static constexpr bool is_character(const node &one) {
     return one.kind == part::dot || one.kind == part::one_of ||
@@ -1846,17 +1888,6 @@ private:
     return number > 0 && number <= count.groups &&
            nodes[groups[number]].kind == part::group &&
            nodes[groups[number]].a == number;
-  }
-
-  /// The number of the group with a name, or no_group.
-  constexpr int find_group(int name) const {
-    for (int number = 1; number <= count.groups; ++number) {
-      const int other = nodes[groups[number]].b;
-      if (other != none && is_same_name(units + other, units + name)) {
-        return number;
-      }
-    }
-    return no_group;
   }
 
   /// The last part is complete, because no quantifier has come.
@@ -3132,6 +3163,14 @@ template <int Nodes> constexpr void measure_ways_back(const parts &pattern) {
 
 namespace notre::detail {
 
+// CTRE takes some patterns that are wrong, such as [z-a]. Its header in compat/
+// lets notre take them too, so that no program for CTRE stops to compile.
+#ifdef NOTRE_READS_LIKE_CTRE
+inline constexpr bool reads_like_ctre = true;
+#else
+inline constexpr bool reads_like_ctre = false;
+#endif
+
 /// A place in the text of a pattern.
 struct cursor {
   const char32_t *text;
@@ -3163,6 +3202,13 @@ struct cursor {
       reason = why;
     }
     at = size;
+  }
+
+  /// The same for a mistake that CTRE doesn't see.
+  constexpr void object(const char *why, int back = 0) {
+    if (!reads_like_ctre) {
+      fail(why, back);
+    }
   }
 
   /// Goes behind a character that has to come next.
@@ -3197,6 +3243,13 @@ constexpr void skip_spaces(cursor &in) {
   }
 }
 
+/// Says that a number is too large for a character.
+constexpr void check_code(cursor &in, int code) {
+  if (code > 0x10FFFF) {
+    in.object("there is no character with this number", 1);
+  }
+}
+
 /// Goes behind the character that ends a number or a name. As in PCRE2, there
 /// may be spaces before a brace.
 constexpr void need_end(cursor &in, char32_t end) {
@@ -3213,6 +3266,7 @@ constexpr char32_t read_braced_code(cursor &in, int base) {
   if (code == none) {
     in.fail("a digit is missing here");
   }
+  check_code(in, code);
   need_end(in, U'}');
   return static_cast<char32_t>(code);
 }
@@ -3328,11 +3382,10 @@ constexpr bool read_counts(cursor &in, int &low, int &high) {
     in.at = begin;
     return false;
   }
-  if (low > 0 && high == 0) {
-    high = none; // As in CTRE, {1,0} has no limit.
-  }
   if (high != none && high < low) {
-    in.fail("the second number is less than the first", 1);
+    const char *const why = "the second number is less than the first";
+    high == 0 ? in.object(why, 1) : in.fail(why, 1);
+    high = none; // To CTRE, {1,0} has no limit.
   }
   low = low == none ? 0 : low;
   return true;
@@ -3453,6 +3506,7 @@ constexpr set_item read_set_item(cursor &in, parts &out) {
       return read_property(in, out, letter == U'P');
     }
     if (letter == U'N') {
+      in.object("\\N can't be in a set", 1);
       return {item_kind::range, true, U'\n', U'\n'};
     }
     c = letter == U'b' ? U'\b' : read_code(in, letter);
@@ -3488,6 +3542,9 @@ constexpr set_item read_set_range(cursor &in, parts &out) {
   if (!is_character(item) || !is_character(last)) {
     in.fail("a class can't be the end of a range");
   }
+  if (last.low < item.low) {
+    in.object("this range ends before it begins", 1);
+  }
   item.high = last.high;
   return item;
 }
@@ -3495,13 +3552,15 @@ constexpr set_item read_set_range(cursor &in, parts &out) {
 /// Reads a set and gives its number. The bracket that opens it has been read.
 constexpr int read_set(cursor &in, parts &out) {
   const int first = out.count.items;
+  if (has_posix_end(in)) {
+    in.object("a class such as [:digit:] can only be in a set", 1);
+  }
   const bool negative = in.take(U'^');
   if (ends_at_once(in)) {
-    if (!negative) {
-      in.fail("this set has no ]");
-    }
+    const char *const why = "this set has no ]";
+    negative ? in.object(why) : in.fail(why);
     ++in.at;
-    return out.add_set(first, negative, false); // As in CTRE, [^] is all.
+    return out.add_set(first, negative, false); // To CTRE, [^] is all.
   }
   do {
     out.add_item(read_set_range(in, out));
@@ -3603,9 +3662,12 @@ private:
 
   constexpr void repeat(int low, int high) {
     const int how = in.take(U'?') ? lazy : in.take(U'+') ? possessive : 0;
+    const char *const why = "there is nothing to repeat";
+    if (out.ends_with_place) {
+      in.object(why, in.at - began);
+    }
     if (!out.repeat(low, high, how)) {
-      in.at = began;
-      in.fail("there is nothing to repeat");
+      in.fail(why, in.at - began);
     }
   }
 
@@ -3646,7 +3708,7 @@ private:
       return out.looks > 0 ? in.fail("\\K can't be inside of a look", 1)
                            : out.add(part::reset);
     case U'N':
-      return out.add_bare_set({item_kind::range, true, U'\n', U'\n'});
+      return read_n();
     case U'X':
       return add_grapheme();
     case U'p':
@@ -3659,6 +3721,24 @@ private:
     default:
       return read_plain_escape(letter);
     }
+  }
+
+  /// Reads \N, which is all but a line end, or \N{U+41}, which is a character.
+  constexpr void read_n() {
+    cursor counts = in;
+    int low = 0;
+    int high = 0;
+    if (!counts.take(U'{') || read_counts(counts, low, high)) {
+      return out.add_bare_set({item_kind::range, true, U'\n', U'\n'});
+    }
+    ++in.at;
+    skip_spaces(in);
+    in.need(U'U', "\\N{ needs the number of a character, as in \\N{U+41}");
+    in.need(U'+', "\\N{U needs a + and the number of a character");
+    if (digit_value(in.peek()) > 15) {
+      in.fail("a digit is missing here");
+    }
+    out.add_text(read_braced_code(in, 16));
   }
 
   /// Reads an escape that stands for one character, or \1 and its like, which
@@ -3806,7 +3886,11 @@ private:
   }
 
   constexpr void begin_named(char32_t last) {
+    const int place = in.at;
     const int name = read_name(in, out, last);
+    if (out.find_group(name) != no_group) {
+      in.object("another group has this name", in.at - place);
+    }
     out.begin(part::group, out.count.groups + 1, name);
   }
 
@@ -3914,11 +3998,13 @@ template <int Size> struct workshop {
   reading<Size> result{};
   open_group open[Size + 8]{};
   reference references[Size + 8]{};
+  known_name names[Size + 8]{};
 
   constexpr builder begin(bool fills) {
     const parts arrays{result.nodes, result.units,  result.items,
                        result.sets,  result.groups, {}};
-    return {arrays, open, references, 0, 0, 0, false, false, fills, 0};
+    return {arrays, open,  references, names, 0,     0, 0,
+            0,      false, false,      fills, false, 0};
   }
 
   constexpr void end(const builder &out) {
