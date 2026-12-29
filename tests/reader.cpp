@@ -14,6 +14,15 @@ template <size_t N> constexpr int mistake_in(const char32_t (&pattern)[N]) {
 CHECK(mistake_in(U"") == notre::detail::none);
 CHECK(mistake_in(U"(a|b)*c") == notre::detail::none);
 
+// letters are one part, as long as nothing repeats the last one
+template <size_t N> constexpr int parts_of(const char32_t (&pattern)[N]) {
+  return notre::detail::read<static_cast<int>(N) - 1>(pattern).count.nodes;
+}
+
+CHECK(parts_of(U"abcdef") == parts_of(U"a"));
+CHECK(parts_of(U"abcde+") == parts_of(U"ab+"));
+CHECK(parts_of(U"ab(cde)fgh") == parts_of(U"a(b)c"));
+
 // the place of a mistake is where its character is, or the end of the text
 CHECK(mistake_in(U"a)") == 1);
 CHECK(mistake_in(U"a(b") == 3);

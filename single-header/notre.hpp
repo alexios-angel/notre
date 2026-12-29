@@ -2484,7 +2484,10 @@ struct builder : parts {
 
   constexpr void add(int one) { add(row{one, one}); }
 
+  /// Makes a part and adds it. What comes before it is settled first, because
+  /// a text can only take in the newest part.
   constexpr void add(part kind, int a = none, int b = none, int traits = 0) {
+    settle();
     add(make(kind, a, b, traits));
   }
 
@@ -2542,6 +2545,9 @@ struct builder : parts {
   }
 
   constexpr void begin(part kind, int a = none, int b = none, int traits = 0) {
+    if (depth > 0) {
+      settle();
+    }
     open[depth++] = {kind,    static_cast<unsigned char>(traits),
                      mode,    a,
                      b,       0,
