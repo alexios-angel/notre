@@ -94,6 +94,7 @@ CHECK(look_for(U"(?:(a)|b\\1)+", "aba") == "0,3 0,1");
 CHECK(look_for(U"(?:(a)|b)\\1", "ba") == "");
 CHECK(look_for(U"(?i)(a)\\1", "aA") == "0,2 0,1");
 CHECK(look_for(U"(a)(?i)\\1", "aA") == "0,2 0,1");
+CHECK(look_for(U"(ab)\\1", {"abab", 3}) == "");
 
 // anchors
 CHECK(look_for(U"^b", "ab") == "");
@@ -103,6 +104,8 @@ CHECK(look_for(U"(?m)a$", "a\nb") == "0,1");
 CHECK(look_for(U"(?m)^", "\n\n") == "0,0");
 CHECK(look_for(U"a$", "a\n") == "");
 CHECK(look_for(U"a\\Z", "a\n") == "0,1");
+CHECK(look_for(U"a\\Z", "a\nb") == "");
+CHECK(look_for(U"(?m)\\n^", "a\n") == "");
 CHECK(look_for(U"a\\z", "a\n") == "");
 CHECK(look_for(U"\\Ab", "ab") == "");
 CHECK(look_for(U"\\bb", "ab b") == "3,4");
@@ -116,6 +119,7 @@ CHECK(look_for(U"a(?!b)", "abac") == "2,3");
 CHECK(look_for(U"(?=(a+))a*b", "aaab") == "0,4 0,3");
 CHECK(look_for(U"(?=(a+))ab", "aab") == "1,3 1,2");
 CHECK(look_for(U"(?!(a)b)a", "ac") == "0,1 -");
+CHECK(look_for(U"(?:(?!(a))b|a)(?(1)b|c)", "ac") == "0,2 -");
 CHECK(look_for(U"(?<=a)b", "bab") == "2,3");
 CHECK(look_for(U"(?<!a)b", "abb") == "2,3");
 CHECK(look_for(U"(?<=a|bc)d", "bcd") == "2,3");
@@ -157,6 +161,7 @@ CHECK(look_for(U"a\\Kb", "ab") == "1,2");
 CHECK(look_for(U"(a\\K|b)+", "aab") == "2,3 2,3");
 CHECK(look_for(U"a\\K", "aa") == "1,1");
 CHECK(look_for(U"(?:a\\K)*b", "aab") == "2,3");
+CHECK(look_for(U"a\\Kb|ac", "ac") == "0,2");
 
 // modes hold up to the end of their group
 CHECK(look_for(U"(?i)AB", "ab") == "0,2");
@@ -164,6 +169,7 @@ CHECK(look_for(U"a(?i)B|c", "C") == "0,1");
 CHECK(look_for(U"(?:(?i)a)A", "aa") == "");
 CHECK(look_for(U"(?i)(?c)a|A", "a") == "0,1");
 CHECK(look_for(U"(?i)[^a]", "Ab") == "1,2");
+CHECK(look_for(U"[\\N]", "\na") == "1,2");
 CHECK(look_for(U"(?i)[a-c]+", "xABCd") == "1,4");
 CHECK(look_for(U"(?i)[[:^lower:]]", "aA1") == "2,3");
 CHECK(look_for(U"(?s).(?m).", "\n\n") == "0,2");
@@ -175,8 +181,10 @@ CHECK(look_for(U"a|ab", "ab", to_end, false) == "0,2");
 CHECK(look_for(U"(a+?)(b|)", "aa", to_end, false) == "0,2 0,2 2,2");
 CHECK(look_for(U"b", "ab", {}, false) == "");
 CHECK(look_for(U"a*", "ba", not_empty) == "1,2");
+CHECK(look_for(U"a*", "bb", not_empty) == "1,1");
 CHECK(look_for(U"\\b|a", "a", not_empty) == "0,1");
 CHECK(look_for(U"^b", "ab", {}, true, 1) == "");
+CHECK(look_for(U"\\bb", "ab", {}, true, 1) == "");
 CHECK(look_for(U"(?<=a)b", "ab", {}, true, 1) == "1,2");
 CHECK(look_for(U"A", "a", {folds, false, false}) == "0,1");
 CHECK(look_for(U"^.*$", "a\nb", {lines | dot_line, false, false}) == "0,1");
@@ -186,6 +194,7 @@ CHECK(look_for(U"^.*$", "a\nb", {lines | dot_line, false, false}) == "0,1");
 CHECK(look_for(U"^(a|(?1)b)$", "ab") == "0,2 0,2");
 CHECK(look_for(U"((?1)a|b)", "ba") == "0,2 0,2");
 CHECK(look_for(U"^((?1)a|b)$", "baa") == "");
+CHECK(look_for(U"^(?(DEFINE)(a|(?2)b)((?1)c))(?1)$", "acb") == "");
 
 // neither long subjects nor deep nesting are a problem
 CHECK_RUNNING(

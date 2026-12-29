@@ -104,7 +104,7 @@ enum class item_kind : unsigned char {
 /// A part of a set.
 struct set_item {
   item_kind kind;
-  bool negative;
+  bool negative; ///< it has every other character, as \N in a set does
   char32_t low;
   char32_t high;
   bool (*has)(char32_t c, bool folds) = nullptr;

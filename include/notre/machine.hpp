@@ -27,7 +27,8 @@ struct no_callouts {
 };
 
 /// Tells the compiler that a match takes too many steps for it. This function
-/// isn't constexpr, so the compiler stops and shows its name.
+/// isn't constexpr, so the compiler stops and shows its name. In a program that
+/// runs it does nothing.
 inline void error_by_notre_this_match_takes_too_many_steps() {}
 
 /// Text is the subject, and Callouts knows what to call.
@@ -66,7 +67,7 @@ public:
     slots[slots.groups].at = start;
     int where = code.count.nodes - 1;
     while (where < matched) {
-      if (++steps > NOTRE_MAX_CONSTEXPR_STEPS && is_constant_evaluated()) {
+      if (++steps > NOTRE_MAX_CONSTEXPR_STEPS) {
         error_by_notre_this_match_takes_too_many_steps();
       }
       where = where >= 0 ? enter(where) : leave(~where);
