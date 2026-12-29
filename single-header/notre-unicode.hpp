@@ -10030,6 +10030,17 @@ enum class goal {
   search       ///< the first match from there on
 };
 
+/// Whether a ^ also matches behind the ends of lines.
+constexpr bool has_line_begin(const program &code, unsigned char mode) {
+  for (int i = 0; i < code.count.nodes; ++i) {
+    const node &me = code.nodes[i];
+    if (me.kind == part::line_begin && has_mode(me, mode, lines, no_lines)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /// The type of the result for a group of the table T.
 template <const auto &T, int I> constexpr auto make_group_result() {
   constexpr node me = T.nodes[I];
@@ -10054,12 +10065,17 @@ template <typename RE> struct matcher {
   }
 
   /// Says what a pattern needs that the subject can't do.
-  template <typename It> static constexpr void check_iterator() {
+  template <typename It, unsigned char Mode>
+  static constexpr void check_iterator() {
     static_assert(goes_back<It> || !has_part(table.view(), part::word_edge),
                   "To use boundary in regex you need to provide bidirectional "
                   "iterator or range.");
     static_assert(goes_back<It> || !has_part(table.view(), part::back),
                   "to use lookbehind you must provide bi-directional iterator");
+    static_assert(
+        goes_back<It> || !has_line_begin(table.view(), Mode),
+        "notre: ^ looks at the character before it in multiline mode, "
+        "which needs a bidirectional iterator or range");
   }
 };
 
@@ -10152,7 +10168,7 @@ constexpr NOTRE_FORCE_INLINE auto find(It begin, It from, End end) {
   constexpr unsigned char mode = get_mode(flags(Modifier()));
   constexpr part_plan plan =
       make_whole_plan<pattern::table, mode, What == goal::match>();
-  pattern::template check_iterator<It>();
+  pattern::template check_iterator<It, mode>();
   const subject<It, End> text{begin, from, end};
   if constexpr (plan.how != way::unknown) {
     if (!is_constant_evaluated()) {

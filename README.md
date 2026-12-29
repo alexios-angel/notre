@@ -684,6 +684,8 @@ What notre doesn't read is an error while compiling, because the pattern uses
   conditions, calls or callouts in a loop, with rows such as `a*a*a*b`, and with texts that have no index, such as
   a `std::list`.
 - A result points into your text. Keep the text, and don't change it, for as long as you use the result.
+- `\b`, look-behinds and, in texts with lines, `^` look at the character before a place. A text that can only be
+  read forwards, such as a `std::forward_list`, can't show them that, and the compiler says so.
 - Define notre's macros alike in all files of a program, and compile all files with the same `-m` flags.
 
 ### What differs from PCRE2
