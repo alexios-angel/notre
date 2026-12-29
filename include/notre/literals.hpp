@@ -61,13 +61,12 @@ namespace test_literals {
 /// Whether the text is a pattern. It can still name groups and properties that
 /// don't exist.
 NOTRE_LITERAL constexpr auto operator""_notre_test() noexcept {
-  return ctll::parser<pcre, NOTRE_LITERAL_TEXT>::template correct_with<>;
+  return detail::outcome<NOTRE_LITERAL_TEXT, false>::is_correct;
 }
 
 /// Whether the text is a pattern without any mistake.
 NOTRE_LITERAL constexpr auto operator""_notre_syntax() noexcept {
-  return ctll::parser<pcre, NOTRE_LITERAL_TEXT,
-                      pcre_actions>::template correct_with<pcre_context<>>;
+  return detail::outcome<NOTRE_LITERAL_TEXT>::is_correct;
 }
 
 /// What a pattern is made of, as a list of types.

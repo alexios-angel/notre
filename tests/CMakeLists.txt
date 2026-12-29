@@ -75,7 +75,7 @@ if(CMAKE_CXX_STANDARD EQUAL 17 AND NOT MSVC)
 endif()
 
 file(GLOB sources CONFIGURE_DEPENDS ../examples/*.cpp)
-if(CMAKE_CXX_STANDARD EQUAL 17)
+if(CMAKE_CXX_STANDARD EQUAL 17 OR (CMAKE_CXX_COMPILER_ID STREQUAL GNU AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 10))
   set(sources ../examples/cxx17-syntax.cpp)
 endif()
 foreach(source IN LISTS sources)

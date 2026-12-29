@@ -12,7 +12,8 @@
 namespace notre {
 namespace detail {
 
-template <NOTRE_REGEX_INPUT_TYPE input, typename Method, typename... Modifiers>
+template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input, typename Method,
+          typename... Modifiers>
 using regex_for = regular_expression<typename regex_builder<input>::type,
                                      Method, ctll::list<Modifiers...>>;
 

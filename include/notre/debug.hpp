@@ -346,7 +346,7 @@ private:
   }
 };
 
-template <NOTRE_REGEX_INPUT_TYPE input>
+template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input>
 constexpr void write_tree_of(writer &out) {
   using found = outcome<input>;
   if constexpr (found::is_correct) {

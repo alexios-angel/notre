@@ -158,7 +158,7 @@ constexpr void write_problem(writer &out, std::u32string_view text,
   write_place(out, text, at.offset, reason);
 }
 
-template <NOTRE_REGEX_INPUT_TYPE input>
+template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input>
 constexpr void write_problem_of(writer &out) {
   using found = outcome<input>;
   if constexpr (!found::is_correct) {

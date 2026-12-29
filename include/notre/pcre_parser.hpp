@@ -7,7 +7,8 @@
 // What CTRE's parser gives, made by the reader of patterns. Programs that ask
 // ctll::parser for the types of a pattern go on as before.
 
-// How a template takes a pattern: as itself, or before C++20 as a variable.
+// How a function takes a pattern: as itself, or before C++20 as a variable. It
+// hands it on to templates that take a copy.
 #if NOTRE_CNTTP_COMPILER_CHECK
 #define NOTRE_REGEX_INPUT_TYPE ctll::fixed_string
 #define NOTRE_REGEX_TEMPLATE_COPY_TYPE auto
@@ -91,34 +92,32 @@ template <const auto &P, bool HasActions> struct parse_result {
   constexpr operator bool() const noexcept { return is_correct; }
 };
 
+/// Reads a pattern.
+template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct text_reader {
+  static constexpr auto pattern = read<static_cast<int>(input.size())>(
+      input.begin(), static_cast<int>(input.size()), input.correct());
+};
+
+/// What the reader has found in a pattern.
+template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input, bool HasActions = true>
+using outcome = parse_result<text_reader<input>::pattern, HasActions>;
+
 } // namespace detail
 } // namespace notre
 
 namespace ctll {
 
-template <NOTRE_REGEX_INPUT_TYPE input, typename ActionSelector,
+template <CTLL_PARSER_INPUT_TYPE input, typename ActionSelector,
           bool IgnoreUnknownActions>
 struct parser<notre::pcre, input, ActionSelector, IgnoreUnknownActions> {
-  static constexpr auto pattern =
-      notre::detail::read<static_cast<int>(input.size())>(
-          input.begin(), static_cast<int>(input.size()), input.correct());
-
   template <typename = empty_subject>
-  using output = notre::detail::parse_result<
-      pattern, !std::is_same_v<ActionSelector, empty_actions>>;
+  using output =
+      notre::detail::outcome<input,
+                             !std::is_same_v<ActionSelector, empty_actions>>;
   template <typename Subject = empty_subject>
   static constexpr bool correct_with = output<Subject>::is_correct;
 };
 
 } // namespace ctll
-
-namespace notre::detail {
-
-/// What the reader has found in a pattern.
-template <NOTRE_REGEX_INPUT_TYPE input>
-using outcome =
-    typename ctll::parser<pcre, input, pcre_actions>::template output<>;
-
-} // namespace notre::detail
 
 #endif

@@ -20,17 +20,20 @@ struct placeholder {};
 
 template <size_t> using index_placeholder = placeholder;
 
-#if CTLL_CNTTP_COMPILER_CHECK
-template <typename Grammar, ctll::fixed_string input,
-          typename ActionSelector = empty_actions,
-          bool IgnoreUnknownActions = false>
-struct parser { // in c++20
+// How a parser takes its text: as itself, or before C++20 as a variable. GCC 9
+// can't hand a fixed_string on to another fixed_string.
+#if !CTLL_CNTTP_COMPILER_CHECK
+#define CTLL_PARSER_INPUT_TYPE const auto &
+#elif __GNUC__ == 9
+#define CTLL_PARSER_INPUT_TYPE auto
 #else
-template <typename Grammar, const auto &input,
+#define CTLL_PARSER_INPUT_TYPE ctll::fixed_string
+#endif
+
+template <typename Grammar, CTLL_PARSER_INPUT_TYPE input,
           typename ActionSelector = empty_actions,
           bool IgnoreUnknownActions = false>
 struct parser {
-#endif
 
 #ifdef __GNUC__ // workaround to GCC bug
 #if CTLL_CNTTP_COMPILER_CHECK
