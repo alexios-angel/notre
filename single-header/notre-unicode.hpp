@@ -9044,13 +9044,9 @@ private:
   NOTRE_PART bool row([[maybe_unused]] spot &at,
                       std::integer_sequence<int, Is...>) const {
     constexpr int next = path.go_to(I, static_cast<int>(sizeof...(Is)));
-    constexpr bool is_there =
+    [[maybe_unused]] constexpr bool is_there =
         HasRoom || (I >= 0 && T.nodes[I].kind == part::back);
-    const bool found =
-        ((simple.template has_room<is_there ? 0 : path.room_for(I, Is)>(
-              at.here) &&
-          step<path.go_to(I, Is), is_there>(at)) &&
-         ...);
+    const bool found = (step<I, Is, is_there>(at) && ...);
     if constexpr (path.is_step(next)) {
       return found && row<next, is_there>(at, steps_of<next>());
     } else {
@@ -9058,20 +9054,27 @@ private:
     }
   }
 
-  template <int I, bool HasRoom> NOTRE_PART bool step(spot &at) const {
-    constexpr node me = T.nodes[I];
-    [[maybe_unused]] constexpr bool is_there = HasRoom || path.is_fixed(I);
-    if constexpr (plans.at[I].is_single) {
-      return simple.template take<test_of<I>, 1, 1>(at.here);
-    } else if constexpr (path.repeats_single(I)) {
-      return simple.template take<test_of<me.first>, me.a, path.most_rounds(I)>(
+  /// Takes the step that comes so many parts later than another one.
+  template <int From, int Later, bool HasRoom>
+  NOTRE_PART bool step(spot &at) const {
+    constexpr int i = path.go_to(From, Later);
+    constexpr node me = T.nodes[i];
+    [[maybe_unused]] constexpr bool is_there = HasRoom || path.is_fixed(i);
+    constexpr int room = HasRoom ? 0 : path.room_for(From, Later);
+    if (!simple.template has_room<room>(at.here)) {
+      return false;
+    }
+    if constexpr (plans.at[i].is_single) {
+      return simple.template take<test_of<i>, 1, 1>(at.here);
+    } else if constexpr (path.repeats_single(i)) {
+      return simple.template take<test_of<me.first>, me.a, path.most_rounds(i)>(
           at.here);
     } else if constexpr (me.kind == part::look) {
-      return step_look<I>(at);
-    } else if constexpr (plans.at[I].how == way::first) {
-      return run_inside<I>(at);
+      return step_look<i>(at);
+    } else if constexpr (plans.at[i].how == way::first) {
+      return run_inside<i>(at);
     } else if constexpr (me.kind == part::loop) {
-      return step_loop<I, is_there>(at);
+      return step_loop<i, is_there>(at);
     } else if constexpr (me.kind == part::either) {
       return step_branches<me.first, is_there>(at);
     } else if constexpr (me.kind == part::group) {
@@ -9084,7 +9087,7 @@ private:
     } else if constexpr (me.kind == part::atomic) {
       return row<me.first, is_there>(at, steps_of<me.first>());
     } else {
-      return simple.template passes<I>(at);
+      return simple.template passes<i>(at);
     }
   }
 
@@ -9096,15 +9099,15 @@ private:
 
   template <int I> NOTRE_PART bool step_look(spot &at) const {
     constexpr node me = T.nodes[I];
-    constexpr bool goes_back = (me.traits & behind) != 0;
+    constexpr bool is_behind = (me.traits & behind) != 0;
     const state_before<I> before = at;
     bool found = false;
     if constexpr (plans.at[I].how == way::first) {
       found = run_inside<I>(at);
     } else {
-      found = row<me.first, goes_back>(at, steps_of<me.first>());
+      found = row<me.first, is_behind>(at, steps_of<me.first>());
     }
-    if constexpr (goes_back && !Text::can_step_back) {
+    if constexpr (is_behind && !Text::can_step_back) {
       found = found && at.here == static_cast<iterator>(before);
     }
     if constexpr ((me.traits & negative) != 0) {
