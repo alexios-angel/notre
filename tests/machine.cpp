@@ -220,10 +220,30 @@ CHECK(look_for(U"(?<=(a))(?:a+)+$|b", A20 A20 "b", {}, true, 30) == "40,41 -");
 CHECK(look_for(U"a*a*b", A20 "-" A20 "-" A20 "-" A20 "-" A20 "-" A20 "-" A20
                              "-" A20 "-" A20 "-" A20 "-" A20 "-" A20) == "");
 
+// A loop doesn't go again where it has failed before. Otherwise the work would
+// grow with the square of the length, and here that is too much for a compiler.
+#define A400                                                                   \
+  A20 A20 A20 A20 A20 A20 A20 A20 A20 A20 A20 A20 A20 A20 A20 A20 A20 A20 A20  \
+      A20
+CHECK(look_for(U"(a+)+b", A400) == "");
+CHECK(look_for(U"(a+a+)+b", A400) == "");
+CHECK(look_for(U"(a{2,}c?)+b", A400) == "");
+CHECK(look_for(U"a*a*a*a*b", A400) == "");
+CHECK_RUNNING(look_for(U"(a+?)+b", std::string(200000, 'a')) == "");
+
 // The first branch goes back so often that this has begun in the second one,
 // where a loop comes to the same place twice and fails only the first time:
 #define A12 "aaaaaaaaaaaa"
 #define THEN(pattern) U"(?:(?:a+)+!|a{12}" pattern U")"
+// a loop that stops where it has failed still goes back from there
+CHECK(look_for(THEN(U"(?:..)*(\\w+)yz"), A12 "xxyzxxxx") == "0,16 12,14");
+CHECK(look_for(THEN(U"(?:..)*(\\w{2,})yz"), A12 "xxyzxxxx") == "0,16 12,14");
+CHECK(look_for(THEN(U"(?:..)*(\\w+?)yz"), A12 "xxyzxxxx") == "0,16 12,14");
+// but with a limit it may get further from another place
+CHECK(look_for(THEN(U"(?:..){0,1}?(\\w{1,3})yz"), A12 "xxxxxyz") ==
+      "0,19 14,17");
+CHECK(look_for(THEN(U"(?:..){0,1}?(\\w{1,3}?)yz"), A12 "xxxxxyz") ==
+      "0,19 14,17");
 // a limit of the loop around it leaves more rounds
 CHECK(look_for(THEN(U"(?:x|xx){1,3}y"), A12 "xxxxxxy") == "0,19");
 CHECK(look_for(THEN(U"(?:(?:x|y)+?z?){1,2}!"), A12 "xyzx!") == "0,17");

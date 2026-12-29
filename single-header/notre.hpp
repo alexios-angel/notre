@@ -6323,19 +6323,16 @@ private:
   }
 
   /// Whether a loop may come to a match from here, with more rounds or without.
-  /// After a step back, a quick loop only asks what comes behind it. If there
-  /// turns out to be no match, that will be remembered.
-  constexpr bool may_go_on([[maybe_unused]] int i) {
-    if constexpr (Text::has_places) {
-      const bool is_kept = dead_ends.are_kept(i);
-      if (is_kept && dead_ends.has(i, text.place_of(here))) {
-        return false;
-      }
-      if (is_kept) {
-        remember(i, no_way_left);
-      }
+  /// If there turns out to be no match, that will be remembered. A quick loop
+  /// with a limit only asks what comes behind it, for from another place it may
+  /// have more rounds.
+  constexpr bool may_go_on(int i) {
+    const bool is_kept = Text::has_places && dead_ends.are_kept(i);
+    if (is_kept && !is_dead_end(i)) {
+      remember(i, no_way_left);
+      return true;
     }
-    return true;
+    return !is_kept;
   }
 
   /// Everything has been tried from here. Another time there can be more ways
@@ -6359,30 +6356,45 @@ private:
   }
 
   /// Whether a loop can go through all of its characters at once. If it may
-  /// have to give some back, that takes steps back.
-  static constexpr bool is_quick(const node &me) {
+  /// have to give some back, that takes steps back. A lazy loop goes round by
+  /// round when it has to remember from where it fails.
+  constexpr bool is_quick(const node &me) const {
+    const bool is_lazy = (me.traits & lazy) != 0;
     return (me.traits & simple) != 0 &&
-           (Text::can_step_back || (me.traits & (lazy | possessive)) != 0);
+           (is_lazy ? dead_ends.loops == 0 || me.b != none
+                    : Text::can_step_back || (me.traits & possessive) != 0);
   }
 
-  /// Goes through the characters of a quick loop.
+  /// Whether a loop has failed from here before, with any number of rounds.
+  constexpr bool is_dead_end([[maybe_unused]] int i) const {
+    if constexpr (Text::has_places) {
+      return dead_ends.has(i, text.place_of(here));
+    }
+    return false;
+  }
+
+  /// Goes through the characters of a quick loop, up to a place from which
+  /// everything has failed before.
   constexpr int run_through(int i) {
     const node &me = nodes[i];
     const bool is_lazy = (me.traits & lazy) != 0;
+    const bool gives_back = (me.traits & (lazy | possessive)) == 0;
+    const bool asks = gives_back && me.b == none && dead_ends.loops != 0 &&
+                      dead_ends.are_kept(i);
     const number most = is_lazy ? me.a : me.b;
     number count = 0;
-    while (count != most && here != text.end && fits(nodes[me.first])) {
+    while (count != most && here != text.end && fits(nodes[me.first]) &&
+           !(asks && is_dead_end(i))) {
       ++here;
       ++count;
     }
     if (count < me.a) {
       return failed;
     }
-    if (is_lazy ? count != me.b
-                : count > me.a && (me.traits & possessive) == 0) {
+    if (is_lazy ? count != me.b : gives_back && count > me.a) {
       remember(i, count);
     }
-    return me.next;
+    return asks && !may_go_on(i) ? failed : me.next;
   }
 
   constexpr int retry_loop(int i, number n) {
