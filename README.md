@@ -454,6 +454,7 @@ notre reads the syntax of Perl and PCRE2. What it can't read is an error, never 
 |---|---|
 | `(...)` `(?:...)` `(?>...)` | a group, one without a number, one that never changes its mind |
 | `(?<name>...)` `(?'name'...)` `(?P<name>...)` | with a name |
+| `(?\|(a)\|(b))` | the groups of each branch have the same numbers |
 | `\1` `\g{1}` `\g{-1}` `\k<name>` `(?P=name)` | the same text again |
 | `(?1)` `(?-1)` `(?&name)` `(?P>name)` `\g<name>` | the same pattern again |
 | `(?(1)yes\|no)` `(?(<name>)yes\|no)` `(?(?=...)yes\|no)` | depends on a group, or on a look |
@@ -696,9 +697,9 @@ What notre doesn't read is an error while compiling, because the pattern uses
 notre starts with the two options `DOTALL` and `DOLLAR_ENDONLY`, so `.` matches a line end and `$` only the very end.
 In multiline mode both are off, and `MULTILINE` is on. A line ends with `\n`, and with nothing else.
 
-**What notre doesn't read:** `(?R)` and `(?0)`, `(?|...)`, `(?i:...)`, `(?x)`, two groups with one name after `(?J)`,
-verbs such as `(*SKIP)`, `\Q...\E`, `\R`, `\G`, `\C`, `[[:<:]]`, the conditions `(?(R)...)`, callouts with other quotes
-than `'` and `"`, and letters beyond ASCII in the names of groups. Each of them is an error that says so.
+**What notre doesn't read:** `(?R)` and `(?0)`, `(?i:...)`, `(?x)`, two groups with one name after `(?J)`, verbs such as
+`(*SKIP)`, `\Q...\E`, `\R`, `\G`, `\C`, `[[:<:]]`, the conditions `(?(R)...)`, callouts with other quotes than `'` and
+`"`, and letters beyond ASCII in the names of groups. Each of them is an error that says so.
 
 **What it does otherwise:**
 

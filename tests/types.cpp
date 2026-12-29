@@ -40,6 +40,8 @@ CHECK(stays<negative_set<a, b>>);
 
 CHECK(stays<sequence<capture<1, a>, back_reference<1>>>);
 CHECK(stays<sequence<capture<1, a>, subroutine_call<1>>>);
+CHECK(stays<sequence<notre::select<capture<1, a>, capture<1, b>>,
+                     back_reference<1>>>);
 CHECK(stays<
       sequence<capture_with_name<1, name, a>, back_reference_with_name<name>>>);
 CHECK(stays<sequence<define_group<capture_with_name<1, name, a>>,

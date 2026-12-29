@@ -69,6 +69,13 @@ CHECK(mistake_in(U"(?(1)(a))") == notre::detail::none);
 CHECK(mistake_in(U"(a)(?(1)b|c|d)") == 11);
 CHECK(mistake_in(U"(?(DEFINE)a|b)") == 11);
 
+// groups that share a number can't have two names, nor one name two numbers
+CHECK(mistake_in(U"(?|(?<a>x)|(?<a>y)|(z))") == notre::detail::none);
+CHECK(mistake_in(U"(?|(?<a>x)|(?<b>y))") == 14);
+CHECK(mistake_in(U"(?|(x)(?<b>z)|(?<b>y))") == 17);
+CHECK(mistake_in(U"(?|(a)|b\\g{-1})") == 8);
+CHECK(mistake_in(U"(?|a") == 4);
+
 // what CTRE takes although it is wrong
 CHECK(mistake_in(U"[a-Z]+") == 3);
 CHECK(mistake_in(U"[^]") == 2);

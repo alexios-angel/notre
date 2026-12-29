@@ -128,13 +128,18 @@ constexpr int find_next(const node *nodes, int i) {
   return nodes[i].next;
 }
 
-/// Lists all groups in the order in which they begin.
+/// Lists all groups in the order in which they begin. In (?|...) some have the
+/// same number, and then only the first one counts.
 constexpr int list_groups(const program &code, int *found) {
   const node *nodes = code.nodes;
   int count = 0;
   int i = nodes[code.count.nodes - 1].first;
   while (i >= 0) {
-    if (nodes[i].kind == part::group) {
+    bool is_new = nodes[i].kind == part::group;
+    for (int k = 0; k < count && is_new; ++k) {
+      is_new = nodes[found[k]].a != nodes[i].a;
+    }
+    if (is_new) {
       found[count++] = i;
     }
     i = nodes[i].first >= 0 ? nodes[i].first : find_next(nodes, i);

@@ -1666,7 +1666,8 @@ constexpr bool is_about_place(part kind) {
 /// Stands for a group that can't exist.
 inline constexpr int no_group = INT_MAX;
 
-/// A group whose end hasn't come yet.
+/// A group whose end hasn't come yet. For (?|...), a is the number of the last
+/// group before it, and b the largest number that a group in it has.
 struct open_group {
   part kind; ///< branch when it only groups, as in (?:...)
   unsigned char traits;
@@ -1692,6 +1693,7 @@ struct builder : parts {
   known_name *names; ///< see find_name()
   int reference_count;
   int most_names;
+  int newest; ///< the number of the group that began last
   int depth;
   int looks;            ///< how many of the open groups are looks
   bool goes_back;       ///< the pattern looks at what comes before
@@ -1817,8 +1819,9 @@ struct builder : parts {
                      0,       nothing,
                      nothing, nothing};
     looks += kind == part::look ? 1 : 0;
-    if (kind == part::group && a > count.groups) {
-      count.groups = a;
+    if (kind == part::group) {
+      newest = a;
+      count.groups = a > count.groups ? a : count.groups;
     }
     if (kind == part::group && b != none && find_name(b).number == 0) {
       find_name(b) = {b, a};
@@ -1829,6 +1832,7 @@ struct builder : parts {
   /// Goes on with the next branch of the group.
   constexpr void next_branch() {
     end_branch();
+    reuse_numbers();
     ++top().bars;
     begin_branch();
   }
@@ -1839,6 +1843,7 @@ struct builder : parts {
       end_branch();
     }
     settle();
+    reuse_numbers();
     const open_group group = open[--depth];
     mode = group.mode;
     looks -= group.kind == part::look ? 1 : 0;
@@ -1852,11 +1857,12 @@ struct builder : parts {
       const int empty =
           inside.first == none ? make(part::text, count.units, 0) : none;
       add(inside.first == none ? row{empty, empty} : inside);
+      newest = group.a != none ? group.b : newest;
       return none;
     }
     const int me = enclose(inside, group.kind, group.a, group.b, group.traits);
     if (group.kind == part::group) {
-      groups[group.a] = me;
+      add_group(me);
     } else if (group.kind == part::test) {
       set_around(me);
       if (group.a != none || group.b != none) {
@@ -1889,6 +1895,11 @@ struct builder : parts {
       who.b = groups[who.a];
     }
     return none;
+  }
+
+  /// The name of the group that has a number already, or none.
+  constexpr int name_of(int number) const {
+    return has_group(number) ? nodes[groups[number]].b : none;
   }
 
   /// The last part is complete, because no quantifier has come.
@@ -1942,6 +1953,26 @@ private:
     return number > 0 && number <= count.groups &&
            nodes[groups[number]].kind == part::group &&
            nodes[groups[number]].a == number;
+  }
+
+  /// Notes which part a group is. Of several groups with one number, that is
+  /// the first one, and it has the name of all.
+  constexpr void add_group(int me) {
+    const int number = nodes[me].a;
+    if (!has_group(number)) {
+      groups[number] = me;
+    } else if (nodes[me].b != none) {
+      nodes[groups[number]].b = nodes[me].b;
+    }
+  }
+
+  /// In (?|...), the groups of each branch have the same numbers again.
+  constexpr void reuse_numbers() {
+    open_group &here = top();
+    if (here.kind == part::branch && here.a != none) {
+      here.b = newest > here.b ? newest : here.b;
+      newest = here.a;
+    }
   }
 
   /// Makes one text of two, if the second one is the newest part.
@@ -3356,7 +3387,7 @@ protected:
     }
     ++in.at;
     const int distance = read_number(in);
-    const int here = out.count.groups;
+    const int here = out.newest;
     if (distance == 0 || distance >= no_group - here) {
       return no_group;
     }
@@ -3414,13 +3445,15 @@ protected:
     if (!in.take(U'?')) {
       return (out.mode & plain_groups) != 0
                  ? out.begin(part::branch)
-                 : out.begin(part::group, out.count.groups + 1);
+                 : out.begin(part::group, out.newest + 1);
     }
     const char32_t kind = in.peek();
     ++in.at;
     switch (kind) {
     case U':':
       return out.begin(part::branch);
+    case U'|':
+      return out.begin(part::branch, out.newest, out.newest);
     case U'>':
       return out.begin(part::atomic);
     case U'=':
@@ -3458,10 +3491,16 @@ protected:
   constexpr void begin_named(char32_t last) {
     const int place = in.at;
     const int name = read_name(in, out, last);
-    if (out.find_name(name).number != 0) {
+    const int number = out.newest + 1;
+    const int known = out.find_name(name).number;
+    if (known != 0 && known != number) {
       in.object("another group has this name", in.at - place);
     }
-    out.begin(part::group, out.count.groups + 1, name);
+    const int other = out.name_of(number);
+    if (other != none && !is_same_name(out.units + other, out.units + name)) {
+      in.fail("this group has another name in a branch before", in.at - place);
+    }
+    out.begin(part::group, number, name);
   }
 
   /// (?P<name>...), (?P>name) and (?P=name) come from Python.
@@ -4088,7 +4127,7 @@ private:
     if (letter >= U'1' && letter <= U'9') {
       const int begin = --in.at;
       const int number = read_number(in);
-      if (number < 10 || letter >= U'8' || number <= out.count.groups) {
+      if (number < 10 || letter >= U'8' || number <= out.newest) {
         return refer(part::again, number, none);
       }
       in.at = begin + 1;
@@ -4137,8 +4176,8 @@ template <int Size> struct workshop {
   constexpr builder begin(bool fills) {
     const parts arrays{result.nodes, result.units,  result.items,
                        result.sets,  result.groups, {}};
-    return {arrays, open,  references, names, 0,     Size + 8, 0,
-            0,      false, false,      fills, false, 0};
+    return {arrays, open, references, names, 0,     Size + 8, 0,
+            0,      0,    false,      false, fills, false,    0};
   }
 
   constexpr void end(const builder &out) {
@@ -7384,13 +7423,18 @@ constexpr int find_next(const node *nodes, int i) {
   return nodes[i].next;
 }
 
-/// Lists all groups in the order in which they begin.
+/// Lists all groups in the order in which they begin. In (?|...) some have the
+/// same number, and then only the first one counts.
 constexpr int list_groups(const program &code, int *found) {
   const node *nodes = code.nodes;
   int count = 0;
   int i = nodes[code.count.nodes - 1].first;
   while (i >= 0) {
-    if (nodes[i].kind == part::group) {
+    bool is_new = nodes[i].kind == part::group;
+    for (int k = 0; k < count && is_new; ++k) {
+      is_new = nodes[found[k]].a != nodes[i].a;
+    }
+    if (is_new) {
       found[count++] = i;
     }
     i = nodes[i].first >= 0 ? nodes[i].first : find_next(nodes, i);

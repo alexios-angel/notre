@@ -48,6 +48,21 @@ constexpr bool has_all_groups(std::string_view text) {
 
 CHECK(has_all_groups("ab-cd"));
 
+// The groups of (?|...) that share a number are one group of the result, and
+// the name of one is the name of all.
+static constexpr auto sharing = ctll::fixed_string("(?|(x)|(?<y>y)(z))(w)");
+static constexpr auto name_of_shared = ctll::fixed_string("y");
+
+constexpr bool shares_group(std::string_view text) {
+  const auto match = notre::match<sharing>(text);
+  return match.count() == 4 && match.get<1>() == text.substr(0, 1) &&
+         match.get<name_of_shared>() == match.get<1>().to_view() &&
+         match.get<3>() == "w";
+}
+
+CHECK(shares_group("xw"));
+CHECK(shares_group("yzw"));
+
 // A group in a look at what comes before is part of the result.
 static constexpr auto with_look = ctll::fixed_string("(?<=(a|ba))c");
 

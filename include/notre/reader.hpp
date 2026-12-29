@@ -203,7 +203,7 @@ private:
     if (letter >= U'1' && letter <= U'9') {
       const int begin = --in.at;
       const int number = read_number(in);
-      if (number < 10 || letter >= U'8' || number <= out.count.groups) {
+      if (number < 10 || letter >= U'8' || number <= out.newest) {
         return refer(part::again, number, none);
       }
       in.at = begin + 1;
@@ -252,8 +252,8 @@ template <int Size> struct workshop {
   constexpr builder begin(bool fills) {
     const parts arrays{result.nodes, result.units,  result.items,
                        result.sets,  result.groups, {}};
-    return {arrays, open,  references, names, 0,     Size + 8, 0,
-            0,      false, false,      fills, false, 0};
+    return {arrays, open, references, names, 0,     Size + 8, 0,
+            0,      0,    false,      false, fills, false,    0};
   }
 
   constexpr void end(const builder &out) {

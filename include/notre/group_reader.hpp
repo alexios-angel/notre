@@ -33,7 +33,7 @@ protected:
     }
     ++in.at;
     const int distance = read_number(in);
-    const int here = out.count.groups;
+    const int here = out.newest;
     if (distance == 0 || distance >= no_group - here) {
       return no_group;
     }
@@ -91,13 +91,15 @@ protected:
     if (!in.take(U'?')) {
       return (out.mode & plain_groups) != 0
                  ? out.begin(part::branch)
-                 : out.begin(part::group, out.count.groups + 1);
+                 : out.begin(part::group, out.newest + 1);
     }
     const char32_t kind = in.peek();
     ++in.at;
     switch (kind) {
     case U':':
       return out.begin(part::branch);
+    case U'|':
+      return out.begin(part::branch, out.newest, out.newest);
     case U'>':
       return out.begin(part::atomic);
     case U'=':
@@ -135,10 +137,16 @@ protected:
   constexpr void begin_named(char32_t last) {
     const int place = in.at;
     const int name = read_name(in, out, last);
-    if (out.find_name(name).number != 0) {
+    const int number = out.newest + 1;
+    const int known = out.find_name(name).number;
+    if (known != 0 && known != number) {
       in.object("another group has this name", in.at - place);
     }
-    out.begin(part::group, out.count.groups + 1, name);
+    const int other = out.name_of(number);
+    if (other != none && !is_same_name(out.units + other, out.units + name)) {
+      in.fail("this group has another name in a branch before", in.at - place);
+    }
+    out.begin(part::group, number, name);
   }
 
   /// (?P<name>...), (?P>name) and (?P=name) come from Python.

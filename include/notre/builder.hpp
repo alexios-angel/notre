@@ -87,7 +87,8 @@ constexpr bool is_about_place(part kind) {
 /// Stands for a group that can't exist.
 inline constexpr int no_group = INT_MAX;
 
-/// A group whose end hasn't come yet.
+/// A group whose end hasn't come yet. For (?|...), a is the number of the last
+/// group before it, and b the largest number that a group in it has.
 struct open_group {
   part kind; ///< branch when it only groups, as in (?:...)
   unsigned char traits;
@@ -113,6 +114,7 @@ struct builder : parts {
   known_name *names; ///< see find_name()
   int reference_count;
   int most_names;
+  int newest; ///< the number of the group that began last
   int depth;
   int looks;            ///< how many of the open groups are looks
   bool goes_back;       ///< the pattern looks at what comes before
@@ -238,8 +240,9 @@ struct builder : parts {
                      0,       nothing,
                      nothing, nothing};
     looks += kind == part::look ? 1 : 0;
-    if (kind == part::group && a > count.groups) {
-      count.groups = a;
+    if (kind == part::group) {
+      newest = a;
+      count.groups = a > count.groups ? a : count.groups;
     }
     if (kind == part::group && b != none && find_name(b).number == 0) {
       find_name(b) = {b, a};
@@ -250,6 +253,7 @@ struct builder : parts {
   /// Goes on with the next branch of the group.
   constexpr void next_branch() {
     end_branch();
+    reuse_numbers();
     ++top().bars;
     begin_branch();
   }
@@ -260,6 +264,7 @@ struct builder : parts {
       end_branch();
     }
     settle();
+    reuse_numbers();
     const open_group group = open[--depth];
     mode = group.mode;
     looks -= group.kind == part::look ? 1 : 0;
@@ -273,11 +278,12 @@ struct builder : parts {
       const int empty =
           inside.first == none ? make(part::text, count.units, 0) : none;
       add(inside.first == none ? row{empty, empty} : inside);
+      newest = group.a != none ? group.b : newest;
       return none;
     }
     const int me = enclose(inside, group.kind, group.a, group.b, group.traits);
     if (group.kind == part::group) {
-      groups[group.a] = me;
+      add_group(me);
     } else if (group.kind == part::test) {
       set_around(me);
       if (group.a != none || group.b != none) {
@@ -310,6 +316,11 @@ struct builder : parts {
       who.b = groups[who.a];
     }
     return none;
+  }
+
+  /// The name of the group that has a number already, or none.
+  constexpr int name_of(int number) const {
+    return has_group(number) ? nodes[groups[number]].b : none;
   }
 
   /// The last part is complete, because no quantifier has come.
@@ -363,6 +374,26 @@ private:
     return number > 0 && number <= count.groups &&
            nodes[groups[number]].kind == part::group &&
            nodes[groups[number]].a == number;
+  }
+
+  /// Notes which part a group is. Of several groups with one number, that is
+  /// the first one, and it has the name of all.
+  constexpr void add_group(int me) {
+    const int number = nodes[me].a;
+    if (!has_group(number)) {
+      groups[number] = me;
+    } else if (nodes[me].b != none) {
+      nodes[groups[number]].b = nodes[me].b;
+    }
+  }
+
+  /// In (?|...), the groups of each branch have the same numbers again.
+  constexpr void reuse_numbers() {
+    open_group &here = top();
+    if (here.kind == part::branch && here.a != none) {
+      here.b = newest > here.b ? newest : here.b;
+      newest = here.a;
+    }
   }
 
   /// Makes one text of two, if the second one is the newest part.

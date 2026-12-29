@@ -172,6 +172,18 @@ CHECK(look_for(U"(ab\\K)(?=(?1)|c)", "abc") == "2,2 0,2");
 CHECK(look_for(U"(ab\\K)(?=(?1)|c)", "abab") == "");
 CHECK(look_for(U"(?(DEFINE)(ab\\K))(?=(?1))a", "ab") == "");
 
+// the branches of (?|...) give their groups the same numbers
+CHECK(look_for(U"(?|(a)|(b))\\1", "abb") == "1,3 1,2");
+CHECK(look_for(U"(?|(a)(b)|(c))(d)", "cd") == "0,2 0,1 - 1,2");
+CHECK(look_for(U"(?|(a)|(?|(b)(c)|(d)))(e)", "de") == "0,2 0,1 - 1,2");
+CHECK(look_for(U"(?|a(?|(b)|(c)(d))|(e))(f)", "acdf") == "0,4 1,2 2,3 3,4");
+CHECK(look_for(U"(?|(a|b)|(c|d))(?1)", "cdcb") == "2,4 2,3");
+CHECK(look_for(U"(?|(a)|(b)(?-1))", "bbba") == "2,4 2,3");
+CHECK(look_for(U"(?|(a)|(b)(?+1))(c)", "bcbcc") == "2,5 2,3 4,5");
+CHECK(look_for(U"(?|(a)|b)(?(1)c|d)", "adbd") == "2,4 -");
+CHECK(look_for(U"(?|(x)|(?<a>y))\\k<a>", "xyy") == "1,3 1,2");
+CHECK(look_for(U"(?|a)*b", "aab") == "0,3");
+
 // modes hold up to the end of their group
 CHECK(look_for(U"(?i)AB", "ab") == "0,2");
 CHECK(look_for(U"a(?i)B|c", "C") == "0,1");
