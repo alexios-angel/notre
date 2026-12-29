@@ -480,22 +480,6 @@ template <typename Name> struct ast_node<notre::callout_named<Name>> {
 
 // unicode properties \p{...} (rendered generically; the property enum
 // values do not carry a constexpr-printable name here)
-template <auto... S> struct ast_node<notre::property_name<S...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("property name '");
-		(put_cp(s, static_cast<char32_t>(S)), ...);
-		s.put("'\n");
-	}
-};
-template <auto... S> struct ast_node<notre::property_value<S...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("property value '");
-		(put_cp(s, static_cast<char32_t>(S)), ...);
-		s.put("'\n");
-	}
-};
 template <typename T, T Type> struct ast_node<notre::binary_property<T, Type>> {
 	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
 		line(s, ind, "unicode property \\p{...}");

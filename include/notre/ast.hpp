@@ -2,6 +2,7 @@
 #define NOTRE__AST__HPP
 
 #include "ast_sets.hpp"
+#include "pcre.hpp"
 #include "reader.hpp"
 
 // Makes CTRE's types for a pattern that was read, and reads patterns that are

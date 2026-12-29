@@ -88,46 +88,34 @@ struct class_types : says<char_class::digit, digit_chars>,
                      says<char_class::upper, char_range<'A', 'Z'>>,
                      says<char_class::xdigit, xdigit_chars> {};
 
-/// Where the value of a property begins, as in \p{sc=Greek}, or its length.
-constexpr int find_equal_sign(const char32_t *name) {
-  int at = 0;
-  while (name[at] != U'\0' && name[at] != U'=') {
-    ++at;
-  }
-  return at;
-}
-
-template <const auto &P, int First, int... Is>
-constexpr auto binary_property_type(std::integer_sequence<int, Is...>) {
-  constexpr char name[sizeof...(Is)]{static_cast<char>(P.units[First + Is])...};
-  constexpr auto found =
-      uni::detail::binary_prop_from_string(get_string_view(name));
-  if constexpr (uni::detail::is_unknown(found)) {
-    return ctll::reject{};
-  } else {
-    return make_binary_property<found>{};
-  }
-}
-
-template <const auto &P, int First, int... Is, int... Js>
-constexpr auto property_type(std::integer_sequence<int, Is...>,
-                             std::integer_sequence<int, Js...>) {
-  if constexpr (sizeof...(Js) == 0) {
-    return binary_property_type<P, First>(std::integer_sequence<int, Is...>());
-  } else {
-    constexpr int value = First + static_cast<int>(sizeof...(Is)) + 1;
-    return property_builder<small_unit<P.units[First + Is]>()...>::template get<
-        small_unit<P.units[value + Js]>()...>();
-  }
-}
-
 /// The type of a property, or reject when there is none with this name.
 template <const auto &P, int First> constexpr auto make_property_type() {
-  constexpr int length = length_of(P.units + First);
-  constexpr int before = find_equal_sign(P.units + First);
-  constexpr int rest = before < length ? length - before - 1 : 0;
-  return property_type<P, First>(std::make_integer_sequence<int, before>(),
-                                 std::make_integer_sequence<int, rest>());
+  constexpr int size = length_of(P.units + First);
+  constexpr property_text<size> text(P.units + First);
+  constexpr property_type type = text.type();
+  if constexpr (type == property_type::binary) {
+    constexpr auto found = uni::detail::binary_prop_from_string(text.name());
+    return ctll::conditional<uni::detail::is_unknown(found), reject,
+                             make_binary_property<found>>{};
+  } else if constexpr (type == property_type::script) {
+    constexpr auto found = uni::detail::script_from_string(text.value());
+    return ctll::conditional<uni::detail::is_unknown(found), reject,
+                             make_binary_property<found>>{};
+  } else if constexpr (type == property_type::script_extension) {
+    constexpr auto found = uni::detail::script_from_string(text.value());
+    return ctll::conditional<uni::detail::is_unknown(found), reject,
+                             make_property<type, found>>{};
+  } else if constexpr (type == property_type::age) {
+    constexpr auto found = uni::detail::age_from_string(text.value());
+    return ctll::conditional<uni::detail::is_unassigned(found), reject,
+                             make_binary_property<found>>{};
+  } else if constexpr (type == property_type::block) {
+    constexpr auto found = uni::detail::block_from_string(text.value());
+    return ctll::conditional<uni::detail::is_unknown(found), reject,
+                             make_binary_property<found>>{};
+  } else {
+    return reject{};
+  }
 }
 
 /// The type of the class that an item names.
@@ -216,6 +204,12 @@ template <auto... Cs> constexpr int add_name(builder &out, id<Cs...>) {
   return first;
 }
 
+template <typename T, typename = void>
+inline constexpr bool has_match_char = false;
+template <typename T>
+inline constexpr bool has_match_char<
+    T, std::void_t<decltype(T::match_char(char32_t(), flags()))>> = true;
+
 /// Asks a type that has match_char whether it has a character.
 template <typename T> constexpr bool type_has(char32_t c, bool any_case) {
   flags how;
@@ -224,8 +218,7 @@ template <typename T> constexpr bool type_has(char32_t c, bool any_case) {
 }
 
 template <typename T> constexpr void add_items(builder &out, T) {
-  static_assert(MatchesCharacter<T>::template value<char32_t>,
-                "notre: this type is no part of a pattern");
+  static_assert(has_match_char<T>, "notre: this type is no part of a pattern");
   out.add_item({item_kind::type, false, 0, 0, type_has<T>});
 }
 template <auto C> constexpr void add_items(builder &out, character<C>) {

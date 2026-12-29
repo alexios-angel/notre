@@ -41,3 +41,14 @@ CHECK(NOTRE_TEST("y(?ic)"));
 CHECK(NOTRE_TEST("y(?icsm)"));
 
 CHECK(NOTRE_TEST("(?i)Tom|Sawyer|Huckleberry|Finn"));
+
+// Functions take options, too. The last one holds.
+static constexpr ctll::fixed_string letters = "a.b";
+
+CHECK(notre::match<letters, notre::case_insensitive>("A\nB"));
+CHECK(notre::match<letters, notre::ci, notre::singleline>("A\nB"));
+CHECK(!notre::match<letters, notre::ci, notre::cs>("A\nB"));
+CHECK(notre::match<letters, notre::cs, notre::ci>("A\nB"));
+CHECK(!notre::match<letters, notre::multiline>("a\nb"));
+CHECK(!notre::multiline_match<letters>("a\nb"));
+CHECK(notre::multiline_match<letters, notre::singleline>("a\nb"));

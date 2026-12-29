@@ -31,8 +31,7 @@ namespace detail {
 template <const auto &P, int I> constexpr bool is_known_item() {
   if constexpr (P.items[I].kind == item_kind::property) {
     constexpr int name = static_cast<int>(P.items[I].low);
-    return !std::is_same_v<decltype(make_property_type<P, name>()),
-                           ctll::reject>;
+    return !std::is_same_v<decltype(make_property_type<P, name>()), reject>;
   } else {
     return true;
   }

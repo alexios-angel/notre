@@ -74,6 +74,7 @@ CHECK(!NOTRE_CREATE(U"\\p{Lu}+").match(U"ABcD"));
 
 // (?i) turns \p{Lu} into all letters that have cases, but not \p{Uppercase}
 CHECK(NOTRE_CREATE(U"(?i)\\p{Lu}+").search(U"aB1").to_view() == U"aB");
+CHECK(NOTRE_CREATE(U"(?i)\\p{Lt}+").search(U"aB1").to_view() == U"aB");
 CHECK(NOTRE_CREATE(U"(?i)\\p{Uppercase}+").search(U"aB1").to_view() == U"B");
 CHECK(NOTRE_CREATE(U"(?i)[^\\p{Uppercase}1]+").search(U"1BaB").to_view() ==
       U"a");
@@ -95,6 +96,25 @@ CHECK(NOTRE_SYNTAX(U"\\p{age=10.0}"));
 CHECK(NOTRE_CREATE(U"\\p{age=10.0}").match(U"🤩"));
 CHECK(NOTRE_CREATE(U"\\p{block=misc_pictographs}").match(U"🎉"));
 CHECK(NOTRE_CREATE(U"\\p{scx=Hira}+").match(U"ゖ"));
+
+// The comma of U+3001 is common to many scripts.
+CHECK(NOTRE_CREATE(U"\\p{script_extension=Hira}").match(U"\u3001"));
+CHECK(NOTRE_CREATE(U"\\p{scx=Bopo}").match(U"\u3001"));
+CHECK(!NOTRE_CREATE(U"\\p{scx=Greek}").match(U"\u3001"));
+CHECK(!NOTRE_CREATE(U"\\p{script=Hira}").match(U"\u3001"));
+CHECK(NOTRE_CREATE(U"\\P{script=Hira}").match(U"\u3001"));
+
+// What was there in version 10 is there in version 11, too.
+CHECK(NOTRE_CREATE(U"\\p{age=11.0}").match(U"🤩"));
+CHECK(!NOTRE_CREATE(U"\\p{age=9.0}").match(U"🤩"));
+CHECK(!NOTRE_CREATE(U"\\p{block=misc_pictographs}").match(U"a"));
+
+CHECK(!NOTRE_SYNTAX(U"\\p{script=nobody}"));
+CHECK(!NOTRE_SYNTAX(U"\\p{scx=nobody}"));
+CHECK(!NOTRE_SYNTAX(U"\\p{age=never}"));
+CHECK(!NOTRE_SYNTAX(U"\\p{block=nowhere}"));
+CHECK(!NOTRE_SYNTAX(U"\\p{color=red}"));
+CHECK(!NOTRE_SYNTAX(U"\\p{=}"));
 
 // identify<decltype(ctll::fixed_string{u8"ěščř"})> a;
 // identify<decltype(NOTRE_CREATE(u8"ěščř"))> i;

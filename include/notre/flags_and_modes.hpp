@@ -1,106 +1,62 @@
-#ifndef NOTRE_V2__NOTRE__FLAGS_AND_MODES__HPP
-#define NOTRE_V2__NOTRE__FLAGS_AND_MODES__HPP
+#ifndef NOTRE_FLAGS_AND_MODES_HPP
+#define NOTRE_FLAGS_AND_MODES_HPP
 
-#include "pcre.hpp"
+#include "../ctll/list.hpp"
 #include "utility.hpp"
+
+// The options of a match, which are types. They stand behind the pattern:
+// match<"[a-z]+", case_insensitive>(text).
 
 namespace notre {
 
-struct singleline { };
-struct multiline { };
+/// ^ and $ match only where the subject begins and ends, and . matches line
+/// ends, too. This holds for all functions that aren't called multiline_.
+NOTRE_EXPORT struct singleline {};
 
-struct case_sensitive { };
-struct case_insensitive { };
+/// ^ and $ match where a line begins and ends, and . matches no line end.
+NOTRE_EXPORT struct multiline {};
+
+/// Every letter matches only itself, which is how a match begins.
+NOTRE_EXPORT struct case_sensitive {};
+
+/// Every letter from a to z matches its other case, too.
+NOTRE_EXPORT struct case_insensitive {};
 
 using ci = case_insensitive;
 using cs = case_sensitive;
 
-// modifier that says what callouts call: either one handler type with a
-// static callouts() map, or a pack of ctll::callout entries (callouts.hpp)
-template <typename... Handler> struct with_callouts { };
+/// Has the functions that the callouts of a pattern call, such as (?C1). See
+/// callouts.hpp.
+NOTRE_EXPORT template <typename... Handler> struct with_callouts {};
 
-template <typename... Flags> struct flag_list { };
-
+/// The options as values. Of two that contradict each other the last one holds.
 struct flags {
-	bool block_empty_match = false;
-	bool multiline = false;
-	bool case_insensitive = false;
-	
-	constexpr flags() = default;
-	constexpr flags(const flags &) = default;
-	constexpr flags(flags &&) = default;
-	
-	constexpr NOTRE_FORCE_INLINE flags(notre::singleline v) noexcept { set_flag(v); }
-	constexpr NOTRE_FORCE_INLINE flags(notre::multiline v) noexcept { set_flag(v); }
-	constexpr NOTRE_FORCE_INLINE flags(notre::case_sensitive v) noexcept { set_flag(v); }
-	constexpr NOTRE_FORCE_INLINE flags(notre::case_insensitive v) noexcept { set_flag(v); }
-	
-	
-	template <typename... Args> constexpr NOTRE_FORCE_INLINE flags(ctll::list<Args...>) noexcept {
-		(this->set_flag(Args{}), ...);
-	}
-	
-	constexpr friend NOTRE_FORCE_INLINE auto operator+(flags f, pcre::mode_case_insensitive) noexcept {
-		f.case_insensitive = true;
-		return f;
-	}
-	
-	constexpr friend NOTRE_FORCE_INLINE auto operator+(flags f, pcre::mode_case_sensitive) noexcept {
-		f.case_insensitive = false;
-		return f;
-	}
-	
-	constexpr friend NOTRE_FORCE_INLINE auto operator+(flags f, pcre::mode_singleline) noexcept {
-		f.multiline = false;
-		return f;
-	}
-	
-	constexpr friend NOTRE_FORCE_INLINE auto operator+(flags f, pcre::mode_multiline) noexcept {
-		f.multiline = true;
-		return f;
-	}
-	
-	constexpr NOTRE_FORCE_INLINE void set_flag(notre::singleline) noexcept {
-		multiline = false;
-	}
-	
-	constexpr NOTRE_FORCE_INLINE void set_flag(notre::multiline) noexcept {
-		multiline = true;
-	}
-	
-	constexpr NOTRE_FORCE_INLINE void set_flag(notre::case_insensitive) noexcept {
-		case_insensitive = true;
-	}
-	
-	constexpr NOTRE_FORCE_INLINE void set_flag(notre::case_sensitive) noexcept {
-		case_insensitive = false;
-	}
+  bool multiline = false;
+  bool case_insensitive = false;
 
-	// callouts are no option of the match
-	template <typename... Handler> constexpr NOTRE_FORCE_INLINE void set_flag(notre::with_callouts<Handler...>) noexcept { }
+  constexpr flags() = default;
+
+  template <typename Option> constexpr explicit flags(Option option) noexcept {
+    set_flag(option);
+  }
+  template <typename... Options>
+  constexpr explicit flags(ctll::list<Options...>) noexcept {
+    (set_flag(Options()), ...);
+  }
+
+  constexpr void set_flag(notre::singleline) noexcept { multiline = false; }
+  constexpr void set_flag(notre::multiline) noexcept { multiline = true; }
+  constexpr void set_flag(notre::case_sensitive) noexcept {
+    case_insensitive = false;
+  }
+  constexpr void set_flag(notre::case_insensitive) noexcept {
+    case_insensitive = true;
+  }
+  template <typename... Handler>
+  constexpr void set_flag(with_callouts<Handler...>) noexcept {}
 };
 
-constexpr NOTRE_FORCE_INLINE auto not_empty_match(flags f) {
-	f.block_empty_match = true;
-	return f;
-}
-
-constexpr NOTRE_FORCE_INLINE auto consumed_something(flags f, bool condition = true) {
-	if (condition) f.block_empty_match = false;
-	return f;
-}
-
-constexpr NOTRE_FORCE_INLINE bool cannot_be_empty_match(flags f) {
-	return f.block_empty_match;
-}
-
-constexpr NOTRE_FORCE_INLINE bool multiline_mode(flags f) {
-	return f.multiline;
-}
-
-constexpr NOTRE_FORCE_INLINE bool is_case_insensitive(flags f) {
-	return f.case_insensitive;
-}
+constexpr bool is_case_insensitive(flags how) { return how.case_insensitive; }
 
 } // namespace notre
 

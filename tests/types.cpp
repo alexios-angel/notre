@@ -72,3 +72,18 @@ constexpr auto read = detail::read_type<plus<odd_digits>>();
 CHECK(read.items[0].kind == detail::item_kind::type);
 CHECK(read.items[0].has(U'3', false));
 CHECK(!read.items[0].has(U'4', false));
+
+// Sets in sets, which a pattern can only have as types: [b[^a-z]]
+using nested = set<b, negative_set<char_range<'a', 'z'>>>;
+CHECK(regular_expression<nested>::match("b"));
+CHECK(!regular_expression<nested>::match("a"));
+CHECK(regular_expression<nested>::match("A"));
+CHECK(!regular_expression<
+      sequence<mode_switch<pcre::mode_case_insensitive>, nested>>::match("A"));
+CHECK(regular_expression<
+      sequence<mode_switch<pcre::mode_case_insensitive>, nested>>::match("B"));
+CHECK(!regular_expression<negative_set<negate<digit_chars>>>::match("a"));
+CHECK(regular_expression<negative_set<negate<digit_chars>>>::match("1"));
+CHECK(!regular_expression<set<negative_set<a, b>>>::match("b"));
+CHECK(!regular_expression<set<>>::match("a"));
+CHECK(regular_expression<negative_set<>>::match("a"));

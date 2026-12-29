@@ -6,11 +6,7 @@ tests/ctre/*
 # Older than this format. Each leaves the list when it is next rewritten.
 include/ctll/fixed_string.hpp
 include/notre/assert.hpp
-include/notre/atoms.hpp
-include/notre/atoms_characters.hpp
-include/notre/atoms_unicode.hpp
 include/notre/debug.hpp
 include/notre/diagnostics.hpp
-include/notre/flags_and_modes.hpp
 include/notre/utf8.hpp
 include/notre/utility.hpp

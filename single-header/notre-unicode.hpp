@@ -281,14 +281,17 @@ namespace notre::detail {
 #ifndef NOTRE__AST_ROWS__HPP
 #define NOTRE__AST_ROWS__HPP
 
-#ifndef NOTRE__ATOMS__HPP
-#define NOTRE__ATOMS__HPP
+#ifndef NOTRE_ATOMS_HPP
+#define NOTRE_ATOMS_HPP
 
-#ifndef NOTRE__ATOMS_CHARACTERS__HPP
-#define NOTRE__ATOMS_CHARACTERS__HPP
+#ifndef NOTRE_ATOMS_CHARACTERS_HPP
+#define NOTRE_ATOMS_CHARACTERS_HPP
 
-#ifndef NOTRE__UTILITY__HPP
-#define NOTRE__UTILITY__HPP
+#ifndef NOTRE_FLAGS_AND_MODES_HPP
+#define NOTRE_FLAGS_AND_MODES_HPP
+
+#ifndef CTLL__TYPE_STACK__HPP
+#define CTLL__TYPE_STACK__HPP
 
 #ifndef CTLL__UTILITIES__HPP
 #define CTLL__UTILITIES__HPP
@@ -358,109 +361,6 @@ using conditional = typename conditional_helper<V>::template type<A, B>;
 } // namespace ctll
 
 #endif
-
-#ifndef NOTRE_IN_A_MODULE
-// This has all that is needed for iterators in every standard library. The
-// header <iterator> has streams, too, which cost a compiler a twelfth of all
-// the time that it needs for this library.
-#include <string_view>
-#endif
-
-#define NOTRE_CNTTP_COMPILER_CHECK CTLL_CNTTP_COMPILER_CHECK
-
-#ifdef NOTRE_IN_A_MODULE
-#define NOTRE_EXPORT export
-#else
-#define NOTRE_EXPORT 
-#endif
-
-#if __GNUC__ > 9
-#if __has_cpp_attribute(likely)
-#define NOTRE_LIKELY [[likely]]
-#else
-#define NOTRE_LIKELY
-#endif
-
-#if __has_cpp_attribute(unlikely)
-#define NOTRE_UNLIKELY [[unlikely]]
-#else
-#define NOTRE_UNLIKELY
-#endif
-#else
-#define NOTRE_LIKELY
-#define NOTRE_UNLIKELY
-#endif
-
-// How many steps a match may take while the compiler does it. Compilers have
-// limits of their own, but their messages don't say which pattern it was. Clang
-// would stop after about 20,000 steps, unless -fconstexpr-steps allows more.
-#ifndef NOTRE_MAX_CONSTEXPR_STEPS
-#ifdef __clang__
-#define NOTRE_MAX_CONSTEXPR_STEPS 15000
-#else
-#define NOTRE_MAX_CONSTEXPR_STEPS 50000
-#endif
-#endif
-
-namespace notre {
-
-/// std::is_constant_evaluated() for C++17 too.
-constexpr bool is_constant_evaluated() noexcept {
-  return __builtin_is_constant_evaluated();
-}
-
-} // namespace notre
-
-#ifdef _MSC_VER
-#define NOTRE_FORCE_INLINE __forceinline
-#define NOTRE_NEVER_INLINE __declspec(noinline)
-#if __has_cpp_attribute(msvc::flatten)
-#define NOTRE_FLATTEN [[msvc::flatten]]
-#elif _MSC_VER >= 1930 && !defined(__clang__)
-#define NOTRE_FLATTEN [[msvc::flatten]]
-#else
-#define NOTRE_FLATTEN
-#endif
-#else
-#define NOTRE_FORCE_INLINE inline __attribute__((always_inline))
-#define NOTRE_NEVER_INLINE __attribute__((noinline))
-#define NOTRE_FLATTEN __attribute__((flatten))
-#endif
-
-// Functions that are parts of a whole. GCC would work on each part again
-// wherever it puts it, so it has to put all of them together at once. Other
-// compilers put the whole into its caller, too, so that no name with the whole
-// pattern in it is left in the object file.
-#if defined(__GNUC__) && !defined(__clang__)
-#define NOTRE_PART inline
-#define NOTRE_WHOLE NOTRE_FLATTEN
-#else
-#define NOTRE_PART NOTRE_FORCE_INLINE
-#define NOTRE_WHOLE NOTRE_FORCE_INLINE
-#endif
-
-#endif
-#ifndef NOTRE_V2__NOTRE__FLAGS_AND_MODES__HPP
-#define NOTRE_V2__NOTRE__FLAGS_AND_MODES__HPP
-
-#ifndef NOTRE__PCRE__HPP
-#define NOTRE__PCRE__HPP
-
-#ifndef NOTRE_V2__CTLL__HPP
-#define NOTRE_V2__CTLL__HPP
-
-#ifndef CTLL__PARSER__HPP
-#define CTLL__PARSER__HPP
-
-#ifndef CTLL__ACTIONS__HPP
-#define CTLL__ACTIONS__HPP
-
-#ifndef CTLL__GRAMMARS__HPP
-#define CTLL__GRAMMARS__HPP
-
-#ifndef CTLL__TYPE_STACK__HPP
-#define CTLL__TYPE_STACK__HPP
-
 
 #ifndef CTLL_IN_A_MODULE
 #include <type_traits>
@@ -587,189 +487,1455 @@ constexpr auto remove_item(T, list<Ts...>) noexcept {
 } // namespace ctll
 
 #endif
+#ifndef NOTRE__UTILITY__HPP
+#define NOTRE__UTILITY__HPP
 
-#ifndef CTLL_IN_A_MODULE
+
+#ifndef NOTRE_IN_A_MODULE
+// This has all that is needed for iterators in every standard library. The
+// header <iterator> has streams, too, which cost a compiler a twelfth of all
+// the time that it needs for this library.
+#include <string_view>
+#endif
+
+#define NOTRE_CNTTP_COMPILER_CHECK CTLL_CNTTP_COMPILER_CHECK
+
+#ifdef NOTRE_IN_A_MODULE
+#define NOTRE_EXPORT export
+#else
+#define NOTRE_EXPORT 
+#endif
+
+#if __GNUC__ > 9
+#if __has_cpp_attribute(likely)
+#define NOTRE_LIKELY [[likely]]
+#else
+#define NOTRE_LIKELY
+#endif
+
+#if __has_cpp_attribute(unlikely)
+#define NOTRE_UNLIKELY [[unlikely]]
+#else
+#define NOTRE_UNLIKELY
+#endif
+#else
+#define NOTRE_LIKELY
+#define NOTRE_UNLIKELY
+#endif
+
+// How many steps a match may take while the compiler does it. Compilers have
+// limits of their own, but their messages don't say which pattern it was. Clang
+// would stop after about 20,000 steps, unless -fconstexpr-steps allows more.
+#ifndef NOTRE_MAX_CONSTEXPR_STEPS
+#ifdef __clang__
+#define NOTRE_MAX_CONSTEXPR_STEPS 15000
+#else
+#define NOTRE_MAX_CONSTEXPR_STEPS 50000
+#endif
+#endif
+
+namespace notre {
+
+/// std::is_constant_evaluated() for C++17 too.
+constexpr bool is_constant_evaluated() noexcept {
+  return __builtin_is_constant_evaluated();
+}
+
+} // namespace notre
+
+#ifdef _MSC_VER
+#define NOTRE_FORCE_INLINE __forceinline
+#define NOTRE_NEVER_INLINE __declspec(noinline)
+#if __has_cpp_attribute(msvc::flatten)
+#define NOTRE_FLATTEN [[msvc::flatten]]
+#elif _MSC_VER >= 1930 && !defined(__clang__)
+#define NOTRE_FLATTEN [[msvc::flatten]]
+#else
+#define NOTRE_FLATTEN
+#endif
+#else
+#define NOTRE_FORCE_INLINE inline __attribute__((always_inline))
+#define NOTRE_NEVER_INLINE __attribute__((noinline))
+#define NOTRE_FLATTEN __attribute__((flatten))
+#endif
+
+// Functions that are parts of a whole. GCC would work on each part again
+// wherever it puts it, so it has to put all of them together at once. Other
+// compilers put the whole into its caller, too, so that no name with the whole
+// pattern in it is left in the object file.
+#if defined(__GNUC__) && !defined(__clang__)
+#define NOTRE_PART inline
+#define NOTRE_WHOLE NOTRE_FLATTEN
+#else
+#define NOTRE_PART NOTRE_FORCE_INLINE
+#define NOTRE_WHOLE NOTRE_FORCE_INLINE
+#endif
+
+#endif
+
+// The options of a match, which are types. They stand behind the pattern:
+// match<"[a-z]+", case_insensitive>(text).
+
+namespace notre {
+
+/// ^ and $ match only where the subject begins and ends, and . matches line
+/// ends, too. This holds for all functions that aren't called multiline_.
+NOTRE_EXPORT struct singleline {};
+
+/// ^ and $ match where a line begins and ends, and . matches no line end.
+NOTRE_EXPORT struct multiline {};
+
+/// Every letter matches only itself, which is how a match begins.
+NOTRE_EXPORT struct case_sensitive {};
+
+/// Every letter from a to z matches its other case, too.
+NOTRE_EXPORT struct case_insensitive {};
+
+using ci = case_insensitive;
+using cs = case_sensitive;
+
+/// Has the functions that the callouts of a pattern call, such as (?C1). See
+/// callouts.hpp.
+NOTRE_EXPORT template <typename... Handler> struct with_callouts {};
+
+/// The options as values. Of two that contradict each other the last one holds.
+struct flags {
+  bool multiline = false;
+  bool case_insensitive = false;
+
+  constexpr flags() = default;
+
+  template <typename Option> constexpr explicit flags(Option option) noexcept {
+    set_flag(option);
+  }
+  template <typename... Options>
+  constexpr explicit flags(ctll::list<Options...>) noexcept {
+    (set_flag(Options()), ...);
+  }
+
+  constexpr void set_flag(notre::singleline) noexcept { multiline = false; }
+  constexpr void set_flag(notre::multiline) noexcept { multiline = true; }
+  constexpr void set_flag(notre::case_sensitive) noexcept {
+    case_insensitive = false;
+  }
+  constexpr void set_flag(notre::case_insensitive) noexcept {
+    case_insensitive = true;
+  }
+  template <typename... Handler>
+  constexpr void set_flag(with_callouts<Handler...>) noexcept {}
+};
+
+constexpr bool is_case_insensitive(flags how) { return how.case_insensitive; }
+
+} // namespace notre
+
+#endif
+#ifndef NOTRE__SETS__HPP
+#define NOTRE__SETS__HPP
+
+#ifndef NOTRE__PATTERN__HPP
+#define NOTRE__PATTERN__HPP
+
+#ifndef NOTRE__CHARACTERS__HPP
+#define NOTRE__CHARACTERS__HPP
+
+
+#ifndef NOTRE_IN_A_MODULE
+#include <cstdint>
+#endif
+
+// The classes of characters that have a name, such as \w and [:alpha:]. As in
+// PCRE2 without its option UCP, only \h and \v know more than ASCII.
+
+namespace notre::detail {
+
+/// The classes of characters that have a name.
+enum class char_class : unsigned char {
+  digit,
+  word,
+  space,
+  horizontal, // \h
+  vertical,   // \v
+  alnum,
+  alpha,
+  ascii,
+  blank,
+  cntrl,
+  graph,
+  lower,
+  print,
+  punct,
+  upper,
+  xdigit
+};
+
+/// All characters from the first to the last one.
+struct code_range {
+  char32_t low;
+  char32_t high;
+};
+
+/// The characters of a class, as up to nine ranges.
+struct class_ranges {
+  int count;
+  code_range ranges[9];
+};
+
+/// Gives the characters of a class.
+constexpr class_ranges ranges_of(char_class which) {
+  switch (which) {
+  case char_class::digit:
+    return {1, {{U'0', U'9'}}};
+  case char_class::word:
+    return {4, {{U'0', U'9'}, {U'A', U'Z'}, {U'_', U'_'}, {U'a', U'z'}}};
+  case char_class::space:
+    return {2, {{0x09, 0x0D}, {U' ', U' '}}};
+  case char_class::horizontal:
+    return {9,
+            {{0x09, 0x09},
+             {0x20, 0x20},
+             {0xA0, 0xA0},
+             {0x1680, 0x1680},
+             {0x180E, 0x180E},
+             {0x2000, 0x200A},
+             {0x202F, 0x202F},
+             {0x205F, 0x205F},
+             {0x3000, 0x3000}}};
+  case char_class::vertical:
+    return {3, {{0x0A, 0x0D}, {0x85, 0x85}, {0x2028, 0x2029}}};
+  case char_class::alnum:
+    return {3, {{U'0', U'9'}, {U'A', U'Z'}, {U'a', U'z'}}};
+  case char_class::alpha:
+    return {2, {{U'A', U'Z'}, {U'a', U'z'}}};
+  case char_class::ascii:
+    return {1, {{0x00, 0x7F}}};
+  case char_class::blank:
+    return {2, {{U'\t', U'\t'}, {U' ', U' '}}};
+  case char_class::cntrl:
+    return {2, {{0x00, 0x1F}, {0x7F, 0x7F}}};
+  case char_class::graph:
+    return {1, {{0x21, 0x7E}}};
+  case char_class::lower:
+    return {1, {{U'a', U'z'}}};
+  case char_class::print:
+    return {1, {{0x20, 0x7E}}};
+  case char_class::punct:
+    return {4, {{0x21, 0x2F}, {0x3A, 0x40}, {0x5B, 0x60}, {0x7B, 0x7E}}};
+  case char_class::upper:
+    return {1, {{U'A', U'Z'}}};
+  case char_class::xdigit:
+    return {3, {{U'0', U'9'}, {U'A', U'F'}, {U'a', U'f'}}};
+  }
+  return {};
+}
+
+/// A class and how [:...:] calls it.
+struct posix_class {
+  const char *name;
+  char_class which;
+};
+
+/// The names between [: and :].
+inline constexpr posix_class posix_classes[]{
+    {"alnum", char_class::alnum}, {"alpha", char_class::alpha},
+    {"ascii", char_class::ascii}, {"blank", char_class::blank},
+    {"cntrl", char_class::cntrl}, {"digit", char_class::digit},
+    {"graph", char_class::graph}, {"lower", char_class::lower},
+    {"print", char_class::print}, {"punct", char_class::punct},
+    {"space", char_class::space}, {"upper", char_class::upper},
+    {"word", char_class::word},   {"xdigit", char_class::xdigit}};
+
+/// A set of the characters below 256, as bits.
+struct byte_set {
+  std::uint64_t words[4];
+
+  /// Adds every character from low to high that is below 256.
+  constexpr void add(code_range more) {
+    if (more.low > more.high) {
+      return;
+    }
+    for (char32_t i = more.low / 64; i <= more.high / 64 && i < 4; ++i) {
+      const char32_t from = i == more.low / 64 ? more.low % 64 : 0;
+      const char32_t to = i == more.high / 64 ? more.high % 64 : 63;
+      words[i] |= (~std::uint64_t{0} >> (63 - to + from)) << from;
+    }
+  }
+
+  /// Whether the character is in the set. It has to be below 256.
+  constexpr bool has(char32_t c) const {
+    return ((words[c / 64] >> (c % 64)) & 1U) != 0;
+  }
+};
+
+constexpr bool is_digit(char32_t c) { return c >= U'0' && c <= U'9'; }
+
+constexpr bool is_letter(char32_t c) {
+  return (c | 0x20U) >= U'a' && (c | 0x20U) <= U'z';
+}
+
+constexpr bool is_word(char32_t c) {
+  return is_letter(c) || is_digit(c) || c == U'_';
+}
+
+/// The value of a digit up to base 16, or 16 if it is none.
+constexpr char32_t digit_value(char32_t c) {
+  if (is_digit(c)) {
+    return c - U'0';
+  }
+  const char32_t small = c | 0x20U;
+  return small >= U'a' && small <= U'f' ? small - U'a' + 10 : 16;
+}
+
+} // namespace notre::detail
+
+#endif
+
+// What the reader makes of the text of a pattern: a tree that lies in plain
+// arrays, in which every part has a number. What is inside of a part has a
+// smaller number than the part, so that loops can do the work of recursion.
+
+namespace notre::detail {
+
+/// What a part of a pattern is. The numbers a and b of its node say more.
+enum class part : unsigned char {
+  text,          ///< characters: the first is unit a, and there are b of them
+  dot,           ///< any character
+  one_of,        ///< a character of set a
+  loop,          ///< what is inside, a to b times
+  either,        ///< one of the branches inside
+  branch,        ///< a row of parts in part a, which is an either or a test
+  group,         ///< a capture: number a, and unit b begins its name
+  atomic,        ///< what is inside, only in the first way that matches
+  look,          ///< looks whether what is inside is here. When a isn't none,
+                 ///< this decides for test a
+  word_edge,     ///< a word begins or ends here. Its characters are in set a,
+                 ///< or they are those of \w when a is none
+  subject_begin, ///< \A
+  subject_end,   ///< \z
+  last_line_end, ///< \Z
+  line_begin,    ///< ^
+  line_end,      ///< $
+  again,         ///< what group a has matched
+  call,          ///< matches like group a, which is part b
+  test,          ///< the first branch if group a is set. When a is none, a look
+                 ///< before the branches decides
+  define,        ///< groups that are there only to be called
+  reset,         ///< the match begins here
+  callout,       ///< number a, or a name of a units that begins at unit b
+  back,          ///< goes a to b characters back, the longest way first
+  mode           ///< the letter a has changed the mode of what comes behind
+};
+
+/// What else there is to say about a part.
+enum trait : unsigned char {
+  lazy = 1,       ///< a loop that takes as few rounds as it can
+  possessive = 2, ///< a loop that never gives a round back
+  negative = 4,   ///< what is inside of a look must not be here
+  behind = 8,     ///< a look at what comes before
+  simple = 16,    ///< a loop over one part that is always one character
+  filled = 32,    ///< a loop that takes no empty round, as CTRE's types want it
+  by_name = 64    ///< the pattern names the group, and not its number
+};
+
+/// What the pattern says about how to match a part. The options of the call
+/// decide about the rest.
+enum mode_bit : unsigned char {
+  folds = 1,      ///< upper case is the same as lower case
+  keeps_case = 2, ///< it is not
+  lines = 4,      ///< ^ and $ find the begin and the end of lines
+  no_lines = 8,   ///< they don't
+  dot_all = 16,   ///< a dot matches the end of a line
+  dot_line = 32   ///< it doesn't
+};
+
+/// There is no such number, no name, or no limit.
+inline constexpr int none = -1;
+
+/// A part of a pattern, and where to go on.
+struct node {
+  part kind;
+  unsigned char traits;
+  unsigned char mode;
+  int a;
+  int b;
+  int first; ///< the first part inside, or ~itself when there is none
+  int next;  ///< the part behind it, or ~the part around it when it is the last
+};
+
+/// The part with the smallest number inside of a part. All from there on are
+/// inside, too.
+constexpr int first_inside(const node *nodes, int part) {
+  while (nodes[part].first >= 0) {
+    part = nodes[part].first;
+  }
+  return part;
+}
+
+/// The part around a part. For the whole pattern that is itself.
+constexpr int part_around(const node *nodes, int part) {
+  while (nodes[part].next >= 0) {
+    part = nodes[part].next;
+  }
+  return ~nodes[part].next;
+}
+
+/// What an item of a set is.
+enum class item_kind : unsigned char {
+  range,    ///< the characters from low to high
+  escape,   ///< \d and its like: low is the class
+  posix,    ///< [:digit:] and its like: low is the class
+  property, ///< \p{...}: unit low begins its name, and has() knows it
+  type      ///< a type that somebody wrote, and has() knows it
+};
+
+/// A part of a set.
+struct set_item {
+  item_kind kind;
+  bool negative; ///< it has every other character, as \N in a set does
+  char32_t low;
+  char32_t high;
+  bool (*has)(char32_t c, bool folds) = nullptr;
+};
+
+/// A set of characters.
+struct char_set {
+  int first;     ///< its first item
+  int count;     ///< how many items it has
+  bool negative; ///< it has every character that its items don't have
+  bool bare;     ///< it is an escape such as \d, without brackets
+};
+
+/// How much of the arrays of a pattern is in use.
+struct part_counts {
+  int nodes;
+  int units;
+  int items;
+  int sets;
+  int groups; ///< without group 0, which is the whole pattern
+};
+
+/// The arrays that hold a pattern while it is read.
+struct parts {
+  node *nodes;
+  char32_t *units; ///< the characters of texts and names; a NUL ends a name
+  set_item *items;
+  char_set *sets;
+  int *groups; ///< the node of each group, by its number
+  part_counts count;
+
+  constexpr int add_unit(char32_t unit) {
+    units[count.units] = unit;
+    return count.units++;
+  }
+
+  constexpr void add_item(set_item item) { items[count.items++] = item; }
+
+  /// Ends a set that has all items from the first one on.
+  constexpr int add_set(int first, bool negative, bool bare) {
+    sets[count.sets] = {first, count.items - first, negative, bare};
+    return count.sets++;
+  }
+};
+
+/// A pattern that is ready to be matched. The last part is the whole of it.
+struct program {
+  const node *nodes;
+  const char32_t *units;
+  const set_item *items;
+  const char_set *sets;
+  part_counts count;
+};
+
+} // namespace notre::detail
+
+#endif
+
+#ifndef NOTRE_IN_A_MODULE
 #include <type_traits>
 #endif
 
-namespace ctll {
+// Which characters are in the sets of a pattern.
 
-// terminal type representing symbol / character of any type
-template <auto v> struct term {
-  static constexpr auto value = v;
-};
+namespace notre::detail {
 
-// epsilon = nothing on input tape
-// also used as an command for parsing means "do nothing"
-struct epsilon {
-  static constexpr auto value = '-';
-};
-
-// empty_stack_symbol = nothing on stack
-struct empty_stack_symbol {};
-
-// push<T...> is alias to list<T...>
-template <typename... Ts> using push = list<Ts...>;
-
-// accept/reject type for controlling output of LL1 machine
-struct accept {
-  constexpr explicit operator bool() noexcept { return true; }
-};
-struct reject {
-  constexpr explicit operator bool() noexcept { return false; }
-};
-
-// action type, every action item in grammar must inherit from
-struct action {
-  struct action_tag {};
-};
-
-// move one character forward and pop it from stack command
-struct pop_input {
-  struct pop_input_tag {};
-};
-
-// additional overloads for type list
-template <typename... Ts>
-constexpr auto push_front(pop_input, list<Ts...>) -> list<Ts...> {
-  return {};
+/// The code of a character. A char that is negative stands for 128 and more.
+template <typename CharT> constexpr char32_t code_of(CharT c) {
+  const auto code = static_cast<std::make_unsigned_t<CharT>>(c);
+  if constexpr (sizeof(code) > sizeof(char32_t)) {
+    return code > 0xFFFFFFFF ? char32_t{0xFFFFFFFF}
+                             : static_cast<char32_t>(code);
+  } else {
+    return static_cast<char32_t>(code);
+  }
 }
 
-template <typename... Ts>
-constexpr auto push_front(epsilon, list<Ts...>) -> list<Ts...> {
-  return {};
+/// The same letter in the other case. Only ASCII has cases here.
+constexpr char32_t other_case(char32_t c) {
+  return is_letter(c) ? c ^ 0x20U : c;
 }
 
-template <typename... As, typename... Bs>
-constexpr auto push_front(list<As...>, list<Bs...>) -> list<As..., Bs...> {
-  return {};
+constexpr bool is_same(char32_t one, char32_t other, bool folds) {
+  return one == other || (folds && one == other_case(other));
 }
 
-template <typename T, typename... As>
-constexpr auto pop_front_and_push_front(T item, list<As...> l) {
-  return push_front(item, pop_front(l));
+constexpr bool is_in_class(char_class which, char32_t c) {
+  const class_ranges all = ranges_of(which);
+  for (int i = 0; i < all.count; ++i) {
+    if (c >= all.ranges[i].low && c <= all.ranges[i].high) {
+      return true;
+    }
+  }
+  return false;
 }
 
-// SPECIAL matching types for nicer grammars
+/// Whether an item names the character, before it is negated.
+constexpr bool names(const set_item &item, char32_t c) {
+  return item.kind == item_kind::range
+             ? c >= item.low && c <= item.high
+             : is_in_class(static_cast<char_class>(item.low), c);
+}
 
-// match any term
-struct anything {
-  constexpr inline anything() noexcept {}
-  template <auto V> constexpr anything(term<V>) noexcept;
-};
+/// Whether an item of a set has the character. When case doesn't matter, the
+/// item is made larger first, and negated then.
+constexpr bool is_in_item(const set_item &item, char32_t c, bool folds) {
+  const bool found =
+      item.kind >= item_kind::property
+          ? item.has(c, folds)
+          : names(item, c) || (folds && names(item, other_case(c)));
+  return found != item.negative;
+}
 
-// match range of term A-B
-template <auto A, decltype(A) B> struct range {
-  constexpr inline range() noexcept {}
-  // template <auto V> constexpr range(term<V>) noexcept requires (A <= V) && (V
-  // <= B);
-  template <auto V, typename = std::enable_if_t<(A <= V) && (V <= B)>>
-  constexpr range(term<V>) noexcept;
-};
+/// Whether set number me of a pattern has the character.
+constexpr bool is_in_set(const program &code, int me, char32_t c, bool folds) {
+  const char_set &set = code.sets[me];
+  bool found = false;
+  for (int i = set.first; i < set.first + set.count && !found; ++i) {
+    const set_item &item = code.items[i];
+    // Most items are ranges, and calls take long while compiling.
+    found = item.kind == item_kind::range && !folds && !item.negative
+                ? c >= item.low && c <= item.high
+                : is_in_item(item, c, folds);
+  }
+  return found != set.negative;
+}
 
-#ifdef __EDG__
-template <auto V, auto... Set> struct contains {
-  static constexpr bool value = ((Set == V) || ... || false);
-};
-#endif
-
-// match terms defined in set
-template <auto... Def> struct set {
-  constexpr inline set() noexcept {}
-#ifdef __EDG__
-  template <auto V, typename = std::enable_if_t<contains<V, Def...>::value>>
-  constexpr set(term<V>) noexcept;
-#else
-  template <auto V, typename = std::enable_if_t<((Def == V) || ... || false)>>
-  constexpr set(term<V>) noexcept;
-#endif
-};
-
-// match terms not defined in set
-template <auto... Def> struct neg_set {
-  constexpr inline neg_set() noexcept {}
-
-#ifdef __EDG__
-  template <auto V, typename = std::enable_if_t<!contains<V, Def...>::value>>
-  constexpr neg_set(term<V>) noexcept;
-#else
-  template <auto V, typename = std::enable_if_t<!((Def == V) || ... || false)>>
-  constexpr neg_set(term<V>) noexcept;
-#endif
-};
-
-// AUGMENTED grammar which completes user-defined grammar for all other cases
-template <typename Grammar> struct augment_grammar : public Grammar {
-  // start nonterminal is defined in parent type
-  using typename Grammar::_start;
-
-  // grammar rules are inherited from Grammar parent type
-  using Grammar::rule;
-
-  // term on stack and on input means pop_input;
-  template <auto A>
-  static constexpr auto rule(term<A>, term<A>) -> ctll::pop_input;
-
-  // if the type on stack (range, set, neg_set, anything) is constructible from
-  // the terminal => pop_input
-  template <typename Expected, auto V>
-  static constexpr auto rule(Expected, term<V>)
-      -> std::enable_if_t<std::is_constructible_v<Expected, term<V>>,
-                          ctll::pop_input>;
-
-  // empty stack and empty input means we are accepting
-  static constexpr auto rule(empty_stack_symbol, epsilon) -> ctll::accept;
-
-  // not matching anything else => reject
-  static constexpr auto rule(...) -> ctll::reject;
-
-  // start stack is just a list<Grammar::_start>;
-  using start_stack = list<typename Grammar::_start>;
-};
-
-} // namespace ctll
+} // namespace notre::detail
 
 #endif
 
-namespace ctll {
-struct empty_subject {};
+// The parts of a pattern that match one character, as types. Any other type
+// with such a match_char() can stand beside them.
 
-struct empty_actions {
-  // dummy operator so using Actions::operator() later will not give error
-  template <typename Action, typename InputSymbol, typename Subject>
-  static constexpr auto apply(Action, InputSymbol, Subject subject) {
-    return subject;
+namespace notre {
+
+/// All characters from A to B: [a-z]
+template <auto A, auto B> struct char_range {
+  template <typename CharT>
+  static constexpr bool match_char(CharT c, const flags &how) noexcept {
+    return detail::is_in_item({detail::item_kind::range, false,
+                               detail::code_of(A), detail::code_of(B)},
+                              detail::code_of(c), how.case_insensitive);
   }
 };
 
-template <typename Actions> struct identity : public Actions {
-  using Actions::apply;
-  // allow empty_subject to exists
-  template <typename Action, auto V>
-  constexpr static auto apply(Action, term<V>, empty_subject) -> empty_subject {
-    return {};
-  }
-  template <typename Action>
-  constexpr static auto apply(Action, epsilon, empty_subject) -> empty_subject {
-    return {};
+/// One character: a
+template <auto V> struct character : char_range<V, V> {};
+
+/// All characters that one of its parts has: [a-z_]
+template <typename... Content> struct set {
+  template <typename CharT>
+  static constexpr bool match_char([[maybe_unused]] CharT c,
+                                   [[maybe_unused]] const flags &how) noexcept {
+    return (Content::match_char(c, how) || ...);
   }
 };
 
-template <typename Actions> struct ignore_unknown : public Actions {
-  using Actions::apply;
-  // allow flow thru unknown actions
-  template <typename Action, auto V, typename Subject>
-  constexpr static auto apply(Action, term<V>, Subject) -> Subject {
-    return {};
-  }
-  template <typename Action, typename Subject>
-  constexpr static auto apply(Action, epsilon, Subject) -> Subject {
-    return {};
+/// All characters that none of its parts has: [^a-z_]
+template <typename... Content> struct negative_set {
+  template <typename CharT>
+  static constexpr bool match_char(CharT c, const flags &how) noexcept {
+    return !set<Content...>::match_char(c, how);
   }
 };
-} // namespace ctll
+
+/// All characters that a class or property doesn't have: \P{Lu}
+template <typename... Content> struct negate : negative_set<Content...> {};
+
+/// Some characters: [abc]
+template <auto... Cs> struct enumeration : set<character<Cs>...> {};
+
+/// \w
+using word_chars = set<char_range<'A', 'Z'>, char_range<'a', 'z'>,
+                       char_range<'0', '9'>, character<'_'>>;
+
+/// \s
+using space_chars = enumeration<' ', '\t', '\n', '\v', '\f', '\r'>;
+
+/// \v, the ends of lines and paragraphs
+using vertical_space_chars =
+    enumeration<'\n', '\v', '\f', '\r', U'\x85', U'\u2028', U'\u2029'>;
+
+/// \h, every other space
+using horizontal_space_chars =
+    enumeration<'\t', ' ', U'\xA0', U'\u1680', U'\u180E', U'\u2000', U'\u2001',
+                U'\u2002', U'\u2003', U'\u2004', U'\u2005', U'\u2006',
+                U'\u2007', U'\u2008', U'\u2009', U'\u200A', U'\u202F',
+                U'\u205F', U'\u3000'>;
+
+/// \d
+using digit_chars = char_range<'0', '9'>;
+
+/// [:alnum:]
+using alphanum_chars =
+    set<char_range<'A', 'Z'>, char_range<'a', 'z'>, char_range<'0', '9'>>;
+
+/// [:alpha:]
+using alpha_chars = set<char_range<'A', 'Z'>, char_range<'a', 'z'>>;
+
+/// [:xdigit:]
+using xdigit_chars =
+    set<char_range<'A', 'F'>, char_range<'a', 'f'>, char_range<'0', '9'>>;
+
+/// [:punct:]
+using punct_chars =
+    enumeration<'!', '"', '#', '$', '%', '&', '\'', '(', ')', '*', '+', ',',
+                '-', '.', '/', ':', ';', '<', '=', '>', '?', '@', '[', '\\',
+                ']', '^', '_', '`', '{', '|', '}', '~'>;
+
+/// [:ascii:]
+using ascii_chars = char_range<'\x00', '\x7F'>;
+
+} // namespace notre
 
 #endif
+
+#ifndef NOTRE_IN_A_MODULE
+#include <cstddef>
+#endif
+
+// The parts of a pattern as types. A pattern can be written as such a type,
+// too: regular_expression<sequence<character<'a'>, star<any>>> is the same as
+// a.*
+
+namespace notre {
+
+/// Any character: .
+struct any {};
+
+/// Some characters in a row: abc
+template <auto... Str> struct string {};
+
+/// Nothing, which matches everywhere.
+struct empty {};
+
+/// Never matches.
+struct reject {};
+
+/// All of its parts in a row: ab*c
+template <typename... Content> struct sequence {};
+
+/// The first of its parts with which the rest matches, too: a|b
+template <typename... Opts> struct select {};
+
+// Loops. When b is 0, there is no limit.
+
+/// From a to b times. The most come first: x{a,b}
+template <size_t a, size_t b, typename... Content> struct repeat {};
+/// At least once: x+
+template <typename... Content> using plus = repeat<1, 0, Content...>;
+/// Any number of times: x*
+template <typename... Content> using star = repeat<0, 0, Content...>;
+/// Once or not at all: x?
+template <typename... Content> using optional = repeat<0, 1, Content...>;
+
+/// From a to b times. The fewest come first: x{a,b}?
+template <size_t a, size_t b, typename... Content> struct lazy_repeat {};
+/// At least once, but no more than has to be: x+?
+template <typename... Content> using lazy_plus = lazy_repeat<1, 0, Content...>;
+/// Any number of times, but no more than has to be: x*?
+template <typename... Content> using lazy_star = lazy_repeat<0, 0, Content...>;
+/// Not at all, or once if it has to be: x??
+template <typename... Content>
+using lazy_optional = lazy_repeat<0, 1, Content...>;
+
+/// From a to b times, as often as it matches: x{a,b}+
+template <size_t a, size_t b, typename... Content> struct possessive_repeat {};
+/// At least once, and as often as it matches: x++
+template <typename... Content>
+using possessive_plus = possessive_repeat<1, 0, Content...>;
+/// As often as it matches: x*+
+template <typename... Content>
+using possessive_star = possessive_repeat<0, 0, Content...>;
+/// Once if it matches: x?+
+template <typename... Content>
+using possessive_optional = possessive_repeat<0, 1, Content...>;
+
+// Groups
+
+/// The group with a number: (x)
+template <size_t Index, typename... Content> struct capture {};
+/// The same with a name: (?<name>x)
+template <size_t Index, typename Name, typename... Content>
+struct capture_with_name {};
+
+/// The text once more that a group has matched: \1
+template <size_t Index> struct back_reference {};
+/// The same for a name: \k<name>
+template <typename Name> struct back_reference_with_name {};
+
+/// Whatever a group can match, as if it stood here: (?1)
+template <size_t Index> struct subroutine_call {};
+/// The same for a name: (?&name)
+template <typename Name> struct subroutine_call_with_name {};
+
+/// Yes when a group is part of the match, and else No: (?(1)yes|no)
+template <size_t Index, typename Yes, typename No> struct condition_capture {};
+/// The same for a name: (?(<name>)yes|no)
+template <typename Name, typename Yes, typename No>
+struct condition_capture_with_name {};
+
+/// Groups that are only there to be called: (?(DEFINE)x)
+template <typename... Content> struct define_group {};
+
+/// Once this has matched, no other way to match it is tried: (?>x)
+template <typename... Content> struct atomic_group {};
+
+// Looks at what is around a place. They take no characters. A look at what
+// comes before has its parts in reverse.
+
+/// (?=x)
+template <typename... Content> struct lookahead_positive {};
+/// (?!x)
+template <typename... Content> struct lookahead_negative {};
+/// (?<=x)
+template <typename... Content> struct lookbehind_positive {};
+/// (?<!x)
+template <typename... Content> struct lookbehind_negative {};
+
+/// A character that Content has is on one side only: \b
+template <typename... Content> struct boundary {};
+/// It is on both sides or on none: \B
+template <typename... Content> struct not_boundary {};
+
+using word_boundary = boundary<word_chars>;
+using not_word_boundary = not_boundary<word_chars>;
+
+/// The begin of the subject: \A
+struct assert_subject_begin {};
+/// The end of the subject: \z
+struct assert_subject_end {};
+/// The end of the subject, or the line end that is its last character: \Z
+struct assert_subject_end_line {};
+/// The begin of the subject, or of a line with multiline: ^
+struct assert_line_begin {};
+/// The end of the subject, or of a line with multiline: $
+struct assert_line_end {};
+
+// Commands
+
+/// The match that is given begins here: \K
+struct match_point_reset {};
+
+/// Changes an option up to the end of the group: (?i)
+template <typename Mode> struct mode_switch {};
+
+/// Calls what with_callouts has for a number: (?C1)
+template <size_t Number> struct callout_numbered {};
+/// Calls what with_callouts has for a name: (?C"name")
+template <typename Name> struct callout_named {};
+
+} // namespace notre
+
+#endif
+
+#ifndef NOTRE_IN_A_MODULE
+#include <type_traits>
+#endif
+
+// Puts the types of parts in a row, as CTRE's parser does.
+
+namespace notre::detail {
+
+template <typename T> struct made_as {
+  using type = T;
+};
+
+template <int Count> struct part_numbers {
+  int at[Count + 1];
+};
+
+constexpr int count_inside(const node *nodes, int around) {
+  int count = 0;
+  for (int i = nodes[around].first; i >= 0; i = nodes[i].next) {
+    ++count;
+  }
+  return count;
+}
+
+template <int Count>
+constexpr part_numbers<Count> list_inside(const node *nodes, int around,
+                                          bool back) {
+  part_numbers<Count> found{};
+  int count = 0;
+  for (int i = nodes[around].first; i >= 0; i = nodes[i].next) {
+    found.at[back ? Count - 1 - count : count] = i;
+    ++count;
+  }
+  return found;
+}
+
+/// Gives the parts of a row to a template.
+template <template <typename...> class Of, typename... Content>
+Of<Content...> spread(sequence<Content...>);
+template <template <typename...> class Of, typename One> Of<One> spread(One);
+
+/// CTRE makes one part of two texts, and of two equal loops.
+void fuse(...);
+template <auto A, auto B> string<A, B> fuse(character<A>, character<B>);
+template <auto A, auto... B> string<A, B...> fuse(character<A>, string<B...>);
+template <auto... A, auto B> string<A..., B> fuse(string<A...>, character<B>);
+template <auto... A, auto... B>
+string<A..., B...> fuse(string<A...>, string<B...>);
+
+constexpr size_t add_limits(size_t one, size_t other) {
+  return one == 0 || other == 0 ? 0 : one + other;
+}
+
+template <size_t A, size_t B, size_t C, size_t D, typename... Content>
+repeat<A + C, add_limits(B, D), Content...> fuse(repeat<A, B, Content...>,
+                                                 repeat<C, D, Content...>);
+template <size_t A, size_t B, size_t C, size_t D, typename... Content>
+lazy_repeat<A + C, add_limits(B, D), Content...>
+    fuse(lazy_repeat<A, B, Content...>, lazy_repeat<C, D, Content...>);
+/// The first loop gives nothing back, so the second one gets what is left.
+template <size_t A, size_t B, size_t C, size_t D, typename... Content>
+std::conditional_t<
+    B == 0 && (C > 0), sequence<reject, Content...>,
+    possessive_repeat<(C > 0 ? B + C : A), add_limits(B, D), Content...>>
+    fuse(possessive_repeat<A, B, Content...>,
+         possessive_repeat<C, D, Content...>);
+
+template <typename First, typename Second>
+constexpr auto put_before(First, Second) {
+  using both = decltype(fuse(First{}, Second{}));
+  if constexpr (std::is_void_v<both>) {
+    return sequence<First, Second>{};
+  } else {
+    return both{};
+  }
+}
+
+template <typename First, typename Second, typename... Rest>
+constexpr auto put_before(First, sequence<Second, Rest...>) {
+  using both = decltype(fuse(First{}, Second{}));
+  if constexpr (std::is_void_v<both>) {
+    return sequence<First, Second, Rest...>{};
+  } else {
+    return sequence<both, Rest...>{};
+  }
+}
+
+/// Puts a part before the rest of its row.
+template <typename First, typename Rest>
+constexpr auto operator+(made_as<First>, made_as<Rest>) {
+  if constexpr (std::is_same_v<Rest, empty>) {
+    return made_as<First>{};
+  } else if constexpr (std::is_same_v<First, empty>) {
+    return made_as<Rest>{};
+  } else {
+    return made_as<decltype(put_before(First{}, Rest{}))>{};
+  }
+}
+
+} // namespace notre::detail
+
+#endif
+#ifndef NOTRE_ATOMS_UNICODE_HPP
+#define NOTRE_ATOMS_UNICODE_HPP
+
+
+#ifndef NOTRE_IN_A_MODULE
+#include <cstdint>
+#include <string_view>
+#include <type_traits>
+#endif
+
+// This has no more than the names of the functions. What they do is in
+// unicode-db.hpp, which only patterns with \p need. It needs <cstdint>.
+#ifndef H_COR3NTIN_UNICODE_SYNOPSYS
+#define H_COR3NTIN_UNICODE_SYNOPSYS
+
+#ifndef UNICODE_DB_IN_A_MODULE
+#include <string_view>
+#endif
+
+namespace uni
+{
+    enum class category;
+    enum class property;
+    enum class version : unsigned char;
+    enum class script ;
+    enum class block;
+
+    struct script_extensions_view {
+        constexpr script_extensions_view(char32_t);
+
+        struct sentinel {};
+        struct iterator {
+
+            constexpr iterator(char32_t c);
+            constexpr script operator*() const;
+
+            constexpr iterator& operator++(int);
+
+            constexpr iterator operator++();
+
+            constexpr bool operator==(sentinel) const;
+            constexpr bool operator!=(sentinel) const;
+
+        private:
+            char32_t m_c;
+            script m_script;
+            int idx = 1;
+        };
+
+        constexpr iterator begin() const;
+        constexpr sentinel end() const;
+
+        private:
+            char32_t c;
+    };
+
+    struct numeric_value {
+
+        constexpr double value() const;
+        constexpr long long numerator() const;
+        constexpr int denominator() const;
+        constexpr bool is_valid() const;
+
+    protected:
+        constexpr numeric_value() = default;
+        constexpr numeric_value(long long n, int16_t d);
+
+        long long _n = 0;
+        int16_t _d = 0;
+        friend constexpr numeric_value cp_numeric_value(char32_t cp);
+    };
+
+    constexpr category cp_category(char32_t cp);
+    constexpr script cp_script(char32_t cp);
+    constexpr script_extensions_view cp_script_extensions(char32_t cp);
+    constexpr version cp_age(char32_t cp);
+    constexpr block cp_block(char32_t cp);
+    constexpr bool cp_is_valid(char32_t cp);
+    constexpr bool cp_is_assigned(char32_t cp);
+    constexpr bool cp_is_ascii(char32_t cp);
+    constexpr numeric_value cp_numeric_value(char32_t cp);
+
+    template<script>
+    constexpr bool cp_script_is(char32_t);
+    template<property>
+    constexpr bool cp_property_is(char32_t);
+    template<category>
+    constexpr bool cp_category_is(char32_t);
+
+    namespace detail
+    {
+        enum class binary_prop;
+        constexpr int propnamecomp(std::string_view sa, std::string_view sb);
+        constexpr binary_prop binary_prop_from_string(std::string_view s);
+
+        template<binary_prop p>
+        constexpr bool get_binary_prop(char32_t) = delete;
+
+        constexpr script   script_from_string(std::string_view s);
+        constexpr block    block_from_string(std::string_view s);
+        constexpr version  age_from_string(std::string_view a);
+        constexpr category category_from_string(std::string_view a);
+
+        constexpr bool is_unassigned(category cat);
+        constexpr bool is_unknown(script s);
+        constexpr bool is_unknown(block b);
+        constexpr bool is_unassigned(version v);
+        constexpr bool is_unknown(binary_prop s);
+    }
+}
+
+#endif
+
+// Properties of Unicode, as types.
+
+namespace notre {
+
+/// What a property says about a character.
+enum class property_type : unsigned char {
+  binary, ///< whether it is something: \p{Lu}
+  script, ///< and so on: what it has, as in \p{script=Greek}
+  script_extension,
+  age,
+  block,
+  unknown
+};
+
+/// Characters for which a property is true, or has a value. Type is the
+/// property or the value.
+template <typename T, T Type> struct binary_property;
+
+/// Characters for which a property has a value.
+template <typename T, T Type, auto Value> struct property;
+
+template <auto Type>
+using make_binary_property =
+    binary_property<std::remove_const_t<decltype(Type)>, Type>;
+template <auto Type, auto Value>
+using make_property =
+    property<std::remove_const_t<decltype(Type)>, Type, Value>;
+
+/// \p{Lu} and all others that are either true or not. When case doesn't matter,
+/// \p{Lu}, \p{Ll} and \p{Lt} are all letters that have a case, as in PCRE2.
+template <uni::detail::binary_prop Property>
+struct binary_property<uni::detail::binary_prop, Property> {
+  static constexpr bool is_one_case =
+      Property == uni::detail::binary_prop_from_string("lu") ||
+      Property == uni::detail::binary_prop_from_string("ll") ||
+      Property == uni::detail::binary_prop_from_string("lt");
+  static constexpr uni::detail::binary_prop any_case =
+      is_one_case ? uni::detail::binary_prop_from_string("lc") : Property;
+
+  template <typename CharT>
+  static constexpr bool match_char(CharT c, const flags &how) noexcept {
+    return how.case_insensitive
+               ? uni::detail::get_binary_prop<any_case>(detail::code_of(c))
+               : uni::detail::get_binary_prop<Property>(detail::code_of(c));
+  }
+};
+
+/// \p{script=Greek}
+template <uni::script Script> struct binary_property<uni::script, Script> {
+  template <typename CharT>
+  static constexpr bool match_char(CharT c, const flags &) noexcept {
+    return uni::cp_script(c) == Script;
+  }
+};
+
+/// \p{script_extension=Greek}
+template <uni::script Script>
+struct property<property_type, property_type::script_extension, Script> {
+  template <typename CharT>
+  static constexpr bool match_char(CharT c, const flags &) noexcept {
+    bool found = false;
+    for (const uni::script one : uni::cp_script_extensions(c)) {
+      found = found || one == Script;
+    }
+    return found;
+  }
+};
+
+/// \p{age=10.0}, all that this version of Unicode has
+template <uni::version Age> struct binary_property<uni::version, Age> {
+  template <typename CharT>
+  static constexpr bool match_char(CharT c, const flags &) noexcept {
+    return uni::cp_age(c) <= Age;
+  }
+};
+
+/// \p{block=Emoticons}
+template <uni::block Block> struct binary_property<uni::block, Block> {
+  template <typename CharT>
+  static constexpr bool match_char(CharT c, const flags &) noexcept {
+    return uni::cp_block(c) == Block;
+  }
+};
+
+namespace detail {
+
+/// The text between the braces of \p{...}, in which only ASCII has a meaning.
+template <size_t Size> struct property_text {
+  char text[Size + 1]{};
+  size_t name_size = 0; ///< up to the sign =, or all
+
+  constexpr explicit property_text(const char32_t *units) {
+    for (size_t i = 0; i < Size; ++i) {
+      text[i] = units[i] < 128 ? static_cast<char>(units[i]) : '?';
+      if (text[i] != '=' && name_size == i) {
+        ++name_size;
+      }
+    }
+  }
+
+  constexpr std::string_view name() const { return {text, name_size}; }
+  constexpr std::string_view value() const {
+    return {text + name_size + 1, Size - name_size - 1};
+  }
+
+  constexpr property_type type() const {
+    struct {
+      const char *name;
+      property_type type;
+    } const known[]{{"script", property_type::script},
+                    {"sc", property_type::script},
+                    {"script_extension", property_type::script_extension},
+                    {"scx", property_type::script_extension},
+                    {"age", property_type::age},
+                    {"block", property_type::block}};
+    if (name_size == Size) {
+      return property_type::binary;
+    }
+    for (const auto &one : known) {
+      if (uni::detail::propnamecomp(name(), one.name) == 0) {
+        return one.type;
+      }
+    }
+    return property_type::unknown;
+  }
+};
+
+} // namespace detail
+} // namespace notre
+
+#endif
+#ifndef NOTRE__BUILDER__HPP
+#define NOTRE__BUILDER__HPP
+
+
+#ifndef NOTRE_IN_A_MODULE
+#include <climits>
+#endif
+
+// Puts the parts of a pattern together. The parts come from left to right,
+// and groups begin and end around them. A stack of open groups takes the
+// place of recursion, so no pattern can nest too deeply.
+
+namespace notre::detail {
+
+/// Some parts in a row: the numbers of the first and the last one.
+struct row {
+  int first;
+  int last;
+};
+
+inline constexpr row nothing{none, none};
+
+constexpr bool is_same_name(const char32_t *one, const char32_t *other) {
+  while (*one == *other && *one != U'\0') {
+    ++one;
+    ++other;
+  }
+  return *one == *other;
+}
+
+/// A letter as in (?i): what it switches on, and what that switches off.
+struct mode_letter {
+  char32_t letter;
+  unsigned char on;
+  unsigned char off;
+};
+
+inline constexpr mode_letter mode_letters[]{{U'i', folds, keeps_case},
+                                            {U'c', keeps_case, folds},
+                                            {U'm', lines, no_lines},
+                                            {U's', dot_all, dot_line}};
+
+/// A part that names a group, which may come later.
+struct reference {
+  int node;
+  int at; ///< where it is in the text
+};
+
+/// Stands for a group that can't exist.
+inline constexpr int no_group = INT_MAX;
+
+/// A group whose end hasn't come yet.
+struct open_group {
+  part kind; ///< branch when it only groups, as in (?:...)
+  unsigned char traits;
+  unsigned char mode; ///< the mode of what is around it
+  int a;
+  int b;
+  int at;       ///< where it begins in the text
+  int bars;     ///< how many | it has
+  row branches; ///< the branches before the last |
+  row done;     ///< the parts behind that, without the last one
+  row last;     ///< the last part, which a quantifier would repeat
+
+  /// Whether this is a condition that needs a look to decide.
+  constexpr bool waits_for_look() const {
+    return kind == part::test && a == none && b == none &&
+           branches.first == none;
+  }
+};
+
+struct builder : parts {
+  open_group *open;
+  reference *references;
+  int reference_count;
+  int depth;
+  int looks;          ///< how many of the open groups are looks
+  bool goes_back;     ///< the pattern looks at what comes before
+  bool backwards;     ///< the parts come from right to left
+  bool fills;         ///< loops take no empty round
+  unsigned char mode; ///< what (?i) and its like have changed
+
+  constexpr open_group &top() { return open[depth - 1]; }
+
+  /// Makes a part and gives its number.
+  constexpr int make(part kind, int a = none, int b = none, int traits = 0) {
+    const int me = count.nodes++;
+    nodes[me] = {kind, static_cast<unsigned char>(traits), mode, a, b, ~me,
+                 ~me};
+    return me;
+  }
+
+  /// Makes a part that has a row inside.
+  constexpr int enclose(row inside, part kind, int a = none, int b = none,
+                        int traits = 0) {
+    const int me = make(kind, a, b, traits);
+    if (inside.first != none) {
+      nodes[me].first = inside.first;
+      nodes[inside.last].next = ~me;
+    }
+    return me;
+  }
+
+  /// Makes one row of two.
+  constexpr row join(row left, row right) {
+    if (left.first == none) {
+      return right;
+    }
+    if (right.first == none) {
+      return left;
+    }
+    nodes[left.last].next = right.first;
+    return {left.first, right.last};
+  }
+
+  /// Adds some parts, of which the next quantifier repeats all.
+  constexpr void add(row parts) {
+    settle();
+    top().last = parts;
+  }
+
+  constexpr void add(int one) { add(row{one, one}); }
+
+  /// Makes a part and adds it. What comes before it is settled first, because
+  /// a text can only take in the newest part.
+  constexpr void add(part kind, int a = none, int b = none, int traits = 0) {
+    settle();
+    add(make(kind, a, b, traits));
+  }
+
+  /// Adds a part that no quantifier can repeat.
+  constexpr void add_fixed(part kind, int a, int b) {
+    add(kind, a, b);
+    settle();
+  }
+
+  constexpr void add_text(char32_t c) { add(part::text, add_unit(c), 1); }
+
+  /// Adds a set of one item, which had no brackets.
+  constexpr void add_bare_set(set_item item) {
+    const bool negative = item.negative;
+    item.negative = false;
+    add_item(item);
+    add(part::one_of, add_set(count.items - 1, negative, true));
+  }
+
+  /// Changes the mode of what comes next. Gives false when there is no such
+  /// letter.
+  constexpr bool switch_mode(char32_t letter) {
+    for (const mode_letter &one : mode_letters) {
+      if (one.letter == letter) {
+        mode = static_cast<unsigned char>((mode & ~one.off) | one.on);
+        add_fixed(part::mode, static_cast<int>(letter), none);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Adds a part that names a group by its number, or by a name.
+  constexpr void refer(part kind, int number, int name, int at) {
+    add(kind, number, name);
+    references[reference_count++] = {top().last.first, at};
+  }
+
+  /// Repeats the last part. Gives false when there is none.
+  constexpr bool repeat(int low, int high, int traits) {
+    const row what = top().last;
+    if (what.first == none) {
+      return false;
+    }
+    const bool is_simple =
+        what.first == what.last && is_character(nodes[what.first]);
+    traits |= (is_simple ? simple : 0) | (fills ? filled : 0);
+    int loop = enclose(what, part::loop, low, high, traits);
+    if ((traits & (possessive | simple)) == possessive) {
+      loop = enclose({loop, loop}, part::atomic, none, none, possessive);
+    }
+    top().last = {loop, loop};
+    settle();
+    return true;
+  }
+
+  constexpr void begin(part kind, int a = none, int b = none, int traits = 0) {
+    if (depth > 0) {
+      settle();
+    }
+    open[depth++] = {kind,    static_cast<unsigned char>(traits),
+                     mode,    a,
+                     b,       0,
+                     0,       nothing,
+                     nothing, nothing};
+    looks += kind == part::look ? 1 : 0;
+    if (kind == part::group && a > count.groups) {
+      count.groups = a;
+    }
+    begin_branch();
+  }
+
+  /// Goes on with the next branch of the group.
+  constexpr void next_branch() {
+    end_branch();
+    ++top().bars;
+    begin_branch();
+  }
+
+  /// Ends the group, adds it to the one around it, and gives its number.
+  constexpr int end() {
+    if (top().bars > 0 || top().kind == part::test) {
+      end_branch();
+    }
+    settle();
+    const open_group group = open[--depth];
+    mode = group.mode;
+    looks -= group.kind == part::look ? 1 : 0;
+    row inside = join(group.branches, group.done);
+    if (group.bars > 0 && group.kind != part::test) {
+      const int either = enclose(inside, part::either);
+      set_around(either);
+      inside = {either, either};
+    }
+    if (group.kind == part::branch) {
+      const int empty =
+          inside.first == none ? make(part::text, count.units, 0) : none;
+      add(inside.first == none ? row{empty, empty} : inside);
+      return none;
+    }
+    const int me = enclose(inside, group.kind, group.a, group.b, group.traits);
+    if (group.kind == part::group) {
+      groups[group.a] = me;
+    } else if (group.kind == part::test) {
+      set_around(me);
+      if (group.a != none || group.b != none) {
+        references[reference_count++] = {me, group.at};
+      }
+    }
+    if (depth == 0) {
+      return me;
+    }
+    if (group.kind == part::look && top().waits_for_look()) {
+      top().branches = {me, me};
+    } else {
+      add(me);
+    }
+    return me;
+  }
+
+  /// Looks for the groups that parts have named. Gives the first reference
+  /// whose group isn't there, or none.
+  constexpr int resolve() {
+    for (int i = 0; i < reference_count; ++i) {
+      node &who = nodes[references[i].node];
+      if (who.b != none) {
+        who.a = find_group(who.b);
+        who.traits |= by_name;
+      }
+      if (!has_group(who.a)) {
+        return i;
+      }
+      who.b = groups[who.a];
+    }
+    return none;
+  }
+
+private:
+  static constexpr bool is_character(const node &one) {
+    return one.kind == part::dot || one.kind == part::one_of ||
+           (one.kind == part::text && one.b == 1);
+  }
+
+  /// Tells the branches of a part, and a look that decides, where they are.
+  constexpr void set_around(int me) {
+    for (int i = nodes[me].first; i >= 0; i = nodes[i].next) {
+      nodes[i].a = me;
+    }
+  }
+
+  constexpr bool has_group(int number) const {
+    return number > 0 && number <= count.groups &&
+           nodes[groups[number]].kind == part::group &&
+           nodes[groups[number]].a == number;
+  }
+
+  /// The number of the group with a name, or no_group.
+  constexpr int find_group(int name) const {
+    for (int number = 1; number <= count.groups; ++number) {
+      const int other = nodes[groups[number]].b;
+      if (other != none && is_same_name(units + other, units + name)) {
+        return number;
+      }
+    }
+    return no_group;
+  }
+
+  /// The last part is complete, because no quantifier has come.
+  constexpr void settle() {
+    open_group &here = top();
+    if (!merge(here.done.last, here.last.first)) {
+      here.done = join(here.done, here.last);
+    }
+    here.last = nothing;
+  }
+
+  /// Makes one text of two, if the second one is the newest part.
+  constexpr bool merge(int left, int right) {
+    if (left == none || right != count.nodes - 1) {
+      return false;
+    }
+    node &before = nodes[left];
+    const node &behind = nodes[right];
+    if (before.kind != part::text || behind.kind != part::text ||
+        before.mode != behind.mode || before.a + before.b != behind.a) {
+      return false;
+    }
+    before.b += behind.b;
+    --count.nodes;
+    return true;
+  }
+
+  /// A branch of a look at what comes before begins with the way back.
+  constexpr void begin_branch() {
+    if (top().kind == part::look && (top().traits & behind) != 0) {
+      add_fixed(part::back, 0, 0);
+      goes_back = true;
+    }
+  }
+
+  constexpr void end_branch() {
+    settle();
+    open_group &here = top();
+    const int branch = enclose(here.done, part::branch);
+    here.branches = join(here.branches, {branch, branch});
+    here.done = nothing;
+  }
+};
+
+} // namespace notre::detail
+
+#endif
+#ifndef NOTRE__ID__HPP
+#define NOTRE__ID__HPP
+
 #ifndef CTLL__FIXED_STRING__GPP
 #define CTLL__FIXED_STRING__GPP
 
@@ -1190,6 +2356,487 @@ CTLL_EXPORT template <typename Traits, size_t N> std::basic_ostream<char, Traits
 
 #endif
 
+#ifndef NOTRE_IN_A_MODULE
+#include <type_traits>
+#endif
+
+namespace notre {
+
+/// The name of a group, as a type that is made of its characters.
+template <auto... Name> struct id {
+  static constexpr auto name = ctll::fixed_string<sizeof...(Name)>{{Name...}};
+};
+
+template <auto... Left, auto... Right>
+constexpr std::bool_constant<std::is_same_v<id<Left...>, id<Right...>>>
+operator==(id<Left...>, id<Right...>) noexcept {
+  return {};
+}
+
+// Nothing else is equal to a name.
+
+template <auto... Name, typename T>
+constexpr std::false_type operator==(id<Name...>, T) noexcept {
+  return {};
+}
+template <typename T, auto... Name>
+constexpr std::false_type operator==(T, id<Name...>) noexcept {
+  return {};
+}
+
+} // namespace notre
+
+#endif
+
+#ifndef NOTRE_IN_A_MODULE
+#include <climits>
+#include <type_traits>
+#include <utility>
+#endif
+
+// CTRE has a type for every part of a pattern. This makes the types of
+// characters, names and sets from a pattern that was read, and the other way
+// round. P is always a pattern, and I is the number of a part, item or set.
+
+namespace notre::detail {
+
+/// Says which type stands for a value. A list of these works both ways.
+template <auto Value, typename T> struct says {};
+template <auto Value, typename T> T find_type(const says<Value, T> &);
+template <typename T, auto Value>
+constexpr auto find_value(const says<Value, T> &) {
+  return Value;
+}
+template <typename T> constexpr int find_value(...) { return none; }
+template <typename List, auto Value>
+using type_for = decltype(find_type<Value>(List()));
+
+// Characters, sets and names
+
+/// CTRE keeps a character in the smallest type that can hold it.
+template <char32_t C> constexpr auto small_unit() {
+  if constexpr (C <= static_cast<char32_t>(CHAR_MAX)) {
+    return static_cast<char>(C);
+  } else {
+    return C;
+  }
+}
+
+/// The type of a text. When Step is -1 it is read from its last character on.
+template <const auto &P, int First, int Step, int... Is>
+constexpr auto make_text(std::integer_sequence<int, Is...>) {
+  if constexpr (sizeof...(Is) == 0) {
+    return empty{};
+  } else if constexpr (sizeof...(Is) == 1) {
+    return character<small_unit<P.units[First]>()>{};
+  } else {
+    return string<small_unit<P.units[First + Step * Is]>()...>{};
+  }
+}
+
+constexpr int length_of(const char32_t *name) {
+  int length = 0;
+  while (name[length] != U'\0') {
+    ++length;
+  }
+  return length;
+}
+
+template <const auto &P, int First, int... Is>
+constexpr auto make_name(std::integer_sequence<int, Is...>) {
+  return id<small_unit<P.units[First + Is]>()...>{};
+}
+template <const auto &P, int First>
+using name_of = decltype(make_name<P, First>(
+    std::make_integer_sequence<int, length_of(P.units + First)>()));
+
+/// The types of the classes of characters.
+struct class_types : says<char_class::digit, digit_chars>,
+                     says<char_class::word, word_chars>,
+                     says<char_class::space, space_chars>,
+                     says<char_class::horizontal, horizontal_space_chars>,
+                     says<char_class::vertical, vertical_space_chars>,
+                     says<char_class::alnum, alphanum_chars>,
+                     says<char_class::alpha, alpha_chars>,
+                     says<char_class::ascii, ascii_chars>,
+                     says<char_class::blank, enumeration<' ', '\t'>>,
+                     says<char_class::cntrl,
+                          set<char_range<'\x00', '\x1F'>, character<'\x7F'>>>,
+                     says<char_class::graph, char_range<'\x21', '\x7E'>>,
+                     says<char_class::lower, char_range<'a', 'z'>>,
+                     says<char_class::print, char_range<'\x20', '\x7E'>>,
+                     says<char_class::punct, punct_chars>,
+                     says<char_class::upper, char_range<'A', 'Z'>>,
+                     says<char_class::xdigit, xdigit_chars> {};
+
+/// The type of a property, or reject when there is none with this name.
+template <const auto &P, int First> constexpr auto make_property_type() {
+  constexpr int size = length_of(P.units + First);
+  constexpr property_text<size> text(P.units + First);
+  constexpr property_type type = text.type();
+  if constexpr (type == property_type::binary) {
+    constexpr auto found = uni::detail::binary_prop_from_string(text.name());
+    return ctll::conditional<uni::detail::is_unknown(found), reject,
+                             make_binary_property<found>>{};
+  } else if constexpr (type == property_type::script) {
+    constexpr auto found = uni::detail::script_from_string(text.value());
+    return ctll::conditional<uni::detail::is_unknown(found), reject,
+                             make_binary_property<found>>{};
+  } else if constexpr (type == property_type::script_extension) {
+    constexpr auto found = uni::detail::script_from_string(text.value());
+    return ctll::conditional<uni::detail::is_unknown(found), reject,
+                             make_property<type, found>>{};
+  } else if constexpr (type == property_type::age) {
+    constexpr auto found = uni::detail::age_from_string(text.value());
+    return ctll::conditional<uni::detail::is_unassigned(found), reject,
+                             make_binary_property<found>>{};
+  } else if constexpr (type == property_type::block) {
+    constexpr auto found = uni::detail::block_from_string(text.value());
+    return ctll::conditional<uni::detail::is_unknown(found), reject,
+                             make_binary_property<found>>{};
+  } else {
+    return reject{};
+  }
+}
+
+/// The type of the class that an item names.
+template <const auto &P, int I>
+using item_class =
+    type_for<class_types, static_cast<char_class>(P.items[I].low)>;
+
+template <const auto &P, int I> constexpr auto item_type() {
+  constexpr set_item item = P.items[I];
+  if constexpr (item.kind == item_kind::escape) {
+    using known = item_class<P, I>;
+    return std::conditional_t<item.negative, negative_set<known>, set<known>>{};
+  } else if constexpr (item.kind == item_kind::posix) {
+    using known = item_class<P, I>;
+    return std::conditional_t<item.negative, negate<known>, known>{};
+  } else if constexpr (item.kind == item_kind::property) {
+    using known = decltype(make_property_type<P, static_cast<int>(item.low)>());
+    return std::conditional_t<item.negative, negate<known>, known>{};
+  } else if constexpr (item.negative) {
+    return negative_set<character<small_unit<item.low>()>>{};
+  } else if constexpr (item.low == item.high) {
+    return character<small_unit<item.low>()>{};
+  } else {
+    return char_range<small_unit<item.low>(), small_unit<item.high>()>{};
+  }
+}
+
+/// Adds an item to a set that doesn't have it yet.
+template <typename... Known, typename New>
+constexpr auto operator+(set<Known...>, made_as<New>) {
+  if constexpr ((std::is_same_v<Known, New> || ...)) {
+    return set<Known...>{};
+  } else {
+    return set<Known..., New>{};
+  }
+}
+
+template <typename... Content>
+negative_set<Content...> negative_of(set<Content...>);
+
+template <const auto &P, int First, int... Is>
+constexpr auto items_type(std::integer_sequence<int, Is...>) {
+  return (set<>{} + ... + made_as<decltype(item_type<P, First + Is>())>{});
+}
+
+template <const auto &P, int I> constexpr auto set_type() {
+  constexpr char_set which = P.sets[I];
+  constexpr set_item first = P.items[which.first];
+  if constexpr (which.bare && first.kind == item_kind::escape) {
+    using known = item_class<P, which.first>;
+    return std::conditional_t<which.negative, negative_set<known>,
+                              set<known>>{};
+  } else if constexpr (which.bare && first.kind == item_kind::property) {
+    using known = decltype(item_type<P, which.first>());
+    return std::conditional_t<which.negative, negate<known>, known>{};
+  } else {
+    using known = decltype(items_type<P, which.first>(
+        std::make_integer_sequence<int, which.count>()));
+    if constexpr (which.negative) {
+      return decltype(negative_of(known{})){};
+    } else {
+      return known{};
+    }
+  }
+}
+
+// The other way: from types to the parts of a pattern
+
+template <auto C> constexpr void add_type(builder &out, character<C>) {
+  out.add_text(code_of(C));
+}
+
+template <auto... Cs> constexpr void add_type(builder &out, string<Cs...>) {
+  constexpr int count = sizeof...(Cs);
+  constexpr char32_t text[]{code_of(Cs)..., U'\0'};
+  for (int i = 0; i < count; ++i) {
+    out.add_text(text[out.backwards ? count - 1 - i : i]);
+  }
+}
+
+/// Adds a name and gives its first unit.
+template <auto... Cs> constexpr int add_name(builder &out, id<Cs...>) {
+  const int first = out.count.units;
+  (out.add_unit(code_of(Cs)), ...);
+  out.add_unit(U'\0');
+  return first;
+}
+
+template <typename T, typename = void>
+inline constexpr bool has_match_char = false;
+template <typename T>
+inline constexpr bool has_match_char<
+    T, std::void_t<decltype(T::match_char(char32_t(), flags()))>> = true;
+
+/// Asks a type that has match_char whether it has a character.
+template <typename T> constexpr bool type_has(char32_t c, bool any_case) {
+  flags how;
+  how.case_insensitive = any_case;
+  return T::match_char(c, how);
+}
+
+template <typename T> constexpr void add_items(builder &out, T) {
+  static_assert(has_match_char<T>, "notre: this type is no part of a pattern");
+  out.add_item({item_kind::type, false, 0, 0, type_has<T>});
+}
+template <auto C> constexpr void add_items(builder &out, character<C>) {
+  out.add_item({item_kind::range, false, code_of(C), code_of(C)});
+}
+template <auto A, auto B>
+constexpr void add_items(builder &out, char_range<A, B>) {
+  out.add_item({item_kind::range, false, code_of(A), code_of(B)});
+}
+template <typename... Content>
+constexpr void add_items(builder &out, set<Content...>) {
+  (add_items(out, Content{}), ...);
+}
+template <auto... Cs>
+constexpr void add_items(builder &out, enumeration<Cs...>) {
+  (add_items(out, character<Cs>{}), ...);
+}
+
+/// Makes a set of what some types have, and gives its number.
+template <typename... Content>
+constexpr int make_set(builder &out, bool is_negative, Content... content) {
+  const int first = out.count.items;
+  (add_items(out, content), ...);
+  return out.add_set(first, is_negative, false);
+}
+
+template <typename... Content>
+constexpr void add_type(builder &out, negative_set<Content...>) {
+  out.add(part::one_of, make_set(out, true, Content{}...));
+}
+template <typename... Content>
+constexpr void add_type(builder &out, negate<Content...>) {
+  out.add(part::one_of, make_set(out, true, Content{}...));
+}
+
+} // namespace notre::detail
+
+#endif
+#ifndef NOTRE__PCRE__HPP
+#define NOTRE__PCRE__HPP
+
+#ifndef NOTRE_V2__CTLL__HPP
+#define NOTRE_V2__CTLL__HPP
+
+#ifndef CTLL__PARSER__HPP
+#define CTLL__PARSER__HPP
+
+#ifndef CTLL__ACTIONS__HPP
+#define CTLL__ACTIONS__HPP
+
+#ifndef CTLL__GRAMMARS__HPP
+#define CTLL__GRAMMARS__HPP
+
+
+#ifndef CTLL_IN_A_MODULE
+#include <type_traits>
+#endif
+
+namespace ctll {
+
+// terminal type representing symbol / character of any type
+template <auto v> struct term {
+  static constexpr auto value = v;
+};
+
+// epsilon = nothing on input tape
+// also used as an command for parsing means "do nothing"
+struct epsilon {
+  static constexpr auto value = '-';
+};
+
+// empty_stack_symbol = nothing on stack
+struct empty_stack_symbol {};
+
+// push<T...> is alias to list<T...>
+template <typename... Ts> using push = list<Ts...>;
+
+// accept/reject type for controlling output of LL1 machine
+struct accept {
+  constexpr explicit operator bool() noexcept { return true; }
+};
+struct reject {
+  constexpr explicit operator bool() noexcept { return false; }
+};
+
+// action type, every action item in grammar must inherit from
+struct action {
+  struct action_tag {};
+};
+
+// move one character forward and pop it from stack command
+struct pop_input {
+  struct pop_input_tag {};
+};
+
+// additional overloads for type list
+template <typename... Ts>
+constexpr auto push_front(pop_input, list<Ts...>) -> list<Ts...> {
+  return {};
+}
+
+template <typename... Ts>
+constexpr auto push_front(epsilon, list<Ts...>) -> list<Ts...> {
+  return {};
+}
+
+template <typename... As, typename... Bs>
+constexpr auto push_front(list<As...>, list<Bs...>) -> list<As..., Bs...> {
+  return {};
+}
+
+template <typename T, typename... As>
+constexpr auto pop_front_and_push_front(T item, list<As...> l) {
+  return push_front(item, pop_front(l));
+}
+
+// SPECIAL matching types for nicer grammars
+
+// match any term
+struct anything {
+  constexpr inline anything() noexcept {}
+  template <auto V> constexpr anything(term<V>) noexcept;
+};
+
+// match range of term A-B
+template <auto A, decltype(A) B> struct range {
+  constexpr inline range() noexcept {}
+  // template <auto V> constexpr range(term<V>) noexcept requires (A <= V) && (V
+  // <= B);
+  template <auto V, typename = std::enable_if_t<(A <= V) && (V <= B)>>
+  constexpr range(term<V>) noexcept;
+};
+
+#ifdef __EDG__
+template <auto V, auto... Set> struct contains {
+  static constexpr bool value = ((Set == V) || ... || false);
+};
+#endif
+
+// match terms defined in set
+template <auto... Def> struct set {
+  constexpr inline set() noexcept {}
+#ifdef __EDG__
+  template <auto V, typename = std::enable_if_t<contains<V, Def...>::value>>
+  constexpr set(term<V>) noexcept;
+#else
+  template <auto V, typename = std::enable_if_t<((Def == V) || ... || false)>>
+  constexpr set(term<V>) noexcept;
+#endif
+};
+
+// match terms not defined in set
+template <auto... Def> struct neg_set {
+  constexpr inline neg_set() noexcept {}
+
+#ifdef __EDG__
+  template <auto V, typename = std::enable_if_t<!contains<V, Def...>::value>>
+  constexpr neg_set(term<V>) noexcept;
+#else
+  template <auto V, typename = std::enable_if_t<!((Def == V) || ... || false)>>
+  constexpr neg_set(term<V>) noexcept;
+#endif
+};
+
+// AUGMENTED grammar which completes user-defined grammar for all other cases
+template <typename Grammar> struct augment_grammar : public Grammar {
+  // start nonterminal is defined in parent type
+  using typename Grammar::_start;
+
+  // grammar rules are inherited from Grammar parent type
+  using Grammar::rule;
+
+  // term on stack and on input means pop_input;
+  template <auto A>
+  static constexpr auto rule(term<A>, term<A>) -> ctll::pop_input;
+
+  // if the type on stack (range, set, neg_set, anything) is constructible from
+  // the terminal => pop_input
+  template <typename Expected, auto V>
+  static constexpr auto rule(Expected, term<V>)
+      -> std::enable_if_t<std::is_constructible_v<Expected, term<V>>,
+                          ctll::pop_input>;
+
+  // empty stack and empty input means we are accepting
+  static constexpr auto rule(empty_stack_symbol, epsilon) -> ctll::accept;
+
+  // not matching anything else => reject
+  static constexpr auto rule(...) -> ctll::reject;
+
+  // start stack is just a list<Grammar::_start>;
+  using start_stack = list<typename Grammar::_start>;
+};
+
+} // namespace ctll
+
+#endif
+
+namespace ctll {
+struct empty_subject {};
+
+struct empty_actions {
+  // dummy operator so using Actions::operator() later will not give error
+  template <typename Action, typename InputSymbol, typename Subject>
+  static constexpr auto apply(Action, InputSymbol, Subject subject) {
+    return subject;
+  }
+};
+
+template <typename Actions> struct identity : public Actions {
+  using Actions::apply;
+  // allow empty_subject to exists
+  template <typename Action, auto V>
+  constexpr static auto apply(Action, term<V>, empty_subject) -> empty_subject {
+    return {};
+  }
+  template <typename Action>
+  constexpr static auto apply(Action, epsilon, empty_subject) -> empty_subject {
+    return {};
+  }
+};
+
+template <typename Actions> struct ignore_unknown : public Actions {
+  using Actions::apply;
+  // allow flow thru unknown actions
+  template <typename Action, auto V, typename Subject>
+  constexpr static auto apply(Action, term<V>, Subject) -> Subject {
+    return {};
+  }
+  template <typename Action, typename Subject>
+  constexpr static auto apply(Action, epsilon, Subject) -> Subject {
+    return {};
+  }
+};
+} // namespace ctll
+
+#endif
+
 #ifndef CTLL_IN_A_MODULE
 #include <climits>
 #include <type_traits>
@@ -1429,1715 +3076,6 @@ struct pcre {
 };
 
 } // namespace notre
-
-#endif
-
-namespace notre {
-
-struct singleline { };
-struct multiline { };
-
-struct case_sensitive { };
-struct case_insensitive { };
-
-using ci = case_insensitive;
-using cs = case_sensitive;
-
-// modifier that says what callouts call: either one handler type with a
-// static callouts() map, or a pack of ctll::callout entries (callouts.hpp)
-template <typename... Handler> struct with_callouts { };
-
-template <typename... Flags> struct flag_list { };
-
-struct flags {
-	bool block_empty_match = false;
-	bool multiline = false;
-	bool case_insensitive = false;
-	
-	constexpr flags() = default;
-	constexpr flags(const flags &) = default;
-	constexpr flags(flags &&) = default;
-	
-	constexpr NOTRE_FORCE_INLINE flags(notre::singleline v) noexcept { set_flag(v); }
-	constexpr NOTRE_FORCE_INLINE flags(notre::multiline v) noexcept { set_flag(v); }
-	constexpr NOTRE_FORCE_INLINE flags(notre::case_sensitive v) noexcept { set_flag(v); }
-	constexpr NOTRE_FORCE_INLINE flags(notre::case_insensitive v) noexcept { set_flag(v); }
-	
-	
-	template <typename... Args> constexpr NOTRE_FORCE_INLINE flags(ctll::list<Args...>) noexcept {
-		(this->set_flag(Args{}), ...);
-	}
-	
-	constexpr friend NOTRE_FORCE_INLINE auto operator+(flags f, pcre::mode_case_insensitive) noexcept {
-		f.case_insensitive = true;
-		return f;
-	}
-	
-	constexpr friend NOTRE_FORCE_INLINE auto operator+(flags f, pcre::mode_case_sensitive) noexcept {
-		f.case_insensitive = false;
-		return f;
-	}
-	
-	constexpr friend NOTRE_FORCE_INLINE auto operator+(flags f, pcre::mode_singleline) noexcept {
-		f.multiline = false;
-		return f;
-	}
-	
-	constexpr friend NOTRE_FORCE_INLINE auto operator+(flags f, pcre::mode_multiline) noexcept {
-		f.multiline = true;
-		return f;
-	}
-	
-	constexpr NOTRE_FORCE_INLINE void set_flag(notre::singleline) noexcept {
-		multiline = false;
-	}
-	
-	constexpr NOTRE_FORCE_INLINE void set_flag(notre::multiline) noexcept {
-		multiline = true;
-	}
-	
-	constexpr NOTRE_FORCE_INLINE void set_flag(notre::case_insensitive) noexcept {
-		case_insensitive = true;
-	}
-	
-	constexpr NOTRE_FORCE_INLINE void set_flag(notre::case_sensitive) noexcept {
-		case_insensitive = false;
-	}
-
-	// callouts are no option of the match
-	template <typename... Handler> constexpr NOTRE_FORCE_INLINE void set_flag(notre::with_callouts<Handler...>) noexcept { }
-};
-
-constexpr NOTRE_FORCE_INLINE auto not_empty_match(flags f) {
-	f.block_empty_match = true;
-	return f;
-}
-
-constexpr NOTRE_FORCE_INLINE auto consumed_something(flags f, bool condition = true) {
-	if (condition) f.block_empty_match = false;
-	return f;
-}
-
-constexpr NOTRE_FORCE_INLINE bool cannot_be_empty_match(flags f) {
-	return f.block_empty_match;
-}
-
-constexpr NOTRE_FORCE_INLINE bool multiline_mode(flags f) {
-	return f.multiline;
-}
-
-constexpr NOTRE_FORCE_INLINE bool is_case_insensitive(flags f) {
-	return f.case_insensitive;
-}
-
-} // namespace notre
-
-#endif
-#ifndef NOTRE_IN_A_MODULE
-#include <cstdint>
-#endif
-
-namespace notre {
-	
-// sfinae check for types here
-
-template <typename T> class MatchesCharacter {
-	template <typename Y, typename CharT> static auto test(CharT c) -> decltype(Y::match_char(c, std::declval<const flags &>()), std::true_type());
-	template <typename> static auto test(...) -> std::false_type;
-public:
-	template <typename CharT> static inline constexpr bool value = decltype(test<T>(std::declval<CharT>()))();
-};
-
-template <typename T> constexpr NOTRE_FORCE_INLINE bool is_ascii_alpha(T v) {
-	return ((v >= static_cast<T>('a') && v <= static_cast<T>('z')) || (v >= static_cast<T>('A') && v <= static_cast<T>('Z')));
-}
-
-template <typename T> constexpr NOTRE_FORCE_INLINE bool is_ascii_alpha_lowercase(T v) {
-	return (v >= static_cast<T>('a')) && (v <= static_cast<T>('z'));
-}
-
-template <typename T> constexpr NOTRE_FORCE_INLINE bool is_ascii_alpha_uppercase(T v) {
-	return (v >= static_cast<T>('A')) && v <= (static_cast<T>('Z'));
-}
-
-template <auto V> struct character {
-	template <typename CharT> NOTRE_FORCE_INLINE static constexpr bool match_char(CharT value, const flags & f) noexcept {
-		if constexpr (is_ascii_alpha(V)) {
-			if (is_case_insensitive(f)) {
-				if (value == (V ^ static_cast<decltype(V)>(0x20))) {
-					return true;//
-				}
-			}	
-		}
-		return static_cast<std::make_unsigned_t<CharT>>(value) == V;
-	}
-};
-
-template <typename... Content> struct negative_set {
-	template <typename CharT> NOTRE_FORCE_INLINE static constexpr bool match_char([[maybe_unused]] CharT value, const flags & f) noexcept {
-		return !(Content::match_char(value, f) || ... || false);
-	}
-};
-
-template <typename... Content> struct set {
-	template <typename CharT> NOTRE_FORCE_INLINE static constexpr bool match_char([[maybe_unused]]  CharT value, const flags & f) noexcept {
-		return (Content::match_char(value, f) || ... || false);
-	}
-};
-
-template <auto... Cs> struct enumeration : set<character<Cs>...> { };
-
-template <typename... Content> struct negate {
-	template <typename CharT> NOTRE_FORCE_INLINE static constexpr bool match_char([[maybe_unused]] CharT value, const flags & f) noexcept {
-		return !(Content::match_char(value, f) || ... || false);
-	}
-};
-
-template <auto A, auto B> struct char_range {
-	template <typename CharT> NOTRE_FORCE_INLINE static constexpr bool match_char(CharT value, const flags & f) noexcept {
-		if constexpr (is_ascii_alpha_lowercase(A) && is_ascii_alpha_lowercase(B)) {
-			if (is_case_insensitive(f)) {
-				if (value >= (A ^ static_cast<decltype(A)>(0x20)) && value <= (B ^ static_cast<decltype(B)>(0x20))) {
-					return true;//
-				}
-			}	
-		} else if constexpr (is_ascii_alpha_uppercase(A) && is_ascii_alpha_uppercase(B)) {
-			if (is_case_insensitive(f)) {
-				if (value >= (A ^ static_cast<decltype(A)>(0x20)) && value <= (B ^ static_cast<decltype(B)>(0x20))) {
-					return true;//
-				}
-			}	
-		}
-		return (static_cast<std::make_unsigned_t<CharT>>(value) >= A) && (static_cast<std::make_unsigned_t<CharT>>(value) <= B);
-	}
-};
-using word_chars = set<char_range<'A','Z'>, char_range<'a','z'>, char_range<'0','9'>, character<'_'> >;
-
-using space_chars = enumeration<' ', '\t', '\n', '\v', '\f', '\r'>;
-
-using vertical_space_chars = enumeration<
-	char{0x000A}, // Linefeed (LF)
-	char{0x000B}, // Vertical tab (VT)
-	char{0x000C}, // Form feed (FF)
-	char{0x000D}, // Carriage return (CR)
-	char32_t{0x0085}, // Next line (NEL)
-	char32_t{0x2028}, // Line separator
-	char32_t{0x2029} // Paragraph separator
->;
-
-using horizontal_space_chars = enumeration<
-    char{0x0009}, // Horizontal tab (HT)
-    char{0x0020}, // Space
-    char32_t{0x00A0}, // Non-break space
-    char32_t{0x1680}, // Ogham space mark
-    char32_t{0x180E}, // Mongolian vowel separator
-    char32_t{0x2000}, // En quad
-    char32_t{0x2001}, // Em quad
-    char32_t{0x2002}, // En space
-    char32_t{0x2003}, // Em space
-    char32_t{0x2004}, // Three-per-em space
-    char32_t{0x2005}, // Four-per-em space
-    char32_t{0x2006}, // Six-per-em space
-    char32_t{0x2007}, // Figure space
-    char32_t{0x2008}, // Punctuation space
-    char32_t{0x2009}, // Thin space
-    char32_t{0x200A}, // Hair space
-    char32_t{0x202F}, // Narrow no-break space
-    char32_t{0x205F}, // Medium mathematical space
-    char32_t{0x3000} // Ideographic space
->;
-
-using alphanum_chars = set<char_range<'A','Z'>, char_range<'a','z'>, char_range<'0','9'> >;
-
-using alpha_chars = set<char_range<'A','Z'>, char_range<'a','z'> >;
-
-using xdigit_chars = set<char_range<'A','F'>, char_range<'a','f'>, char_range<'0','9'> >;
-
-using punct_chars
-    = enumeration<'!', '"', '#', '$', '%', '&', '\'', '(', ')', '*', '+', ',', '-',
-		  '.', '/', ':', ';', '<', '=', '>', '?', '@', '[', '\\', ']',
-		  '^', '_', '`', '{', '|', '}', '~'>;
-
-using digit_chars = char_range<'0','9'>;
-
-using ascii_chars = char_range<'\x00','\x7F'>;
-
-
-}
-
-#endif
-#ifndef NOTRE_IN_A_MODULE
-#include <cstdint>
-#endif
-
-namespace notre {
-	
-// never matches
-struct reject { };
-
-struct any { };
-
-// actual AST of regexp
-template <auto... Str> struct string { };
-template <typename... Opts> struct select { };
-template <typename... Content> struct sequence { };
-struct empty { };
-
-template <size_t a, size_t b, typename... Content> struct repeat { };
-template <typename... Content> using plus = repeat<1,0,Content...>;
-template <typename... Content> using star = repeat<0,0,Content...>;
-
-template <size_t a, size_t b, typename... Content> struct lazy_repeat { };
-template <typename... Content> using lazy_plus = lazy_repeat<1,0,Content...>;
-template <typename... Content> using lazy_star = lazy_repeat<0,0,Content...>;
-
-template <size_t a, size_t b, typename... Content> struct possessive_repeat { };
-template <typename... Content> using possessive_plus = possessive_repeat<1,0,Content...>;
-template <typename... Content> using possessive_star = possessive_repeat<0,0,Content...>;
-
-template <typename... Content> using optional = repeat<0,1,Content...>;
-template <typename... Content> using lazy_optional = lazy_repeat<0,1,Content...>;
-template <typename... Content> using possessive_optional = possessive_repeat<0,1,Content...>;
-
-template <size_t Index, typename... Content> struct capture { };
-
-template <size_t Index, typename Name, typename... Content> struct capture_with_name { };
-
-template <size_t Index> struct back_reference { };
-template <typename Name> struct back_reference_with_name { };
-
-// subroutine calls (?N) / (?&name) match again what the group matches
-template <size_t Index> struct subroutine_call { };
-template <typename Name> struct subroutine_call_with_name { };
-
-// conditional pattern (?(condition)yes|no): the branch is picked by whether
-// the referenced capture group has participated in the match so far
-template <size_t Index, typename Yes, typename No> struct condition_capture { };
-template <typename Name, typename Yes, typename No> struct condition_capture_with_name { };
-
-// callouts (?Cn) / (?C"name"): what notre::with_callouts has for them is
-// called when a match comes here (callouts.hpp)
-template <size_t Number> struct callout_numbered { };
-template <typename Name> struct callout_named { };
-
-// (?(DEFINE)...): never evaluated; the content only defines groups to be
-// used by subroutine calls
-template <typename... Content> struct define_group { };
-
-template <typename... Content> struct lookahead_positive { };
-template <typename... Content> struct lookahead_negative { };
-
-template <typename... Content> struct lookbehind_positive { };
-template <typename... Content> struct lookbehind_negative { };
-
-template <typename... Content> struct atomic_group { };
-
-template <typename... Content> struct boundary { };
-template <typename... Content> struct not_boundary { };
-
-using word_boundary = boundary<word_chars>;
-using not_word_boundary = not_boundary<word_chars>;
-
-struct assert_subject_begin { };
-struct assert_subject_end { };
-struct assert_subject_end_line{ };
-struct assert_line_begin { };
-struct assert_line_end { };
-
-// match point reset \K: everything before it must match, but the reported
-// match (capture 0) starts here
-struct match_point_reset { };
-
-template <typename> struct mode_switch { };
-
-}
-
-#endif
-#ifndef NOTRE__PATTERN__HPP
-#define NOTRE__PATTERN__HPP
-
-#ifndef NOTRE__CHARACTERS__HPP
-#define NOTRE__CHARACTERS__HPP
-
-
-#ifndef NOTRE_IN_A_MODULE
-#include <cstdint>
-#endif
-
-// The classes of characters that have a name, such as \w and [:alpha:]. As in
-// PCRE2 without its option UCP, only \h and \v know more than ASCII.
-
-namespace notre::detail {
-
-/// The classes of characters that have a name.
-enum class char_class : unsigned char {
-  digit,
-  word,
-  space,
-  horizontal, // \h
-  vertical,   // \v
-  alnum,
-  alpha,
-  ascii,
-  blank,
-  cntrl,
-  graph,
-  lower,
-  print,
-  punct,
-  upper,
-  xdigit
-};
-
-/// All characters from the first to the last one.
-struct code_range {
-  char32_t low;
-  char32_t high;
-};
-
-/// The characters of a class, as up to nine ranges.
-struct class_ranges {
-  int count;
-  code_range ranges[9];
-};
-
-/// Gives the characters of a class.
-constexpr class_ranges ranges_of(char_class which) {
-  switch (which) {
-  case char_class::digit:
-    return {1, {{U'0', U'9'}}};
-  case char_class::word:
-    return {4, {{U'0', U'9'}, {U'A', U'Z'}, {U'_', U'_'}, {U'a', U'z'}}};
-  case char_class::space:
-    return {2, {{0x09, 0x0D}, {U' ', U' '}}};
-  case char_class::horizontal:
-    return {9,
-            {{0x09, 0x09},
-             {0x20, 0x20},
-             {0xA0, 0xA0},
-             {0x1680, 0x1680},
-             {0x180E, 0x180E},
-             {0x2000, 0x200A},
-             {0x202F, 0x202F},
-             {0x205F, 0x205F},
-             {0x3000, 0x3000}}};
-  case char_class::vertical:
-    return {3, {{0x0A, 0x0D}, {0x85, 0x85}, {0x2028, 0x2029}}};
-  case char_class::alnum:
-    return {3, {{U'0', U'9'}, {U'A', U'Z'}, {U'a', U'z'}}};
-  case char_class::alpha:
-    return {2, {{U'A', U'Z'}, {U'a', U'z'}}};
-  case char_class::ascii:
-    return {1, {{0x00, 0x7F}}};
-  case char_class::blank:
-    return {2, {{U'\t', U'\t'}, {U' ', U' '}}};
-  case char_class::cntrl:
-    return {2, {{0x00, 0x1F}, {0x7F, 0x7F}}};
-  case char_class::graph:
-    return {1, {{0x21, 0x7E}}};
-  case char_class::lower:
-    return {1, {{U'a', U'z'}}};
-  case char_class::print:
-    return {1, {{0x20, 0x7E}}};
-  case char_class::punct:
-    return {4, {{0x21, 0x2F}, {0x3A, 0x40}, {0x5B, 0x60}, {0x7B, 0x7E}}};
-  case char_class::upper:
-    return {1, {{U'A', U'Z'}}};
-  case char_class::xdigit:
-    return {3, {{U'0', U'9'}, {U'A', U'F'}, {U'a', U'f'}}};
-  }
-  return {};
-}
-
-/// A class and how [:...:] calls it.
-struct posix_class {
-  const char *name;
-  char_class which;
-};
-
-/// The names between [: and :].
-inline constexpr posix_class posix_classes[]{
-    {"alnum", char_class::alnum}, {"alpha", char_class::alpha},
-    {"ascii", char_class::ascii}, {"blank", char_class::blank},
-    {"cntrl", char_class::cntrl}, {"digit", char_class::digit},
-    {"graph", char_class::graph}, {"lower", char_class::lower},
-    {"print", char_class::print}, {"punct", char_class::punct},
-    {"space", char_class::space}, {"upper", char_class::upper},
-    {"word", char_class::word},   {"xdigit", char_class::xdigit}};
-
-/// A set of the characters below 256, as bits.
-struct byte_set {
-  std::uint64_t words[4];
-
-  /// Adds every character from low to high that is below 256.
-  constexpr void add(code_range more) {
-    if (more.low > more.high) {
-      return;
-    }
-    for (char32_t i = more.low / 64; i <= more.high / 64 && i < 4; ++i) {
-      const char32_t from = i == more.low / 64 ? more.low % 64 : 0;
-      const char32_t to = i == more.high / 64 ? more.high % 64 : 63;
-      words[i] |= (~std::uint64_t{0} >> (63 - to + from)) << from;
-    }
-  }
-
-  /// Whether the character is in the set. It has to be below 256.
-  constexpr bool has(char32_t c) const {
-    return ((words[c / 64] >> (c % 64)) & 1U) != 0;
-  }
-};
-
-constexpr bool is_digit(char32_t c) { return c >= U'0' && c <= U'9'; }
-
-constexpr bool is_letter(char32_t c) {
-  return (c | 0x20U) >= U'a' && (c | 0x20U) <= U'z';
-}
-
-constexpr bool is_word(char32_t c) {
-  return is_letter(c) || is_digit(c) || c == U'_';
-}
-
-/// The value of a digit up to base 16, or 16 if it is none.
-constexpr char32_t digit_value(char32_t c) {
-  if (is_digit(c)) {
-    return c - U'0';
-  }
-  const char32_t small = c | 0x20U;
-  return small >= U'a' && small <= U'f' ? small - U'a' + 10 : 16;
-}
-
-} // namespace notre::detail
-
-#endif
-
-// What the reader makes of the text of a pattern: a tree that lies in plain
-// arrays, in which every part has a number. What is inside of a part has a
-// smaller number than the part, so that loops can do the work of recursion.
-
-namespace notre::detail {
-
-/// What a part of a pattern is. The numbers a and b of its node say more.
-enum class part : unsigned char {
-  text,          ///< characters: the first is unit a, and there are b of them
-  dot,           ///< any character
-  one_of,        ///< a character of set a
-  loop,          ///< what is inside, a to b times
-  either,        ///< one of the branches inside
-  branch,        ///< a row of parts in part a, which is an either or a test
-  group,         ///< a capture: number a, and unit b begins its name
-  atomic,        ///< what is inside, only in the first way that matches
-  look,          ///< looks whether what is inside is here. When a isn't none,
-                 ///< this decides for test a
-  word_edge,     ///< a word begins or ends here. Its characters are in set a,
-                 ///< or they are those of \w when a is none
-  subject_begin, ///< \A
-  subject_end,   ///< \z
-  last_line_end, ///< \Z
-  line_begin,    ///< ^
-  line_end,      ///< $
-  again,         ///< what group a has matched
-  call,          ///< matches like group a, which is part b
-  test,          ///< the first branch if group a is set. When a is none, a look
-                 ///< before the branches decides
-  define,        ///< groups that are there only to be called
-  reset,         ///< the match begins here
-  callout,       ///< number a, or a name of a units that begins at unit b
-  back,          ///< goes a to b characters back, the longest way first
-  mode           ///< the letter a has changed the mode of what comes behind
-};
-
-/// What else there is to say about a part.
-enum trait : unsigned char {
-  lazy = 1,       ///< a loop that takes as few rounds as it can
-  possessive = 2, ///< a loop that never gives a round back
-  negative = 4,   ///< what is inside of a look must not be here
-  behind = 8,     ///< a look at what comes before
-  simple = 16,    ///< a loop over one part that is always one character
-  filled = 32,    ///< a loop that takes no empty round, as CTRE's types want it
-  by_name = 64    ///< the pattern names the group, and not its number
-};
-
-/// What the pattern says about how to match a part. The options of the call
-/// decide about the rest.
-enum mode_bit : unsigned char {
-  folds = 1,      ///< upper case is the same as lower case
-  keeps_case = 2, ///< it is not
-  lines = 4,      ///< ^ and $ find the begin and the end of lines
-  no_lines = 8,   ///< they don't
-  dot_all = 16,   ///< a dot matches the end of a line
-  dot_line = 32   ///< it doesn't
-};
-
-/// There is no such number, no name, or no limit.
-inline constexpr int none = -1;
-
-/// A part of a pattern, and where to go on.
-struct node {
-  part kind;
-  unsigned char traits;
-  unsigned char mode;
-  int a;
-  int b;
-  int first; ///< the first part inside, or ~itself when there is none
-  int next;  ///< the part behind it, or ~the part around it when it is the last
-};
-
-/// The part with the smallest number inside of a part. All from there on are
-/// inside, too.
-constexpr int first_inside(const node *nodes, int part) {
-  while (nodes[part].first >= 0) {
-    part = nodes[part].first;
-  }
-  return part;
-}
-
-/// The part around a part. For the whole pattern that is itself.
-constexpr int part_around(const node *nodes, int part) {
-  while (nodes[part].next >= 0) {
-    part = nodes[part].next;
-  }
-  return ~nodes[part].next;
-}
-
-/// What an item of a set is.
-enum class item_kind : unsigned char {
-  range,    ///< the characters from low to high
-  escape,   ///< \d and its like: low is the class
-  posix,    ///< [:digit:] and its like: low is the class
-  property, ///< \p{...}: unit low begins its name, and has() knows it
-  type      ///< a type that somebody wrote, and has() knows it
-};
-
-/// A part of a set.
-struct set_item {
-  item_kind kind;
-  bool negative; ///< it has every other character, as \N in a set does
-  char32_t low;
-  char32_t high;
-  bool (*has)(char32_t c, bool folds) = nullptr;
-};
-
-/// A set of characters.
-struct char_set {
-  int first;     ///< its first item
-  int count;     ///< how many items it has
-  bool negative; ///< it has every character that its items don't have
-  bool bare;     ///< it is an escape such as \d, without brackets
-};
-
-/// How much of the arrays of a pattern is in use.
-struct part_counts {
-  int nodes;
-  int units;
-  int items;
-  int sets;
-  int groups; ///< without group 0, which is the whole pattern
-};
-
-/// The arrays that hold a pattern while it is read.
-struct parts {
-  node *nodes;
-  char32_t *units; ///< the characters of texts and names; a NUL ends a name
-  set_item *items;
-  char_set *sets;
-  int *groups; ///< the node of each group, by its number
-  part_counts count;
-
-  constexpr int add_unit(char32_t unit) {
-    units[count.units] = unit;
-    return count.units++;
-  }
-
-  constexpr void add_item(set_item item) { items[count.items++] = item; }
-
-  /// Ends a set that has all items from the first one on.
-  constexpr int add_set(int first, bool negative, bool bare) {
-    sets[count.sets] = {first, count.items - first, negative, bare};
-    return count.sets++;
-  }
-};
-
-/// A pattern that is ready to be matched. The last part is the whole of it.
-struct program {
-  const node *nodes;
-  const char32_t *units;
-  const set_item *items;
-  const char_set *sets;
-  part_counts count;
-};
-
-} // namespace notre::detail
-
-#endif
-
-#ifndef NOTRE_IN_A_MODULE
-#include <type_traits>
-#endif
-
-// Puts the types of parts in a row, as CTRE's parser does.
-
-namespace notre::detail {
-
-template <typename T> struct made_as {
-  using type = T;
-};
-
-template <int Count> struct part_numbers {
-  int at[Count + 1];
-};
-
-constexpr int count_inside(const node *nodes, int around) {
-  int count = 0;
-  for (int i = nodes[around].first; i >= 0; i = nodes[i].next) {
-    ++count;
-  }
-  return count;
-}
-
-template <int Count>
-constexpr part_numbers<Count> list_inside(const node *nodes, int around,
-                                          bool back) {
-  part_numbers<Count> found{};
-  int count = 0;
-  for (int i = nodes[around].first; i >= 0; i = nodes[i].next) {
-    found.at[back ? Count - 1 - count : count] = i;
-    ++count;
-  }
-  return found;
-}
-
-/// Gives the parts of a row to a template.
-template <template <typename...> class Of, typename... Content>
-Of<Content...> spread(sequence<Content...>);
-template <template <typename...> class Of, typename One> Of<One> spread(One);
-
-/// CTRE makes one part of two texts, and of two equal loops.
-void fuse(...);
-template <auto A, auto B> string<A, B> fuse(character<A>, character<B>);
-template <auto A, auto... B> string<A, B...> fuse(character<A>, string<B...>);
-template <auto... A, auto B> string<A..., B> fuse(string<A...>, character<B>);
-template <auto... A, auto... B>
-string<A..., B...> fuse(string<A...>, string<B...>);
-
-constexpr size_t add_limits(size_t one, size_t other) {
-  return one == 0 || other == 0 ? 0 : one + other;
-}
-
-template <size_t A, size_t B, size_t C, size_t D, typename... Content>
-repeat<A + C, add_limits(B, D), Content...> fuse(repeat<A, B, Content...>,
-                                                 repeat<C, D, Content...>);
-template <size_t A, size_t B, size_t C, size_t D, typename... Content>
-lazy_repeat<A + C, add_limits(B, D), Content...>
-    fuse(lazy_repeat<A, B, Content...>, lazy_repeat<C, D, Content...>);
-/// The first loop gives nothing back, so the second one gets what is left.
-template <size_t A, size_t B, size_t C, size_t D, typename... Content>
-std::conditional_t<
-    B == 0 && (C > 0), sequence<reject, Content...>,
-    possessive_repeat<(C > 0 ? B + C : A), add_limits(B, D), Content...>>
-    fuse(possessive_repeat<A, B, Content...>,
-         possessive_repeat<C, D, Content...>);
-
-template <typename First, typename Second>
-constexpr auto put_before(First, Second) {
-  using both = decltype(fuse(First{}, Second{}));
-  if constexpr (std::is_void_v<both>) {
-    return sequence<First, Second>{};
-  } else {
-    return both{};
-  }
-}
-
-template <typename First, typename Second, typename... Rest>
-constexpr auto put_before(First, sequence<Second, Rest...>) {
-  using both = decltype(fuse(First{}, Second{}));
-  if constexpr (std::is_void_v<both>) {
-    return sequence<First, Second, Rest...>{};
-  } else {
-    return sequence<both, Rest...>{};
-  }
-}
-
-/// Puts a part before the rest of its row.
-template <typename First, typename Rest>
-constexpr auto operator+(made_as<First>, made_as<Rest>) {
-  if constexpr (std::is_same_v<Rest, empty>) {
-    return made_as<First>{};
-  } else if constexpr (std::is_same_v<First, empty>) {
-    return made_as<Rest>{};
-  } else {
-    return made_as<decltype(put_before(First{}, Rest{}))>{};
-  }
-}
-
-} // namespace notre::detail
-
-#endif
-#ifndef NOTRE__ATOMS_UNICODE__HPP
-#define NOTRE__ATOMS_UNICODE__HPP
-
-// master branch is not including unicode db (for now)
-#ifndef H_COR3NTIN_UNICODE_SYNOPSYS
-#define H_COR3NTIN_UNICODE_SYNOPSYS
-
-#ifndef UNICODE_DB_IN_A_MODULE
-#include <string_view>
-#endif
-
-namespace uni
-{
-    enum class category;
-    enum class property;
-    enum class version : unsigned char;
-    enum class script ;
-    enum class block;
-
-    struct script_extensions_view {
-        constexpr script_extensions_view(char32_t);
-
-        struct sentinel {};
-        struct iterator {
-
-            constexpr iterator(char32_t c);
-            constexpr script operator*() const;
-
-            constexpr iterator& operator++(int);
-
-            constexpr iterator operator++();
-
-            constexpr bool operator==(sentinel) const;
-            constexpr bool operator!=(sentinel) const;
-
-        private:
-            char32_t m_c;
-            script m_script;
-            int idx = 1;
-        };
-
-        constexpr iterator begin() const;
-        constexpr sentinel end() const;
-
-        private:
-            char32_t c;
-    };
-
-    struct numeric_value {
-
-        constexpr double value() const;
-        constexpr long long numerator() const;
-        constexpr int denominator() const;
-        constexpr bool is_valid() const;
-
-    protected:
-        constexpr numeric_value() = default;
-        constexpr numeric_value(long long n, int16_t d);
-
-        long long _n = 0;
-        int16_t _d = 0;
-        friend constexpr numeric_value cp_numeric_value(char32_t cp);
-    };
-
-    constexpr category cp_category(char32_t cp);
-    constexpr script cp_script(char32_t cp);
-    constexpr script_extensions_view cp_script_extensions(char32_t cp);
-    constexpr version cp_age(char32_t cp);
-    constexpr block cp_block(char32_t cp);
-    constexpr bool cp_is_valid(char32_t cp);
-    constexpr bool cp_is_assigned(char32_t cp);
-    constexpr bool cp_is_ascii(char32_t cp);
-    constexpr numeric_value cp_numeric_value(char32_t cp);
-
-    template<script>
-    constexpr bool cp_script_is(char32_t);
-    template<property>
-    constexpr bool cp_property_is(char32_t);
-    template<category>
-    constexpr bool cp_category_is(char32_t);
-
-    namespace detail
-    {
-        enum class binary_prop;
-        constexpr int propnamecomp(std::string_view sa, std::string_view sb);
-        constexpr binary_prop binary_prop_from_string(std::string_view s);
-
-        template<binary_prop p>
-        constexpr bool get_binary_prop(char32_t) = delete;
-
-        constexpr script   script_from_string(std::string_view s);
-        constexpr block    block_from_string(std::string_view s);
-        constexpr version  age_from_string(std::string_view a);
-        constexpr category category_from_string(std::string_view a);
-
-        constexpr bool is_unassigned(category cat);
-        constexpr bool is_unknown(script s);
-        constexpr bool is_unknown(block b);
-        constexpr bool is_unassigned(version v);
-        constexpr bool is_unknown(binary_prop s);
-    }
-}
-
-#endif
-
-namespace notre {
-
-// properties name & value
-
-template <auto... Str> struct property_name { };
-template <auto... Str> struct property_value { };
-
-template <size_t Sz> constexpr std::string_view get_string_view(const char (& arr)[Sz]) noexcept {
-	return std::string_view(arr, Sz);
-}
-
-
-// basic support for binary and type-value properties
-
-template <typename T, T Type> struct binary_property;
-template <typename T, T Type, auto Value> struct property;
-
-template <auto Type> using make_binary_property = binary_property<std::remove_const_t<decltype(Type)>, Type>;
-template <auto Type, auto Value> using make_property = property<std::remove_const_t<decltype(Type)>, Type, Value>;
-
-// unicode TS#18 level 1.2 general_category
-template <uni::detail::binary_prop Property> struct binary_property<uni::detail::binary_prop, Property> {
-	// When case doesn't matter, \p{Lu}, \p{Ll} and \p{Lt} are all letters that have a case, as in PCRE2.
-	static constexpr bool is_one_case = Property == uni::detail::binary_prop_from_string("lu") || Property == uni::detail::binary_prop_from_string("ll") || Property == uni::detail::binary_prop_from_string("lt");
-	static constexpr auto any_case = is_one_case ? uni::detail::binary_prop_from_string("lc") : Property;
-
-	template <typename CharT> inline static constexpr bool match_char(CharT c, const flags & f) noexcept {
-		const auto code = static_cast<char32_t>(static_cast<std::make_unsigned_t<CharT>>(c));
-		return is_case_insensitive(f) ? uni::detail::get_binary_prop<any_case>(code) : uni::detail::get_binary_prop<Property>(code);
-	}
-};
-
-// unicode TS#18 level 1.2.2
-
-enum class property_type {
-	script, script_extension, age, block, unknown
-};
-
-// unicode TS#18 level 1.2.2
-
-template <uni::script Script> struct binary_property<uni::script, Script> {
-	template <typename CharT> inline static constexpr bool match_char(CharT c, const flags &) noexcept {
-		return uni::cp_script(c) == Script;
-	}
-};
-
-template <uni::script Script> struct property<property_type, property_type::script_extension, Script> {
-	template <typename CharT> inline static constexpr bool match_char(CharT c, const flags &) noexcept {
-		for (uni::script sc: uni::cp_script_extensions(c)) {
-			if (sc == Script) return true;
-		}
-		return false;
-	}
-};
-
-template <uni::version Age> struct binary_property<uni::version, Age> {
-	template <typename CharT> inline static constexpr bool match_char(CharT c, const flags &) noexcept {
-		return uni::cp_age(c) <= Age;
-	}
-};
-
-template <uni::block Block> struct binary_property<uni::block, Block> {
-	template <typename CharT> inline static constexpr bool match_char(CharT c, const flags &) noexcept {
-		return uni::cp_block(c) == Block;
-	}
-};
-
-// nonbinary properties
-
-template <typename = void> // Make it always a template as propnamecomp isn't defined yet
-constexpr property_type property_type_from_name(std::string_view str) noexcept {
-	using namespace std::string_view_literals;
-	if (uni::detail::propnamecomp(str, "script"sv) == 0 || uni::detail::propnamecomp(str, "sc"sv) == 0) {
-		return property_type::script;
-	} else if (uni::detail::propnamecomp(str, "script_extension"sv) == 0 || uni::detail::propnamecomp(str, "scx"sv) == 0) {
-		return property_type::script_extension;
-	} else if (uni::detail::propnamecomp(str, "age"sv) == 0) {
-		return property_type::age;
-	} else if (uni::detail::propnamecomp(str, "block"sv) == 0) {
-		return property_type::block;
-	} else {
-		return property_type::unknown;
-	}
-}
-
-template <property_type Property> struct property_type_builder {
-	template <auto... Value> static constexpr auto get() {
-		return ctll::reject{};
-	}
-};
-
-template <auto... Name> struct property_builder {
-	static constexpr char name[sizeof...(Name)]{static_cast<char>(Name)...};
-	static constexpr property_type type = property_type_from_name(get_string_view(name));
-
-	using helper = property_type_builder<type>;
-
-	template <auto... Value> static constexpr auto get() {
-		return helper::template get<Value...>();
-	}
-};
-
-// unicode TS#18 level 1.2.2 script support
-
-template <> struct property_type_builder<property_type::script> {
-	template <auto... Value> static constexpr auto get() {
-		constexpr char value[sizeof...(Value)]{static_cast<char>(Value)...};
-		constexpr auto sc = uni::detail::script_from_string(get_string_view(value));
-		if constexpr (uni::detail::is_unknown(sc)) {
-			return ctll::reject{};
-		} else {
-			return make_binary_property<sc>();
-		}
-	}
-};
-
-template <> struct property_type_builder<property_type::script_extension> {
-	template <auto... Value> static constexpr auto get() {
-		constexpr char value[sizeof...(Value)]{static_cast<char>(Value)...};
-		constexpr auto sc = uni::detail::script_from_string(get_string_view(value));
-		if constexpr (uni::detail::is_unknown(sc)) {
-			return ctll::reject{};
-		} else {
-			return make_property<property_type::script_extension, sc>();
-		}
-	}
-};
-
-template <> struct property_type_builder<property_type::age> {
-	template <auto... Value> static constexpr auto get() {
-		constexpr char value[sizeof...(Value)]{static_cast<char>(Value)...};
-		constexpr auto age = uni::detail::age_from_string(get_string_view(value));
-		if constexpr (uni::detail::is_unassigned(age)) {
-			return ctll::reject{};
-		} else {
-			return make_binary_property<age>();
-		}
-	}
-};
-
-template <> struct property_type_builder<property_type::block> {
-	template <auto... Value> static constexpr auto get() {
-		constexpr char value[sizeof...(Value)]{static_cast<char>(Value)...};
-		constexpr auto block = uni::detail::block_from_string(get_string_view(value));
-		if constexpr (uni::detail::is_unknown(block)) {
-			return ctll::reject{};
-		} else {
-			return make_binary_property<block>();
-		}
-	}
-};
-
-}
-
-#endif
-#ifndef NOTRE__BUILDER__HPP
-#define NOTRE__BUILDER__HPP
-
-
-#ifndef NOTRE_IN_A_MODULE
-#include <climits>
-#endif
-
-// Puts the parts of a pattern together. The parts come from left to right,
-// and groups begin and end around them. A stack of open groups takes the
-// place of recursion, so no pattern can nest too deeply.
-
-namespace notre::detail {
-
-/// Some parts in a row: the numbers of the first and the last one.
-struct row {
-  int first;
-  int last;
-};
-
-inline constexpr row nothing{none, none};
-
-constexpr bool is_same_name(const char32_t *one, const char32_t *other) {
-  while (*one == *other && *one != U'\0') {
-    ++one;
-    ++other;
-  }
-  return *one == *other;
-}
-
-/// A letter as in (?i): what it switches on, and what that switches off.
-struct mode_letter {
-  char32_t letter;
-  unsigned char on;
-  unsigned char off;
-};
-
-inline constexpr mode_letter mode_letters[]{{U'i', folds, keeps_case},
-                                            {U'c', keeps_case, folds},
-                                            {U'm', lines, no_lines},
-                                            {U's', dot_all, dot_line}};
-
-/// A part that names a group, which may come later.
-struct reference {
-  int node;
-  int at; ///< where it is in the text
-};
-
-/// Stands for a group that can't exist.
-inline constexpr int no_group = INT_MAX;
-
-/// A group whose end hasn't come yet.
-struct open_group {
-  part kind; ///< branch when it only groups, as in (?:...)
-  unsigned char traits;
-  unsigned char mode; ///< the mode of what is around it
-  int a;
-  int b;
-  int at;       ///< where it begins in the text
-  int bars;     ///< how many | it has
-  row branches; ///< the branches before the last |
-  row done;     ///< the parts behind that, without the last one
-  row last;     ///< the last part, which a quantifier would repeat
-
-  /// Whether this is a condition that needs a look to decide.
-  constexpr bool waits_for_look() const {
-    return kind == part::test && a == none && b == none &&
-           branches.first == none;
-  }
-};
-
-struct builder : parts {
-  open_group *open;
-  reference *references;
-  int reference_count;
-  int depth;
-  int looks;          ///< how many of the open groups are looks
-  bool goes_back;     ///< the pattern looks at what comes before
-  bool backwards;     ///< the parts come from right to left
-  bool fills;         ///< loops take no empty round
-  unsigned char mode; ///< what (?i) and its like have changed
-
-  constexpr open_group &top() { return open[depth - 1]; }
-
-  /// Makes a part and gives its number.
-  constexpr int make(part kind, int a = none, int b = none, int traits = 0) {
-    const int me = count.nodes++;
-    nodes[me] = {kind, static_cast<unsigned char>(traits), mode, a, b, ~me,
-                 ~me};
-    return me;
-  }
-
-  /// Makes a part that has a row inside.
-  constexpr int enclose(row inside, part kind, int a = none, int b = none,
-                        int traits = 0) {
-    const int me = make(kind, a, b, traits);
-    if (inside.first != none) {
-      nodes[me].first = inside.first;
-      nodes[inside.last].next = ~me;
-    }
-    return me;
-  }
-
-  /// Makes one row of two.
-  constexpr row join(row left, row right) {
-    if (left.first == none) {
-      return right;
-    }
-    if (right.first == none) {
-      return left;
-    }
-    nodes[left.last].next = right.first;
-    return {left.first, right.last};
-  }
-
-  /// Adds some parts, of which the next quantifier repeats all.
-  constexpr void add(row parts) {
-    settle();
-    top().last = parts;
-  }
-
-  constexpr void add(int one) { add(row{one, one}); }
-
-  /// Makes a part and adds it. What comes before it is settled first, because
-  /// a text can only take in the newest part.
-  constexpr void add(part kind, int a = none, int b = none, int traits = 0) {
-    settle();
-    add(make(kind, a, b, traits));
-  }
-
-  /// Adds a part that no quantifier can repeat.
-  constexpr void add_fixed(part kind, int a, int b) {
-    add(kind, a, b);
-    settle();
-  }
-
-  constexpr void add_text(char32_t c) { add(part::text, add_unit(c), 1); }
-
-  /// Adds a set of one item, which had no brackets.
-  constexpr void add_bare_set(set_item item) {
-    const bool negative = item.negative;
-    item.negative = false;
-    add_item(item);
-    add(part::one_of, add_set(count.items - 1, negative, true));
-  }
-
-  /// Changes the mode of what comes next. Gives false when there is no such
-  /// letter.
-  constexpr bool switch_mode(char32_t letter) {
-    for (const mode_letter &one : mode_letters) {
-      if (one.letter == letter) {
-        mode = static_cast<unsigned char>((mode & ~one.off) | one.on);
-        add_fixed(part::mode, static_cast<int>(letter), none);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /// Adds a part that names a group by its number, or by a name.
-  constexpr void refer(part kind, int number, int name, int at) {
-    add(kind, number, name);
-    references[reference_count++] = {top().last.first, at};
-  }
-
-  /// Repeats the last part. Gives false when there is none.
-  constexpr bool repeat(int low, int high, int traits) {
-    const row what = top().last;
-    if (what.first == none) {
-      return false;
-    }
-    const bool is_simple =
-        what.first == what.last && is_character(nodes[what.first]);
-    traits |= (is_simple ? simple : 0) | (fills ? filled : 0);
-    int loop = enclose(what, part::loop, low, high, traits);
-    if ((traits & (possessive | simple)) == possessive) {
-      loop = enclose({loop, loop}, part::atomic, none, none, possessive);
-    }
-    top().last = {loop, loop};
-    settle();
-    return true;
-  }
-
-  constexpr void begin(part kind, int a = none, int b = none, int traits = 0) {
-    if (depth > 0) {
-      settle();
-    }
-    open[depth++] = {kind,    static_cast<unsigned char>(traits),
-                     mode,    a,
-                     b,       0,
-                     0,       nothing,
-                     nothing, nothing};
-    looks += kind == part::look ? 1 : 0;
-    if (kind == part::group && a > count.groups) {
-      count.groups = a;
-    }
-    begin_branch();
-  }
-
-  /// Goes on with the next branch of the group.
-  constexpr void next_branch() {
-    end_branch();
-    ++top().bars;
-    begin_branch();
-  }
-
-  /// Ends the group, adds it to the one around it, and gives its number.
-  constexpr int end() {
-    if (top().bars > 0 || top().kind == part::test) {
-      end_branch();
-    }
-    settle();
-    const open_group group = open[--depth];
-    mode = group.mode;
-    looks -= group.kind == part::look ? 1 : 0;
-    row inside = join(group.branches, group.done);
-    if (group.bars > 0 && group.kind != part::test) {
-      const int either = enclose(inside, part::either);
-      set_around(either);
-      inside = {either, either};
-    }
-    if (group.kind == part::branch) {
-      const int empty =
-          inside.first == none ? make(part::text, count.units, 0) : none;
-      add(inside.first == none ? row{empty, empty} : inside);
-      return none;
-    }
-    const int me = enclose(inside, group.kind, group.a, group.b, group.traits);
-    if (group.kind == part::group) {
-      groups[group.a] = me;
-    } else if (group.kind == part::test) {
-      set_around(me);
-      if (group.a != none || group.b != none) {
-        references[reference_count++] = {me, group.at};
-      }
-    }
-    if (depth == 0) {
-      return me;
-    }
-    if (group.kind == part::look && top().waits_for_look()) {
-      top().branches = {me, me};
-    } else {
-      add(me);
-    }
-    return me;
-  }
-
-  /// Looks for the groups that parts have named. Gives the first reference
-  /// whose group isn't there, or none.
-  constexpr int resolve() {
-    for (int i = 0; i < reference_count; ++i) {
-      node &who = nodes[references[i].node];
-      if (who.b != none) {
-        who.a = find_group(who.b);
-        who.traits |= by_name;
-      }
-      if (!has_group(who.a)) {
-        return i;
-      }
-      who.b = groups[who.a];
-    }
-    return none;
-  }
-
-private:
-  static constexpr bool is_character(const node &one) {
-    return one.kind == part::dot || one.kind == part::one_of ||
-           (one.kind == part::text && one.b == 1);
-  }
-
-  /// Tells the branches of a part, and a look that decides, where they are.
-  constexpr void set_around(int me) {
-    for (int i = nodes[me].first; i >= 0; i = nodes[i].next) {
-      nodes[i].a = me;
-    }
-  }
-
-  constexpr bool has_group(int number) const {
-    return number > 0 && number <= count.groups &&
-           nodes[groups[number]].kind == part::group &&
-           nodes[groups[number]].a == number;
-  }
-
-  /// The number of the group with a name, or no_group.
-  constexpr int find_group(int name) const {
-    for (int number = 1; number <= count.groups; ++number) {
-      const int other = nodes[groups[number]].b;
-      if (other != none && is_same_name(units + other, units + name)) {
-        return number;
-      }
-    }
-    return no_group;
-  }
-
-  /// The last part is complete, because no quantifier has come.
-  constexpr void settle() {
-    open_group &here = top();
-    if (!merge(here.done.last, here.last.first)) {
-      here.done = join(here.done, here.last);
-    }
-    here.last = nothing;
-  }
-
-  /// Makes one text of two, if the second one is the newest part.
-  constexpr bool merge(int left, int right) {
-    if (left == none || right != count.nodes - 1) {
-      return false;
-    }
-    node &before = nodes[left];
-    const node &behind = nodes[right];
-    if (before.kind != part::text || behind.kind != part::text ||
-        before.mode != behind.mode || before.a + before.b != behind.a) {
-      return false;
-    }
-    before.b += behind.b;
-    --count.nodes;
-    return true;
-  }
-
-  /// A branch of a look at what comes before begins with the way back.
-  constexpr void begin_branch() {
-    if (top().kind == part::look && (top().traits & behind) != 0) {
-      add_fixed(part::back, 0, 0);
-      goes_back = true;
-    }
-  }
-
-  constexpr void end_branch() {
-    settle();
-    open_group &here = top();
-    const int branch = enclose(here.done, part::branch);
-    here.branches = join(here.branches, {branch, branch});
-    here.done = nothing;
-  }
-};
-
-} // namespace notre::detail
-
-#endif
-#ifndef NOTRE__ID__HPP
-#define NOTRE__ID__HPP
-
-
-#ifndef NOTRE_IN_A_MODULE
-#include <type_traits>
-#endif
-
-namespace notre {
-
-/// The name of a group, as a type that is made of its characters.
-template <auto... Name> struct id {
-  static constexpr auto name = ctll::fixed_string<sizeof...(Name)>{{Name...}};
-};
-
-template <auto... Left, auto... Right>
-constexpr std::bool_constant<std::is_same_v<id<Left...>, id<Right...>>>
-operator==(id<Left...>, id<Right...>) noexcept {
-  return {};
-}
-
-// Nothing else is equal to a name.
-
-template <auto... Name, typename T>
-constexpr std::false_type operator==(id<Name...>, T) noexcept {
-  return {};
-}
-template <typename T, auto... Name>
-constexpr std::false_type operator==(T, id<Name...>) noexcept {
-  return {};
-}
-
-} // namespace notre
-
-#endif
-#ifndef NOTRE__SETS__HPP
-#define NOTRE__SETS__HPP
-
-
-#ifndef NOTRE_IN_A_MODULE
-#include <type_traits>
-#endif
-
-// Which characters are in the sets of a pattern.
-
-namespace notre::detail {
-
-/// The code of a character. A char that is negative stands for 128 and more.
-template <typename CharT> constexpr char32_t code_of(CharT c) {
-  const auto code = static_cast<std::make_unsigned_t<CharT>>(c);
-  if constexpr (sizeof(code) > sizeof(char32_t)) {
-    return code > 0xFFFFFFFF ? char32_t{0xFFFFFFFF}
-                             : static_cast<char32_t>(code);
-  } else {
-    return static_cast<char32_t>(code);
-  }
-}
-
-/// The same letter in the other case. Only ASCII has cases here.
-constexpr char32_t other_case(char32_t c) {
-  return is_letter(c) ? c ^ 0x20U : c;
-}
-
-constexpr bool is_same(char32_t one, char32_t other, bool folds) {
-  return one == other || (folds && one == other_case(other));
-}
-
-constexpr bool is_in_class(char_class which, char32_t c) {
-  const class_ranges all = ranges_of(which);
-  for (int i = 0; i < all.count; ++i) {
-    if (c >= all.ranges[i].low && c <= all.ranges[i].high) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/// Whether an item names the character, before it is negated.
-constexpr bool names(const set_item &item, char32_t c) {
-  return item.kind == item_kind::range
-             ? c >= item.low && c <= item.high
-             : is_in_class(static_cast<char_class>(item.low), c);
-}
-
-/// Whether an item of a set has the character. When case doesn't matter, the
-/// item is made larger first, and negated then.
-constexpr bool is_in_item(const set_item &item, char32_t c, bool folds) {
-  const bool found =
-      item.kind >= item_kind::property
-          ? item.has(c, folds)
-          : names(item, c) || (folds && names(item, other_case(c)));
-  return found != item.negative;
-}
-
-/// Whether set number me of a pattern has the character.
-constexpr bool is_in_set(const program &code, int me, char32_t c, bool folds) {
-  const char_set &set = code.sets[me];
-  bool found = false;
-  for (int i = set.first; i < set.first + set.count && !found; ++i) {
-    const set_item &item = code.items[i];
-    // Most items are ranges, and calls take long while compiling.
-    found = item.kind == item_kind::range && !folds && !item.negative
-                ? c >= item.low && c <= item.high
-                : is_in_item(item, c, folds);
-  }
-  return found != set.negative;
-}
-
-} // namespace notre::detail
-
-#endif
-
-#ifndef NOTRE_IN_A_MODULE
-#include <climits>
-#include <type_traits>
-#include <utility>
-#endif
-
-// CTRE has a type for every part of a pattern. This makes the types of
-// characters, names and sets from a pattern that was read, and the other way
-// round. P is always a pattern, and I is the number of a part, item or set.
-
-namespace notre::detail {
-
-/// Says which type stands for a value. A list of these works both ways.
-template <auto Value, typename T> struct says {};
-template <auto Value, typename T> T find_type(const says<Value, T> &);
-template <typename T, auto Value>
-constexpr auto find_value(const says<Value, T> &) {
-  return Value;
-}
-template <typename T> constexpr int find_value(...) { return none; }
-template <typename List, auto Value>
-using type_for = decltype(find_type<Value>(List()));
-
-// Characters, sets and names
-
-/// CTRE keeps a character in the smallest type that can hold it.
-template <char32_t C> constexpr auto small_unit() {
-  if constexpr (C <= static_cast<char32_t>(CHAR_MAX)) {
-    return static_cast<char>(C);
-  } else {
-    return C;
-  }
-}
-
-/// The type of a text. When Step is -1 it is read from its last character on.
-template <const auto &P, int First, int Step, int... Is>
-constexpr auto make_text(std::integer_sequence<int, Is...>) {
-  if constexpr (sizeof...(Is) == 0) {
-    return empty{};
-  } else if constexpr (sizeof...(Is) == 1) {
-    return character<small_unit<P.units[First]>()>{};
-  } else {
-    return string<small_unit<P.units[First + Step * Is]>()...>{};
-  }
-}
-
-constexpr int length_of(const char32_t *name) {
-  int length = 0;
-  while (name[length] != U'\0') {
-    ++length;
-  }
-  return length;
-}
-
-template <const auto &P, int First, int... Is>
-constexpr auto make_name(std::integer_sequence<int, Is...>) {
-  return id<small_unit<P.units[First + Is]>()...>{};
-}
-template <const auto &P, int First>
-using name_of = decltype(make_name<P, First>(
-    std::make_integer_sequence<int, length_of(P.units + First)>()));
-
-/// The types of the classes of characters.
-struct class_types : says<char_class::digit, digit_chars>,
-                     says<char_class::word, word_chars>,
-                     says<char_class::space, space_chars>,
-                     says<char_class::horizontal, horizontal_space_chars>,
-                     says<char_class::vertical, vertical_space_chars>,
-                     says<char_class::alnum, alphanum_chars>,
-                     says<char_class::alpha, alpha_chars>,
-                     says<char_class::ascii, ascii_chars>,
-                     says<char_class::blank, enumeration<' ', '\t'>>,
-                     says<char_class::cntrl,
-                          set<char_range<'\x00', '\x1F'>, character<'\x7F'>>>,
-                     says<char_class::graph, char_range<'\x21', '\x7E'>>,
-                     says<char_class::lower, char_range<'a', 'z'>>,
-                     says<char_class::print, char_range<'\x20', '\x7E'>>,
-                     says<char_class::punct, punct_chars>,
-                     says<char_class::upper, char_range<'A', 'Z'>>,
-                     says<char_class::xdigit, xdigit_chars> {};
-
-/// Where the value of a property begins, as in \p{sc=Greek}, or its length.
-constexpr int find_equal_sign(const char32_t *name) {
-  int at = 0;
-  while (name[at] != U'\0' && name[at] != U'=') {
-    ++at;
-  }
-  return at;
-}
-
-template <const auto &P, int First, int... Is>
-constexpr auto binary_property_type(std::integer_sequence<int, Is...>) {
-  constexpr char name[sizeof...(Is)]{static_cast<char>(P.units[First + Is])...};
-  constexpr auto found =
-      uni::detail::binary_prop_from_string(get_string_view(name));
-  if constexpr (uni::detail::is_unknown(found)) {
-    return ctll::reject{};
-  } else {
-    return make_binary_property<found>{};
-  }
-}
-
-template <const auto &P, int First, int... Is, int... Js>
-constexpr auto property_type(std::integer_sequence<int, Is...>,
-                             std::integer_sequence<int, Js...>) {
-  if constexpr (sizeof...(Js) == 0) {
-    return binary_property_type<P, First>(std::integer_sequence<int, Is...>());
-  } else {
-    constexpr int value = First + static_cast<int>(sizeof...(Is)) + 1;
-    return property_builder<small_unit<P.units[First + Is]>()...>::template get<
-        small_unit<P.units[value + Js]>()...>();
-  }
-}
-
-/// The type of a property, or reject when there is none with this name.
-template <const auto &P, int First> constexpr auto make_property_type() {
-  constexpr int length = length_of(P.units + First);
-  constexpr int before = find_equal_sign(P.units + First);
-  constexpr int rest = before < length ? length - before - 1 : 0;
-  return property_type<P, First>(std::make_integer_sequence<int, before>(),
-                                 std::make_integer_sequence<int, rest>());
-}
-
-/// The type of the class that an item names.
-template <const auto &P, int I>
-using item_class =
-    type_for<class_types, static_cast<char_class>(P.items[I].low)>;
-
-template <const auto &P, int I> constexpr auto item_type() {
-  constexpr set_item item = P.items[I];
-  if constexpr (item.kind == item_kind::escape) {
-    using known = item_class<P, I>;
-    return std::conditional_t<item.negative, negative_set<known>, set<known>>{};
-  } else if constexpr (item.kind == item_kind::posix) {
-    using known = item_class<P, I>;
-    return std::conditional_t<item.negative, negate<known>, known>{};
-  } else if constexpr (item.kind == item_kind::property) {
-    using known = decltype(make_property_type<P, static_cast<int>(item.low)>());
-    return std::conditional_t<item.negative, negate<known>, known>{};
-  } else if constexpr (item.negative) {
-    return negative_set<character<small_unit<item.low>()>>{};
-  } else if constexpr (item.low == item.high) {
-    return character<small_unit<item.low>()>{};
-  } else {
-    return char_range<small_unit<item.low>(), small_unit<item.high>()>{};
-  }
-}
-
-/// Adds an item to a set that doesn't have it yet.
-template <typename... Known, typename New>
-constexpr auto operator+(set<Known...>, made_as<New>) {
-  if constexpr ((std::is_same_v<Known, New> || ...)) {
-    return set<Known...>{};
-  } else {
-    return set<Known..., New>{};
-  }
-}
-
-template <typename... Content>
-negative_set<Content...> negative_of(set<Content...>);
-
-template <const auto &P, int First, int... Is>
-constexpr auto items_type(std::integer_sequence<int, Is...>) {
-  return (set<>{} + ... + made_as<decltype(item_type<P, First + Is>())>{});
-}
-
-template <const auto &P, int I> constexpr auto set_type() {
-  constexpr char_set which = P.sets[I];
-  constexpr set_item first = P.items[which.first];
-  if constexpr (which.bare && first.kind == item_kind::escape) {
-    using known = item_class<P, which.first>;
-    return std::conditional_t<which.negative, negative_set<known>,
-                              set<known>>{};
-  } else if constexpr (which.bare && first.kind == item_kind::property) {
-    using known = decltype(item_type<P, which.first>());
-    return std::conditional_t<which.negative, negate<known>, known>{};
-  } else {
-    using known = decltype(items_type<P, which.first>(
-        std::make_integer_sequence<int, which.count>()));
-    if constexpr (which.negative) {
-      return decltype(negative_of(known{})){};
-    } else {
-      return known{};
-    }
-  }
-}
-
-// The other way: from types to the parts of a pattern
-
-template <auto C> constexpr void add_type(builder &out, character<C>) {
-  out.add_text(code_of(C));
-}
-
-template <auto... Cs> constexpr void add_type(builder &out, string<Cs...>) {
-  constexpr int count = sizeof...(Cs);
-  constexpr char32_t text[]{code_of(Cs)..., U'\0'};
-  for (int i = 0; i < count; ++i) {
-    out.add_text(text[out.backwards ? count - 1 - i : i]);
-  }
-}
-
-/// Adds a name and gives its first unit.
-template <auto... Cs> constexpr int add_name(builder &out, id<Cs...>) {
-  const int first = out.count.units;
-  (out.add_unit(code_of(Cs)), ...);
-  out.add_unit(U'\0');
-  return first;
-}
-
-/// Asks a type that has match_char whether it has a character.
-template <typename T> constexpr bool type_has(char32_t c, bool any_case) {
-  flags how;
-  how.case_insensitive = any_case;
-  return T::match_char(c, how);
-}
-
-template <typename T> constexpr void add_items(builder &out, T) {
-  static_assert(MatchesCharacter<T>::template value<char32_t>,
-                "notre: this type is no part of a pattern");
-  out.add_item({item_kind::type, false, 0, 0, type_has<T>});
-}
-template <auto C> constexpr void add_items(builder &out, character<C>) {
-  out.add_item({item_kind::range, false, code_of(C), code_of(C)});
-}
-template <auto A, auto B>
-constexpr void add_items(builder &out, char_range<A, B>) {
-  out.add_item({item_kind::range, false, code_of(A), code_of(B)});
-}
-template <typename... Content>
-constexpr void add_items(builder &out, set<Content...>) {
-  (add_items(out, Content{}), ...);
-}
-template <auto... Cs>
-constexpr void add_items(builder &out, enumeration<Cs...>) {
-  (add_items(out, character<Cs>{}), ...);
-}
-
-/// Makes a set of what some types have, and gives its number.
-template <typename... Content>
-constexpr int make_set(builder &out, bool is_negative, Content... content) {
-  const int first = out.count.items;
-  (add_items(out, content), ...);
-  return out.add_set(first, is_negative, false);
-}
-
-template <typename... Content>
-constexpr void add_type(builder &out, negative_set<Content...>) {
-  out.add(part::one_of, make_set(out, true, Content{}...));
-}
-template <typename... Content>
-constexpr void add_type(builder &out, negate<Content...>) {
-  out.add(part::one_of, make_set(out, true, Content{}...));
-}
-
-} // namespace notre::detail
 
 #endif
 #ifndef NOTRE__READER__HPP
@@ -4600,8 +4538,7 @@ namespace detail {
 template <const auto &P, int I> constexpr bool is_known_item() {
   if constexpr (P.items[I].kind == item_kind::property) {
     constexpr int name = static_cast<int>(P.items[I].low);
-    return !std::is_same_v<decltype(make_property_type<P, name>()),
-                           ctll::reject>;
+    return !std::is_same_v<decltype(make_property_type<P, name>()), reject>;
   } else {
     return true;
   }
@@ -5410,22 +5347,6 @@ template <typename Name> struct ast_node<notre::callout_named<Name>> {
 
 // unicode properties \p{...} (rendered generically; the property enum
 // values do not carry a constexpr-printable name here)
-template <auto... S> struct ast_node<notre::property_name<S...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("property name '");
-		(put_cp(s, static_cast<char32_t>(S)), ...);
-		s.put("'\n");
-	}
-};
-template <auto... S> struct ast_node<notre::property_value<S...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("property value '");
-		(put_cp(s, static_cast<char32_t>(S)), ...);
-		s.put("'\n");
-	}
-};
 template <typename T, T Type> struct ast_node<notre::binary_property<T, Type>> {
 	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
 		line(s, ind, "unicode property \\p{...}");
