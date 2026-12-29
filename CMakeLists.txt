@@ -5,7 +5,7 @@ if(NOTRE_MODULE)
 endif()
 project(
   notre
-  VERSION 3.9.0
+  VERSION 4.0.0
   DESCRIPTION "Regular expressions that the compiler reads, checks and turns into code"
   HOMEPAGE_URL "https://github.com/alexios-angel/notre"
   LANGUAGES CXX)
