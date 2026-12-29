@@ -3,11 +3,12 @@
 #if defined(__cpp_constexpr_dynamic_alloc) && __cpp_constexpr_dynamic_alloc >= 201907L
 
 #include <ctll/function.hpp>
+#include "check.hpp"
 
 int twice(int x) { return 2 * x; }
 
-static_assert(std::is_same_v<ctll::function<int(int)>::result_type, int>);
-static_assert(std::is_invocable_r_v<int, ctll::function<int(int)>, int>);
+CHECK(std::is_same_v<ctll::function<int(int)>::result_type, int>);
+CHECK(std::is_invocable_r_v<int, ctll::function<int(int)>, int>);
 
 // capturing lambda through the deduction guide, in a constant expression
 constexpr auto capture_local() {
@@ -15,16 +16,16 @@ constexpr auto capture_local() {
 	ctll::function f = [&] { return i; };
 	return f();
 }
-static_assert(capture_local() == 42);
+CHECK(capture_local() == 42);
 
 // explicit signature with arguments
-static_assert([] {
+CHECK([] {
 	ctll::function<int(int, int)> f = [](int a, int b) { return a + b; };
 	return f(40, 2);
 }() == 42);
 
 // copies are deep (clone) and independent of the source's lifetime
-static_assert([] {
+CHECK([] {
 	ctll::function<int()> g;
 	{
 		ctll::function<int()> f = [] { return 5; };
@@ -34,7 +35,7 @@ static_assert([] {
 }() == 5);
 
 // move empties the source
-static_assert([] {
+CHECK([] {
 	ctll::function<int()> f = [] { return 7; };
 	ctll::function<int()> g = std::move(f);
 	return g() + (f ? 100 : 0);
@@ -42,13 +43,13 @@ static_assert([] {
 
 // deduction from a function pointer (invocable at runtime only, since
 // twice is not constexpr; construction and emptiness are still constant)
-static_assert([] {
+CHECK([] {
 	ctll::function f = twice;
 	return bool(f);
 }());
 
 // the wrapper owns mutable lambda state
-static_assert([] {
+CHECK([] {
 	ctll::function<int()> counter = [n = 0]() mutable { return ++n; };
 	counter();
 	counter();
@@ -56,7 +57,7 @@ static_assert([] {
 }() == 3);
 
 // member swap, free ADL swap, and emptiness
-static_assert([] {
+CHECK([] {
 	ctll::function<int()> a = [] { return 1; };
 	ctll::function<int()> b;
 	a.swap(b);
@@ -66,7 +67,7 @@ static_assert([] {
 }() == 1);
 
 // copy assignment through a reference (self-assignment safe)
-static_assert([] {
+CHECK([] {
 	ctll::function<int()> f = [] { return 1; };
 	ctll::function<int()> g = [] { return 2; };
 	g = f;
@@ -76,14 +77,14 @@ static_assert([] {
 }() == 11);
 
 // direct assignment from a callable
-static_assert([] {
+CHECK([] {
 	ctll::function<int()> f;
 	f = [] { return 9; };
 	return f();
 }() == 9);
 
 // nullptr: construction, assignment and comparison
-static_assert([] {
+CHECK([] {
 	ctll::function<int()> f = nullptr;
 	bool was_empty = (f == nullptr);
 	f = [] { return 1; };
@@ -93,14 +94,14 @@ static_assert([] {
 }());
 
 // a null function pointer produces an empty function, like std::function
-static_assert([] {
+CHECK([] {
 	int (*null_fn)(int) = nullptr;
 	ctll::function<int(int)> f = null_fn;
 	return f == nullptr;
 }());
 
 // void return type discards the callable's result (INVOKE<R> semantics)
-static_assert([] {
+CHECK([] {
 	int calls = 0;
 	ctll::function<void(int)> f = [&](int x) { calls += x; return calls; };
 	f(40);
@@ -113,7 +114,7 @@ struct widget {
 	int value;
 	constexpr int doubled() const { return 2 * value; }
 };
-static_assert([] {
+CHECK([] {
 	ctll::function<int(const widget &)> m = &widget::doubled;
 	ctll::function<int(const widget &)> d = &widget::value;
 	constexpr widget w{21};
@@ -121,7 +122,7 @@ static_assert([] {
 }() == 63);
 
 // a null member pointer is empty too
-static_assert([] {
+CHECK([] {
 	int (widget::*null_member)() const = nullptr;
 	ctll::function<int(const widget &)> f = null_member;
 	return f == nullptr;
@@ -131,7 +132,7 @@ static_assert([] {
 struct lvalue_only {
 	constexpr int operator()(int x) & { return x + 1; }
 };
-static_assert([] {
+CHECK([] {
 	ctll::function f = lvalue_only{};
 	return f(41);
 }() == 42);
@@ -143,11 +144,10 @@ struct move_only {
 	move_only(const move_only &) = delete;
 	constexpr move_only(move_only &&) = default;
 };
-static_assert([] {
+CHECK([] {
 	ctll::function<int(move_only)> f = [](move_only m) { return m.v; };
 	return f(move_only{42});
 }() == 42);
 
 #endif
 
-void empty_symbol() { }

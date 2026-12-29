@@ -1,6 +1,6 @@
 #include <notre.hpp>
+#include "check.hpp"
 
-void empty_symbol() { }
 
 using namespace notre::test_literals;
 
@@ -26,21 +26,19 @@ template <ctll::fixed_string input> constexpr bool test() {
 
 
 // basics
-static_assert(!NOTRE_TEST("(?)"));
-static_assert(NOTRE_TEST("(?i)"));
-static_assert(NOTRE_TEST("(?ic)"));
-static_assert(NOTRE_TEST("(?icsm)"));
+CHECK(!NOTRE_TEST("(?)"));
+CHECK(NOTRE_TEST("(?i)"));
+CHECK(NOTRE_TEST("(?ic)"));
+CHECK(NOTRE_TEST("(?icsm)"));
 
 // after
-static_assert(NOTRE_TEST("(?i)x"));
-static_assert(NOTRE_TEST("(?ic)x"));
-static_assert(NOTRE_TEST("(?icsm)x"));
+CHECK(NOTRE_TEST("(?i)x"));
+CHECK(NOTRE_TEST("(?ic)x"));
+CHECK(NOTRE_TEST("(?icsm)x"));
 
 // before
-static_assert(NOTRE_TEST("y(?i)"));
-static_assert(NOTRE_TEST("y(?ic)"));
-static_assert(NOTRE_TEST("y(?icsm)"));
+CHECK(NOTRE_TEST("y(?i)"));
+CHECK(NOTRE_TEST("y(?ic)"));
+CHECK(NOTRE_TEST("y(?icsm)"));
 
-static_assert(NOTRE_TEST("(?i)Tom|Sawyer|Huckleberry|Finn"));
-
-
+CHECK(NOTRE_TEST("(?i)Tom|Sawyer|Huckleberry|Finn"));

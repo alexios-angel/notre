@@ -1,13 +1,14 @@
-#include "notre.hpp"
+#include <notre.hpp>
 
-static constexpr inline auto pattern = ctll::fixed_string{"abcdefghijklmnopqrstuvwxy|abcdefghijklmnopqrstuvwxyz|abcdefghijklmnopqrstuvwxyz"};
+#include <string_view>
 
-static constexpr inline auto a = notre::re<pattern>();
+#include "check.hpp"
 
-template <typename T> void identify(T) { }
+// The same long word twice, and a shorter one that is the beginning of both.
+static constexpr inline auto pattern = ctll::fixed_string{
+    "abcdefghijklmnopqrstuvwxy|abcdefghijklmnopqrstuvwxyz|abcdefghijklmnopqrstuvwxyz"};
+static constexpr inline auto matcher = notre::re<pattern>();
 
-void fnc() {
-	identify(a);
-}
-
-
+CHECK(matcher.match("abcdefghijklmnopqrstuvwxy"));
+CHECK(matcher.match("abcdefghijklmnopqrstuvwxyz"));
+CHECK(!matcher.match("abcdefghijklmnopqrstuvwx"));

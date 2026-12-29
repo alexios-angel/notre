@@ -1,7 +1,7 @@
 #include <notre-unicode.hpp>
 #include <string_view>
+#include "check.hpp"
 
-void empty_symbol() { }
 
 using namespace notre::literals;
 using namespace notre::test_literals;
@@ -9,23 +9,23 @@ using namespace std::string_view_literals;
 
 #if NOTRE_CNTTP_COMPILER_CHECK
 
-#define TEST_MATCH(id, pattern, subject) static_assert(notre::match<pattern>(subject))
+#define TEST_MATCH(id, pattern, subject) CHECK(notre::match<pattern>(subject))
 
-#define TEST_SEARCH(id, pattern, subject) static_assert(notre::search<pattern>(subject))
+#define TEST_SEARCH(id, pattern, subject) CHECK(notre::search<pattern>(subject))
 
-#define TEST_NOT_MATCH(id, pattern, subject) static_assert(!notre::match<pattern>(subject))
+#define TEST_NOT_MATCH(id, pattern, subject) CHECK(!notre::match<pattern>(subject))
 
-#define TEST_NOT_SEARCH(id, pattern, subject) static_assert(!notre::search<pattern>(subject))
+#define TEST_NOT_SEARCH(id, pattern, subject) CHECK(!notre::search<pattern>(subject))
 
 #else
 
-#define TEST_MATCH(id, pattern, subject) static constexpr inline auto _ptn ## id = ctll::fixed_string(pattern); static_assert(notre::re<_ptn ## id>().match(subject))
+#define TEST_MATCH(id, pattern, subject) static constexpr inline auto _ptn ## id = ctll::fixed_string(pattern); CHECK(notre::re<_ptn ## id>().match(subject))
 
-#define TEST_SEARCH(id, pattern, subject) static constexpr inline auto _ptn ## id = ctll::fixed_string(pattern); static_assert(notre::re<_ptn ## id>().search(subject))
+#define TEST_SEARCH(id, pattern, subject) static constexpr inline auto _ptn ## id = ctll::fixed_string(pattern); CHECK(notre::re<_ptn ## id>().search(subject))
 
-#define TEST_NOT_MATCH(id, pattern, subject) static constexpr inline auto _ptn ## id = ctll::fixed_string(pattern); static_assert(!notre::re<_ptn ## id>().match(subject))
+#define TEST_NOT_MATCH(id, pattern, subject) static constexpr inline auto _ptn ## id = ctll::fixed_string(pattern); CHECK(!notre::re<_ptn ## id>().match(subject))
 
-#define TEST_NOT_SEARCH(id, pattern, subject) static constexpr inline auto _ptn ## id = ctll::fixed_string(pattern); static_assert(!notre::re<_ptn ## id>().search(subject))
+#define TEST_NOT_SEARCH(id, pattern, subject) static constexpr inline auto _ptn ## id = ctll::fixed_string(pattern); CHECK(!notre::re<_ptn ## id>().search(subject))
 #endif
 
 TEST_MATCH(1, "blabla","blabla");
@@ -304,10 +304,10 @@ TEST_MATCH(283, "[&x]+", "x&x");
 
 #if NOTRE_CNTTP_COMPILER_CHECK
 // captures set inside a subroutine call revert (the call is non-capturing)
-static_assert(notre::match<"([ab]c)(?1)">("acbc"sv).get<1>() == "ac"sv);
-static_assert(notre::match<"((a)(b))(?1)">("abab"sv).get<2>() == "a"sv);
-static_assert(notre::match<"((a)(b))(?1)">("abab"sv).get<3>() == "b"sv);
-static_assert(notre::match<"((?<in>a))(?1)">("aa"sv).get<"in">() == "a"sv);
+CHECK(notre::match<"([ab]c)(?1)">("acbc"sv).get<1>() == "ac"sv);
+CHECK(notre::match<"((a)(b))(?1)">("abab"sv).get<2>() == "a"sv);
+CHECK(notre::match<"((a)(b))(?1)">("abab"sv).get<3>() == "b"sv);
+CHECK(notre::match<"((?<in>a))(?1)">("aa"sv).get<"in">() == "a"sv);
 #endif
 
 // match point reset \K: prefix is required but excluded from the match
@@ -321,13 +321,13 @@ TEST_MATCH(290, "(x\\Ky)z(?1)", "xyzxy"); // \K inside a called group
 
 #if NOTRE_CNTTP_COMPILER_CHECK
 // the reported match starts at the point of the (last executed) \K
-static_assert(notre::search<"foo\\Kbar">("xxfoobarxx"sv).to_view() == "bar"sv);
-static_assert(notre::match<"a\\Kb\\Kc">("abc"sv).to_view() == "c"sv);
-static_assert(notre::match<"(a)\\K(b)">("ab"sv).to_view() == "b"sv);
-static_assert(notre::match<"(a)\\K(b)">("ab"sv).get<1>() == "a"sv); // captures before \K survive
-static_assert(notre::match<"(?:a\\Kb|cd)">("cd"sv).to_view() == "cd"sv); // only the taken path applies
-static_assert(notre::search<"[0-9]+\\K[a-z]+">("123abc"sv).to_view() == "abc"sv);
-static_assert(notre::match<"abc\\K">("abc"sv).to_view().empty());
+CHECK(notre::search<"foo\\Kbar">("xxfoobarxx"sv).to_view() == "bar"sv);
+CHECK(notre::match<"a\\Kb\\Kc">("abc"sv).to_view() == "c"sv);
+CHECK(notre::match<"(a)\\K(b)">("ab"sv).to_view() == "b"sv);
+CHECK(notre::match<"(a)\\K(b)">("ab"sv).get<1>() == "a"sv); // captures before \K survive
+CHECK(notre::match<"(?:a\\Kb|cd)">("cd"sv).to_view() == "cd"sv); // only the taken path applies
+CHECK(notre::search<"[0-9]+\\K[a-z]+">("123abc"sv).to_view() == "abc"sv);
+CHECK(notre::match<"abc\\K">("abc"sv).to_view().empty());
 #endif
 
 // conditional patterns (?(condition)yes|no)
@@ -357,11 +357,11 @@ TEST_NOT_MATCH(313, "(\")?(?(1)[^\"]*\"|[a-z]+)", "\"unterminated");
 
 #if NOTRE_CNTTP_COMPILER_CHECK
 // captures inside conditional branches are real
-static_assert(notre::match<"(a)?(?(1)(x)|(y))">("ax"sv).get<2>() == "x"sv);
-static_assert(notre::match<"(a)?(?(1)(x)|(y))">("y"sv).get<3>() == "y"sv);
+CHECK(notre::match<"(a)?(?(1)(x)|(y))">("ax"sv).get<2>() == "x"sv);
+CHECK(notre::match<"(a)?(?(1)(x)|(y))">("y"sv).get<3>() == "y"sv);
 // a conditional inlined by a subroutine call still reads the original group
-static_assert(notre::match<"(a)?((?(1)x|y))z(?2)">("axzx"sv));
-static_assert(notre::match<"(a)?((?(1)x|y))z(?2)">("yzy"sv));
+CHECK(notre::match<"(a)?((?(1)x|y))z(?2)">("axzx"sv));
+CHECK(notre::match<"(a)?((?(1)x|y))z(?2)">("yzy"sv));
 #endif
 
 // octal escapes: \o{ddd...} and \0 with up to two more digits
@@ -388,12 +388,10 @@ TEST_MATCH(330, "abc", "abc"); // literal c is unaffected
 #if NOTRE_CNTTP_COMPILER_CHECK && defined(__cpp_char8_t)
 // grapheme cluster \X (atomic \P{M}\p{M}* approximation);
 // "e\u0301" is a decomposed e-acute: two code points, one cluster
-static_assert(notre::match<"\\X">(u8"a"sv));
-static_assert(notre::match<"\\X">(u8"e\u0301"sv));
-static_assert(!notre::match<".">(u8"e\u0301"sv)); // unlike the dot
-static_assert(notre::match<"\\X\\X">(u8"e\u0301a"sv));
-static_assert(!notre::match<"\\X">(u8"e\u0301a"sv));
-static_assert(notre::match<"\\X+">(u8"e\u0301a\u0300u\u0308"sv));
+CHECK(notre::match<"\\X">(u8"a"sv));
+CHECK(notre::match<"\\X">(u8"e\u0301"sv));
+CHECK(!notre::match<".">(u8"e\u0301"sv)); // unlike the dot
+CHECK(notre::match<"\\X\\X">(u8"e\u0301a"sv));
+CHECK(!notre::match<"\\X">(u8"e\u0301a"sv));
+CHECK(notre::match<"\\X+">(u8"e\u0301a\u0300u\u0308"sv));
 #endif
-
-

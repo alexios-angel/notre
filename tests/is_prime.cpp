@@ -1,23 +1,20 @@
 #include <notre.hpp>
 
+#include "check.hpp"
+
 static constexpr auto pattern = ctll::fixed_string(".?|(..+?)\\g{1}+");
 
-constexpr bool is_prime(std::string_view input) {
-	return !notre::match<pattern>(input);
-}
+constexpr bool is_prime(std::string_view input) { return !notre::match<pattern>(input); }
 
-int main()
-{
-	static_assert(!is_prime(""));
-	static_assert(!is_prime("a"));
-	static_assert( is_prime("aa"));
-	static_assert( is_prime("aaa"));
-	static_assert(!is_prime("aaaa"));
-	static_assert( is_prime("aaaaa"));
-	static_assert(!is_prime("aaaaaa"));
-	static_assert( is_prime("aaaaaaa"));
-	static_assert(!is_prime("aaaaaaaa"));
-	static_assert(!is_prime("aaaaaaaaa"));
-	static_assert(!is_prime("aaaaaaaaaa"));
-	static_assert( is_prime("aaaaaaaaaaa"));
-}
+CHECK(!is_prime(""));
+CHECK(!is_prime("a"));
+CHECK(is_prime("aa"));
+CHECK(is_prime("aaa"));
+CHECK(!is_prime("aaaa"));
+CHECK(is_prime("aaaaa"));
+CHECK(!is_prime("aaaaaa"));
+CHECK(is_prime("aaaaaaa"));
+CHECK(!is_prime("aaaaaaaa"));
+CHECK(!is_prime("aaaaaaaaa"));
+CHECK(!is_prime("aaaaaaaaaa"));
+CHECK(is_prime("aaaaaaaaaaa"));

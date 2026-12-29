@@ -1,5 +1,6 @@
 #include <notre.hpp>
 #include <string_view>
+#include "check.hpp"
 
 template <typename Subject, typename Pattern> constexpr bool match(Subject input, Pattern) {
 	return notre::regular_expression<Pattern>::match(input);
@@ -15,7 +16,6 @@ template <typename Subject, typename Pattern> constexpr bool starts_with(Subject
 
 using namespace std::string_view_literals;
 
-static_assert(match("ab"sv, notre::plus<notre::select<notre::string<'a','b'>, notre::character<'a'>>>()), "(ab|a)+");
+CHECK(match("ab"sv, notre::plus<notre::select<notre::string<'a','b'>, notre::character<'a'>>>())); // (ab|a)+
 // this will need fix in different branch as this is a long standing problem
 //static_assert(match("ab"sv, notre::plus<notre::select<notre::character<'a'>, notre::string<'a','b'>>>()), "(a|ab)+");
-

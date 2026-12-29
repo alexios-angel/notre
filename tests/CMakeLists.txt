@@ -1,15 +1,25 @@
-file(GLOB test-sources CONFIGURE_DEPENDS *.cpp)
+# Each .cpp file is a test. main.cpp makes a program of it.
+if(NOT NOTRE_MODULE)
+  set(CMAKE_CXX_SCAN_FOR_MODULES OFF) # which takes as long as building the small tests
+endif()
+add_library(notre-test-main STATIC main.cpp)
+target_compile_features(notre-test-main PUBLIC cxx_std_17)
 
-add_custom_target(notre-test)
-
-foreach (source IN LISTS test-sources)
-  get_filename_component(test "${source}" NAME_WE)
-  add_library(notre-test-${test} STATIC EXCLUDE_FROM_ALL ${source})
-  target_link_libraries(notre-test-${test} PRIVATE notre)
-  add_dependencies(notre-test notre-test-${test})
-  
-  target_compile_options(notre-test-${test} PUBLIC "$<$<C_COMPILER_ID:MSVC>:/utf-8>")
-  target_compile_options(notre-test-${test} PUBLIC "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
+file(GLOB sources CONFIGURE_DEPENDS *.cpp)
+list(REMOVE_ITEM sources ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp)
+foreach(source IN LISTS sources)
+  get_filename_component(name ${source} NAME_WE)
+  add_executable(notre-test-${name} ${source})
+  target_link_libraries(notre-test-${name} PRIVATE notre notre-test-main)
+  if(MSVC)
+    target_compile_options(notre-test-${name} PRIVATE /utf-8 /W4 $<$<BOOL:${NOTRE_STRICT}>:/WX>)
+  else()
+    target_compile_options(notre-test-${name} PRIVATE -Wall -Wextra -Wconversion $<$<BOOL:${NOTRE_STRICT}>:-Werror>)
+  endif()
+  # "a+"_notre is an extension that GCC has to be asked for.
+  if(CMAKE_CXX_COMPILER_ID STREQUAL GNU AND CMAKE_CXX_STANDARD EQUAL 17)
+    target_compile_definitions(notre-test-${name} PRIVATE NOTRE_ENABLE_LITERALS)
+  endif()
+  add_test(NAME ${name} COMMAND notre-test-${name})
+  set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 77)
 endforeach()
-
-

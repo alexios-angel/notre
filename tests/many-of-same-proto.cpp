@@ -1,7 +1,7 @@
 #include <notre.hpp>
+#include "check.hpp"
 using namespace notre::test_literals;
 
-void empty_symbol() { }
 
 #if !NOTRE_CNTTP_COMPILER_CHECK
 #define NOTRE_TEST(pattern) static_assert(pattern ## _notre_test)
@@ -3017,3 +3017,9 @@ NOTRE_TEST("(tour|to|tournament)+\ntourna");
 NOTRE_TEST("(tour|to|tournament)+\ntourna");
 NOTRE_TEST("(tour|to|tournament)+\ntourna");
 
+// The same pattern costs the compiler hardly anything the second time.
+#if NOTRE_CNTTP_COMPILER_CHECK
+CHECK(test<"(tour|to|tournament)+\ntourna">());
+#else
+CHECK("(tour|to|tournament)+\ntourna"_notre_test);
+#endif

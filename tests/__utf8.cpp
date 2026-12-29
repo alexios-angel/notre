@@ -1,43 +1,32 @@
 #include <notre/utf8.hpp>
-#include <algorithm>
+
+#include "check.hpp"
 
 #ifdef NOTRE_ENABLE_UTF8_RANGE
 
-#define UNICODE_TEST(a) static_assert(call_test(u8 ##a, U ##a))
-
-constexpr bool call_test(std::u8string_view a, std::u32string_view b) {
-	auto utf = notre::utf8_range(a);
-	
-	auto a_it = utf.begin();
-	auto a_end = utf.end();
-	
-	auto b_it = b.begin();
-	auto b_end = b.end();
-	
-	while (a_it != a_end && b_it != b_end) {
-		if (*a_it != *b_it) return false;
-		++a_it;
-		++b_it;
-	}
-	
-	if (a_it != a_end) return false;
-	if (b_it != b_end) return false;
-	
-	return true;
+constexpr bool same(std::u8string_view encoded, std::u32string_view expected) {
+  auto text = notre::utf8_range(encoded);
+  auto at = text.begin();
+  for (const char32_t letter : expected) {
+    if (at == text.end() || *at != letter)
+      return false;
+    ++at;
+  }
+  return at == text.end();
 }
+
+#define SAME(text) CHECK(same(u8##text, U##text))
+
+SAME("test");
+SAME("ěščř");
+SAME("Г");
+SAME("Гa");
+SAME("Гa😀");
+SAME("Гa😀ᦉ");
+SAME("Гa😀ᦉ🜇aa");
 
 #else
 
-#define UNICODE_TEST(a) do { } while (false)
+CHECK(true); // There is no char8_t to decode.
 
 #endif
-
-int main() {
-	UNICODE_TEST("test");
-	UNICODE_TEST("ěščř");
-	UNICODE_TEST("Г");
-	UNICODE_TEST("Гa");
-	UNICODE_TEST("Гa😀");
-	UNICODE_TEST("Гa😀ᦉ");
-	UNICODE_TEST("Гa😀ᦉ🜇aa");
-}

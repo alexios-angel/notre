@@ -1,13 +1,16 @@
-#include <iostream>
-#include "notre.hpp"
+#include <notre.hpp>
 
-static constexpr auto pattern = ctll::fixed_string{ ".*" };
+#include <string>
 
-int main(void)
-{
-	std::string str{ "a\ta\nc\td" };
-	std::string str2{ notre::re< pattern >().match( str ).get< 0 >() };
-	std::string str3( notre::re< pattern >().match( str ).get< 0 >() );
-	std::cout<<str2.size()<<'\t'<<str2;
-	std::cout<<str3.size()<<'\t'<<str3;
-}  
+#include "check.hpp"
+
+static constexpr auto pattern = ctll::fixed_string{".*"};
+
+static bool converts() {
+  const std::string text{"a\ta\nc\td"};
+  const std::string by_braces{notre::re<pattern>().match(text).get<0>()};
+  const std::string by_parentheses(notre::re<pattern>().match(text).get<0>());
+  return by_braces == text && by_parentheses == text;
+}
+
+CHECK_RUNNING(converts());
