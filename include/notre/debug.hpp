@@ -133,7 +133,8 @@ private:
       return me.b == none ? out.put_all("callout (?C", me.a, ")")
                           : put_name("callout (?C'", me.b, "')");
     case part::mode:
-      return out.put_all("mode switch (?", static_cast<char>(me.a), ")");
+      return out.put_all(me.a > 0 ? "mode switch (?" : "mode switch (?-",
+                         static_cast<char>(me.a > 0 ? me.a : -me.a), ")");
     default:
       return out.put(label_of(me.kind));
     }

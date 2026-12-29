@@ -411,12 +411,15 @@ std::cout << time.get<3>().to_optional_number().value_or(-1) << "\n";           
 | Behind the pattern | In the pattern | What it does |
 |---|---|---|
 | `notre::case_insensitive` (`notre::ci`) | `(?i)` | a is A |
-| `notre::case_sensitive` (`notre::cs`) | `(?c)` | a isn't A, which is the default |
-| `notre::multiline`, or a `multiline_` function | `(?m)` | `^` and `$` match at each line, `.` stops at its end |
-| `notre::singleline` | `(?s)` | the opposite, which is the default |
+| `notre::case_sensitive` (`notre::cs`) | `(?-i)` | a isn't A, which is the default |
+| `notre::multiline`, or a `multiline_` function | `(?m-s)` | `^` and `$` match at each line, `.` stops at its end |
+| `notre::singleline` | `(?s-m)` | the opposite, which is the default |
 | `notre::with_callouts<...>` | | see [Callouts](#callouts) |
+| | `(?n)` | `(...)` is like `(?:...)`. Only groups with a name count |
+| | `(?U)` | `a+` takes few, and `a+?` many |
+| | `(?^)` | puts off `i`, `m`, `s` and `n` |
 
-An option in the pattern counts from there to the end of its group. `(?im)` is both.
+An option in the pattern counts from there to the end of its group. `(?im-s)` puts two on and one off.
 
 </details>
 
@@ -463,7 +466,7 @@ notre reads the syntax of Perl and PCRE2. What it can't read is an error, never 
 
 | Other things | |
 |---|---|
-| `(?i)` `(?m)` `(?s)` `(?c)` `(?im)` | options |
+| `(?i)` `(?m)` `(?s)` `(?n)` `(?U)` `(?-i)` `(?im-s)` `(?^)` | options |
 | `(?#...)` | a comment |
 | `(?C1)` `(?C'name')` | a callout |
 
@@ -693,9 +696,9 @@ What notre doesn't read is an error while compiling, because the pattern uses
 notre starts with the two options `DOTALL` and `DOLLAR_ENDONLY`, so `.` matches a line end and `$` only the very end.
 In multiline mode both are off, and `MULTILINE` is on. A line ends with `\n`, and with nothing else.
 
-**What notre doesn't read:** `(?R)` and `(?0)`, `(?|...)`, `(?i:...)`, `(?-i)`, `(?x)`, `(?J)`, verbs such as
-`(*SKIP)`, `\Q...\E`, `\R`, `\G`, `\C`, `[[:<:]]`, the conditions `(?(R)...)`, callouts with other quotes than `'` and
-`"`, and letters beyond ASCII in the names of groups. Each of them is an error that says so.
+**What notre doesn't read:** `(?R)` and `(?0)`, `(?|...)`, `(?i:...)`, `(?x)`, two groups with one name after `(?J)`,
+verbs such as `(*SKIP)`, `\Q...\E`, `\R`, `\G`, `\C`, `[[:<:]]`, the conditions `(?(R)...)`, callouts with other quotes
+than `'` and `"`, and letters beyond ASCII in the names of groups. Each of them is an error that says so.
 
 **What it does otherwise:**
 

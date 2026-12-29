@@ -797,7 +797,8 @@ enum class part : unsigned char {
   reset,         ///< the match begins here
   callout,       ///< number a, or a name of a units that begins at unit b
   back,          ///< goes a to b characters back, the longest way first
-  mode           ///< the letter a has changed the mode of what comes behind
+  mode           ///< the option with the letter a is on from here on, or off
+                 ///< if that is the letter -a
 };
 
 /// What else there is to say about a part.
@@ -1610,17 +1611,30 @@ constexpr bool is_same_name(const char32_t *one, const char32_t *other) {
   return *one == *other;
 }
 
-/// A letter as in (?i): what it switches on, and what that switches off.
-struct mode_letter {
-  char32_t letter;
-  unsigned char on;
-  unsigned char off;
+/// What options change beyond the bits of mode_bit. No part has to know it.
+enum reader_mode : unsigned short {
+  plain_groups = 0x100, ///< (...) has no number, as if it were (?:...)
+  takes_few = 0x200     ///< a+ is lazy, and a+? isn't
 };
 
+/// The letter of an option: what it switches on, and what that switches off.
+/// Behind a - it is the other way round.
+struct mode_letter {
+  char32_t letter;
+  unsigned short on;
+  unsigned short off;
+};
+
+/// The last three change nothing here: classes such as \d know only ASCII, and
+/// so does (?i), and no two groups can have the same name.
 inline constexpr mode_letter mode_letters[]{{U'i', folds, keeps_case},
-                                            {U'c', keeps_case, folds},
                                             {U'm', lines, no_lines},
-                                            {U's', dot_all, dot_line}};
+                                            {U's', dot_all, dot_line},
+                                            {U'n', plain_groups, 0},
+                                            {U'U', takes_few, 0},
+                                            {U'a', 0, 0},
+                                            {U'r', 0, 0},
+                                            {U'J', 0, 0}};
 
 /// A part that names a group, which may come later.
 struct reference {
@@ -1659,7 +1673,7 @@ inline constexpr int no_group = INT_MAX;
 struct open_group {
   part kind; ///< branch when it only groups, as in (?:...)
   unsigned char traits;
-  unsigned char mode; ///< the mode of what is around it
+  unsigned short mode; ///< the mode of what is around it
   int a;
   int b;
   int at;       ///< where it begins in the text
@@ -1687,14 +1701,19 @@ struct builder : parts {
   bool backwards;       ///< the parts come from right to left
   bool fills;           ///< loops take no empty round
   bool ends_with_place; ///< the last part is about its place, outside a group
-  unsigned char mode;   ///< what (?i) and its like have changed
+  unsigned short mode;  ///< what (?i) and its like have changed
 
   constexpr open_group &top() { return open[depth - 1]; }
 
   /// Makes a part and gives its number.
   constexpr int make(part kind, int a = none, int b = none, int traits = 0) {
     const int me = count.nodes++;
-    nodes[me] = {kind, static_cast<unsigned char>(traits), mode, a, b, ~me,
+    nodes[me] = {kind,
+                 static_cast<unsigned char>(traits),
+                 static_cast<unsigned char>(mode),
+                 a,
+                 b,
+                 ~me,
                  ~me};
     return me;
   }
@@ -1755,13 +1774,12 @@ struct builder : parts {
     add(part::one_of, add_set(count.items - 1, negative, true));
   }
 
-  /// Changes the mode of what comes next. Gives false when there is no such
-  /// letter.
-  constexpr bool switch_mode(char32_t letter) {
+  /// Switches an option on or off for what comes next. Gives false when there
+  /// is no such letter.
+  constexpr bool switch_mode(char32_t letter, bool on) {
     for (const mode_letter &one : mode_letters) {
       if (one.letter == letter) {
-        mode = static_cast<unsigned char>((mode & ~one.off) | one.on);
-        add_fixed(part::mode, static_cast<int>(letter), none);
+        switch_mode(one, on);
         return true;
       }
     }
@@ -1876,6 +1894,15 @@ struct builder : parts {
     return none;
   }
 
+  /// The last part is complete, because no quantifier has come.
+  constexpr void settle() {
+    open_group &here = top();
+    if (!merge(here.done.last, here.last.first)) {
+      here.done = join(here.done, here.last);
+    }
+    here.last = nothing;
+  }
+
   /// The entry of a name, which is empty when no group has it yet. Its place
   /// comes from the letters, so that not all names have to be compared.
   constexpr known_name &find_name(int name) {
@@ -1898,6 +1925,15 @@ private:
            (one.kind == part::text && one.b == 1);
   }
 
+  constexpr void switch_mode(const mode_letter &one, bool on) {
+    const int others = mode & ~(one.on | one.off);
+    mode = static_cast<unsigned short>(others | (on ? one.on : one.off));
+    if (one.off != 0) { // The parts that come next have to know it, too.
+      const int letter = static_cast<int>(one.letter);
+      add_fixed(part::mode, on ? letter : -letter, none);
+    }
+  }
+
   /// Tells the branches of a part, and a look that decides, where they are.
   constexpr void set_around(int me) {
     for (int i = nodes[me].first; i >= 0; i = nodes[i].next) {
@@ -1909,15 +1945,6 @@ private:
     return number > 0 && number <= count.groups &&
            nodes[groups[number]].kind == part::group &&
            nodes[groups[number]].a == number;
-  }
-
-  /// The last part is complete, because no quantifier has come.
-  constexpr void settle() {
-    open_group &here = top();
-    if (!merge(here.done.last, here.last.first)) {
-      here.done = join(here.done, here.last);
-    }
-    here.last = nothing;
   }
 
   /// Makes one text of two, if the second one is the newest part.
@@ -3028,6 +3055,8 @@ struct pcre {
   struct mode_case_sensitive : ctll::action {};
   struct mode_singleline : ctll::action {};
   struct mode_multiline : ctll::action {};
+  struct mode_not_singleline : ctll::action {}; ///< (?-s)
+  struct mode_not_multiline : ctll::action {};  ///< (?-m)
 };
 
 } // namespace notre
@@ -3386,7 +3415,9 @@ protected:
       return in.fail("notre has no verbs such as (*FAIL)");
     }
     if (!in.take(U'?')) {
-      return out.begin(part::group, out.count.groups + 1);
+      return (out.mode & plain_groups) != 0
+                 ? out.begin(part::branch)
+                 : out.begin(part::group, out.count.groups + 1);
     }
     const char32_t kind = in.peek();
     ++in.at;
@@ -3413,7 +3444,7 @@ protected:
       return read_callout();
     default:
       --in.at;
-      return read_call_or_mode();
+      return read_call_or_options();
     }
   }
 
@@ -3448,18 +3479,48 @@ protected:
     refer(part::again, none, read_name(in, out, U')'));
   }
 
-  constexpr void read_call_or_mode() {
+  constexpr void read_call_or_options() {
     const int number = read_group_number();
     if (number != none) {
       in.need(U')', "the number has to end here");
       return refer(part::call, number, none);
     }
-    do {
-      if (!out.switch_mode(in.peek())) {
+    read_options();
+  }
+
+  /// Reads options, as in (?i), (?im-s) or (?^m). Those behind a - go off, and
+  /// a ^ puts off all that can be on, except for U.
+  constexpr void read_options() {
+    if (reads_like_ctre && in.peek() == U')') {
+      return in.fail("an option is missing here");
+    }
+    const bool starts_anew = in.take(U'^');
+    if (starts_anew) {
+      for (const char32_t *letter = U"imsn"; *letter != U'\0'; ++letter) {
+        out.switch_mode(*letter, false);
+      }
+    }
+    for (bool on = true; !in.ended() && in.peek() != U')'; ++in.at) {
+      if (in.peek() == U'-' && on && !starts_anew) {
+        on = false;
+      } else if (!read_option(on)) {
         return in.fail("there is no such group or option");
       }
+    }
+    in.need(U')', "the ) behind the options is missing");
+    out.settle(); // so that no quantifier can come
+  }
+
+  /// Reads the letter of an option. To CTRE, (?c) is what (?-i) is to PCRE2.
+  constexpr bool read_option(bool on) {
+    const char32_t letter = in.peek();
+    const char32_t next = in.peek(1);
+    if (letter == U'a' && (next == U'D' || next == U'P' || next == U'S' ||
+                           next == U'T' || next == U'W')) {
       ++in.at;
-    } while (!in.take(U')'));
+    }
+    return letter == U'c' && on ? out.switch_mode(U'i', false)
+                                : out.switch_mode(letter, on);
   }
 
   /// Reads the rest of (?C), (?C7) or (?C'name').
@@ -3937,7 +3998,10 @@ private:
 
   constexpr void repeat(int low, int high) {
     skip_nothing();
-    const int how = in.take(U'?') ? lazy : in.take(U'+') ? possessive : 0;
+    int how = in.take(U'?') ? lazy : in.take(U'+') ? possessive : 0;
+    if ((out.mode & takes_few) != 0 && how != possessive) {
+      how ^= lazy;
+    }
     const char *const why = "there is nothing to repeat";
     if (out.ends_with_place) {
       in.object(why, in.at - began);
@@ -4369,15 +4433,17 @@ struct made<P, I, Back, part::test>
 
 // Modes
 
-struct mode_types : says<U'i', pcre::mode_case_insensitive>,
-                    says<U'c', pcre::mode_case_sensitive>,
-                    says<U's', pcre::mode_singleline>,
-                    says<U'm', pcre::mode_multiline> {};
+/// The types of options, by their letters.
+struct mode_types : says<+'i', pcre::mode_case_insensitive>,
+                    says<-'i', pcre::mode_case_sensitive>,
+                    says<+'s', pcre::mode_singleline>,
+                    says<-'s', pcre::mode_not_singleline>,
+                    says<+'m', pcre::mode_multiline>,
+                    says<-'m', pcre::mode_not_multiline> {};
 
 template <const auto &P, int I, bool Back>
 struct made<P, I, Back, part::mode>
-    : made_as<mode_switch<
-          type_for<mode_types, static_cast<char32_t>(P.nodes[I].a)>>> {};
+    : made_as<mode_switch<type_for<mode_types, P.nodes[I].a>>> {};
 
 /// CTRE's type for a whole pattern.
 template <const auto &P> using ast = row_inside<P, P.count.nodes - 1, false>;
@@ -4563,7 +4629,9 @@ constexpr void add_type(builder &out, not_boundary<Content...>) {
 }
 template <typename Mode>
 constexpr void add_type(builder &out, mode_switch<Mode>) {
-  out.switch_mode(find_value<Mode>(mode_types()));
+  constexpr int letter = find_value<Mode>(mode_types());
+  constexpr bool on = letter > 0;
+  out.switch_mode(static_cast<char32_t>(on ? letter : -letter), on);
 }
 
 /// What is left are the plain types, and those that match one character.
@@ -5066,7 +5134,8 @@ private:
       return me.b == none ? out.put_all("callout (?C", me.a, ")")
                           : put_name("callout (?C'", me.b, "')");
     case part::mode:
-      return out.put_all("mode switch (?", static_cast<char>(me.a), ")");
+      return out.put_all(me.a > 0 ? "mode switch (?" : "mode switch (?-",
+                         static_cast<char>(me.a > 0 ? me.a : -me.a), ")");
     default:
       return out.put(label_of(me.kind));
     }

@@ -260,15 +260,17 @@ struct made<P, I, Back, part::test>
 
 // Modes
 
-struct mode_types : says<U'i', pcre::mode_case_insensitive>,
-                    says<U'c', pcre::mode_case_sensitive>,
-                    says<U's', pcre::mode_singleline>,
-                    says<U'm', pcre::mode_multiline> {};
+/// The types of options, by their letters.
+struct mode_types : says<+'i', pcre::mode_case_insensitive>,
+                    says<-'i', pcre::mode_case_sensitive>,
+                    says<+'s', pcre::mode_singleline>,
+                    says<-'s', pcre::mode_not_singleline>,
+                    says<+'m', pcre::mode_multiline>,
+                    says<-'m', pcre::mode_not_multiline> {};
 
 template <const auto &P, int I, bool Back>
 struct made<P, I, Back, part::mode>
-    : made_as<mode_switch<
-          type_for<mode_types, static_cast<char32_t>(P.nodes[I].a)>>> {};
+    : made_as<mode_switch<type_for<mode_types, P.nodes[I].a>>> {};
 
 /// CTRE's type for a whole pattern.
 template <const auto &P> using ast = row_inside<P, P.count.nodes - 1, false>;
@@ -454,7 +456,9 @@ constexpr void add_type(builder &out, not_boundary<Content...>) {
 }
 template <typename Mode>
 constexpr void add_type(builder &out, mode_switch<Mode>) {
-  out.switch_mode(find_value<Mode>(mode_types()));
+  constexpr int letter = find_value<Mode>(mode_types());
+  constexpr bool on = letter > 0;
+  out.switch_mode(static_cast<char32_t>(on ? letter : -letter), on);
 }
 
 /// What is left are the plain types, and those that match one character.

@@ -179,6 +179,22 @@ MATCHES("[a\\E-\\E]+", "a-"sv);
 MATCHES("[\\E]a\\E]+", "]a"sv);
 DIFFERS("[^\\E]a]", "]"sv);
 
-// options that stand together
+// options
+CHECK(mistake_in(U"(?)(?-)(?^)(?-i)(?^s)(?aDi)(?a-ir)(?JU-n)a") ==
+      notre::detail::none);
+CHECK(mistake_in(U"(?i-m-s)") == 5);
+CHECK(mistake_in(U"(?^-i)") == 3);
+CHECK(mistake_in(U"(?i^)") == 3);
+CHECK(mistake_in(U"(?aX)") == 3);
+CHECK(mistake_in(U"(?-c)") == 3);
+CHECK(mistake_in(U"(?i") == 3);
+CHECK(mistake_in(U"a(?-i)*") == 6);
+CHECK(mistake_in(U"a(?U)+") == 5);
+MATCHES("(?i)a(?-i)b", "Ab"sv);
+DIFFERS("(?i)a(?-i)b", "AB"sv);
+MATCHES("(?-s)a.(?s).", "ab\n"sv);
+DIFFERS("(?-s)a.(?s).", "a\n\n"sv);
+MATCHES("(?n)(a)(?<b>b)\\1", "abb"sv);
+MATCHES("(?U)(?>(a+))a++b\\1", "aaba"sv);
 MATCHES("(?im)a", "A"sv);
 MATCHES("(?<n>a)\\k{ n }\\g{ 1 }", "aaa"sv);

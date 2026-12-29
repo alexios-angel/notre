@@ -110,7 +110,10 @@ private:
 
   constexpr void repeat(int low, int high) {
     skip_nothing();
-    const int how = in.take(U'?') ? lazy : in.take(U'+') ? possessive : 0;
+    int how = in.take(U'?') ? lazy : in.take(U'+') ? possessive : 0;
+    if ((out.mode & takes_few) != 0 && how != possessive) {
+      how ^= lazy;
+    }
     const char *const why = "there is nothing to repeat";
     if (out.ends_with_place) {
       in.object(why, in.at - began);

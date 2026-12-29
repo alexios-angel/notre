@@ -182,6 +182,27 @@ CHECK(look_for(U"(?i)[a-c]+", "xABCd") == "1,4");
 CHECK(look_for(U"(?i)[[:^lower:]]", "aA1") == "2,3");
 CHECK(look_for(U"(?s).(?m).", "\n\n") == "0,2");
 
+// a - puts off what comes behind it, and a ^ everything
+inline constexpr options any_case{folds, false, false};
+CHECK(look_for(U"(?i)a(?-i)b", "ABAb") == "2,4");
+CHECK(look_for(U"(?-i)a", "Aa", any_case) == "1,2");
+CHECK(look_for(U"a(?-s).", "a\nab") == "2,4");
+CHECK(look_for(U"(?m)a(?-m)$", "a\na") == "2,3");
+CHECK(look_for(U"(?m)a(?i-m)a$", "aa\naA") == "3,5");
+CHECK(look_for(U"(?im)(?^)^a.", "A\nab") == "");
+CHECK(look_for(U"(?^)a.", "A\na\nab", any_case) == "4,6");
+CHECK(look_for(U"(?^s)a.", "a\n") == "0,2");
+
+// options for groups without numbers, and for loops that take few
+CHECK(look_for(U"(?n)(a)(?<b>b)(?-n)(c)", "abc") == "0,3 1,2 2,3");
+CHECK(look_for(U"(?n)(?^)(a)", "a") == "0,1 0,1");
+CHECK(look_for(U"(?U)a+", "aaa") == "0,1");
+CHECK(look_for(U"(?U)a+?", "aaa") == "0,3");
+CHECK(look_for(U"(?U)a{2,}+", "aaa") == "0,3");
+CHECK(look_for(U"(?U)(?^)a+", "aaa") == "0,1");
+CHECK(look_for(U"(?:(?U)a+)a*", "aaa") == "0,3");
+CHECK(look_for(U"(?:(?U)a+)a*?", "aaa") == "0,1");
+
 // what the call asks for
 inline constexpr options to_end{0, true, false};
 inline constexpr options not_empty{0, false, true};

@@ -36,7 +36,8 @@ enum class part : unsigned char {
   reset,         ///< the match begins here
   callout,       ///< number a, or a name of a units that begins at unit b
   back,          ///< goes a to b characters back, the longest way first
-  mode           ///< the letter a has changed the mode of what comes behind
+  mode           ///< the option with the letter a is on from here on, or off
+                 ///< if that is the letter -a
 };
 
 /// What else there is to say about a part.

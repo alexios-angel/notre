@@ -89,7 +89,9 @@ protected:
       return in.fail("notre has no verbs such as (*FAIL)");
     }
     if (!in.take(U'?')) {
-      return out.begin(part::group, out.count.groups + 1);
+      return (out.mode & plain_groups) != 0
+                 ? out.begin(part::branch)
+                 : out.begin(part::group, out.count.groups + 1);
     }
     const char32_t kind = in.peek();
     ++in.at;
@@ -116,7 +118,7 @@ protected:
       return read_callout();
     default:
       --in.at;
-      return read_call_or_mode();
+      return read_call_or_options();
     }
   }
 
@@ -151,18 +153,48 @@ protected:
     refer(part::again, none, read_name(in, out, U')'));
   }
 
-  constexpr void read_call_or_mode() {
+  constexpr void read_call_or_options() {
     const int number = read_group_number();
     if (number != none) {
       in.need(U')', "the number has to end here");
       return refer(part::call, number, none);
     }
-    do {
-      if (!out.switch_mode(in.peek())) {
+    read_options();
+  }
+
+  /// Reads options, as in (?i), (?im-s) or (?^m). Those behind a - go off, and
+  /// a ^ puts off all that can be on, except for U.
+  constexpr void read_options() {
+    if (reads_like_ctre && in.peek() == U')') {
+      return in.fail("an option is missing here");
+    }
+    const bool starts_anew = in.take(U'^');
+    if (starts_anew) {
+      for (const char32_t *letter = U"imsn"; *letter != U'\0'; ++letter) {
+        out.switch_mode(*letter, false);
+      }
+    }
+    for (bool on = true; !in.ended() && in.peek() != U')'; ++in.at) {
+      if (in.peek() == U'-' && on && !starts_anew) {
+        on = false;
+      } else if (!read_option(on)) {
         return in.fail("there is no such group or option");
       }
+    }
+    in.need(U')', "the ) behind the options is missing");
+    out.settle(); // so that no quantifier can come
+  }
+
+  /// Reads the letter of an option. To CTRE, (?c) is what (?-i) is to PCRE2.
+  constexpr bool read_option(bool on) {
+    const char32_t letter = in.peek();
+    const char32_t next = in.peek(1);
+    if (letter == U'a' && (next == U'D' || next == U'P' || next == U'S' ||
+                           next == U'T' || next == U'W')) {
       ++in.at;
-    } while (!in.take(U')'));
+    }
+    return letter == U'c' && on ? out.switch_mode(U'i', false)
+                                : out.switch_mode(letter, on);
   }
 
   /// Reads the rest of (?C), (?C7) or (?C'name').

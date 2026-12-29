@@ -57,6 +57,9 @@ CHECK(stays<sequence<assert_subject_begin, assert_line_begin, word_boundary>>);
 CHECK(stays<sequence<assert_subject_end, assert_line_end, not_word_boundary>>);
 CHECK(stays<sequence<assert_subject_end_line, match_point_reset, a>>);
 CHECK(stays<sequence<mode_switch<pcre::mode_case_insensitive>, a>>);
+CHECK(stays<sequence<mode_switch<pcre::mode_case_sensitive>, a>>);
+CHECK(stays<sequence<mode_switch<pcre::mode_not_singleline>, any,
+                     mode_switch<pcre::mode_not_multiline>>>);
 CHECK(stays<sequence<callout_numbered<7>, a, callout_named<name>>>);
 
 // groups that aren't there

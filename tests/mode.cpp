@@ -25,7 +25,7 @@ template <ctll::fixed_string input> constexpr bool test() {
 #endif
 
 // basics
-CHECK(!NOTRE_TEST("(?)"));
+CHECK(NOTRE_TEST("(?)")); // as in PCRE2; CTRE refuses it
 CHECK(NOTRE_TEST("(?i)"));
 CHECK(NOTRE_TEST("(?ic)"));
 CHECK(NOTRE_TEST("(?icsm)"));

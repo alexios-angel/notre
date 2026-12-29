@@ -11,6 +11,8 @@ struct pcre {
   struct mode_case_sensitive : ctll::action {};
   struct mode_singleline : ctll::action {};
   struct mode_multiline : ctll::action {};
+  struct mode_not_singleline : ctll::action {}; ///< (?-s)
+  struct mode_not_multiline : ctll::action {};  ///< (?-m)
 };
 
 } // namespace notre
