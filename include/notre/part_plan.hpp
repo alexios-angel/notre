@@ -47,6 +47,13 @@ constexpr bool keeps_first_way(const node &me) {
          (me.kind == part::loop && (me.traits & possessive) != 0);
 }
 
+/// Whether all that a loop repeats is one character.
+constexpr bool is_over_single(const node &me, const node *nodes,
+                              const part_plan *plans) {
+  return me.kind == part::loop && me.first >= 0 && nodes[me.first].next < 0 &&
+         plans[me.first].is_single;
+}
+
 /// The set of one character, and of its other case when that is the same.
 constexpr next_set set_of(char32_t c, bool any_case) {
   next_set one{};

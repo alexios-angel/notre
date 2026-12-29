@@ -27,6 +27,10 @@ CHECK(way_of(U"(?:cat|dog|)s") == way::only);
 CHECK(way_of(U"(?:cat|dog|)d") == way::first);
 CHECK(way_of(U"(\\w+)\\s+(\\w+)=") == way::only);
 
+// Another loop would only take again what the first one gives back.
+CHECK(way_of(U"[0-9]+\\.?[0-9]*(?:e[0-9]+)?", true) == way::only);
+CHECK(way_of(U"[0-9]+\\.?[0-9]*[0-9e]", true) == way::first);
+
 // A few characters decide.
 CHECK(way_of(U"(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]\\d|\\d)\\.") == way::only);
 CHECK(way_of(U"(?:POST|PUT|PATCH) ") == way::only);

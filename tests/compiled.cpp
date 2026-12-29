@@ -129,6 +129,24 @@ CHECK(find<"(a{0,1}?)(a?)b">("ab") == "0,2 0,0 0,1");
 CHECK(find<"(a?)(ab)?b">("ab") == "0,2 0,1 -");
 CHECK(find<"(?:(a)?b)?c">("ac") == "1,2 -");
 
+// what the first loop gives back, the second one would only take again
+CHECK(find<"[0-9]+\\.?[0-9]*(x?)">("x12.34x") == "1,7 6,7");
+CHECK(find<"[0-9]+\\.?[0-9]*$">("12.x34") == "4,6");
+CHECK(find<"[0-9]+\\.?[0-9]*x">("12.3412x") == "0,8");
+CHECK(find<"[0-9]{1,2}(?:a|b)*[0-9]{0,2}$">("12345ab678") == "7,10");
+CHECK(find<"[0-9]+[a-z0-9]*-">("12ab-") == "0,5");
+CHECK(find<"\\s*,?\\s*(,?)">("  , ,") == "0,5 4,5");
+
+// and here it would not
+CHECK(find<"^[0-9]+?x?[0-9]*(x?)$">("12x") == "0,3 2,3");
+CHECK(find<"[0-9]+\\.?[0-9]+x">("12x") == "0,3");
+CHECK(find<"[0-9]+(?:1x)?[0-9]*$">("21x3") == "0,4");
+CHECK(find<"[0-9]+\\.?[0-9]*5x">("125x") == "0,4");
+CHECK(find<"[0-9]+(1x)?[0-9]*$">("21x3") == "0,4 1,3");
+CHECK(find<"[0-9]+\\.?([0-9]*)x\\1">("12x2") == "0,3 2,2");
+CHECK(find<"[0-9]{1,2}[0-9a-z]{0,2}+[ab]">("12abx") == "0,4");
+CHECK(find<"[0-9]+(?:,[0-9])*+[0-9]*,3-">("12,3-") == "0,5");
+
 // atomic groups and possessive loops keep what they took
 CHECK(find<"(?>a+)ab">("aaab") == "");
 CHECK(find<"a++b">("aaab") == "0,4");

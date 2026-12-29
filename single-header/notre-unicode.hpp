@@ -6940,6 +6940,13 @@ constexpr bool keeps_first_way(const node &me) {
          (me.kind == part::loop && (me.traits & possessive) != 0);
 }
 
+/// Whether all that a loop repeats is one character.
+constexpr bool is_over_single(const node &me, const node *nodes,
+                              const part_plan *plans) {
+  return me.kind == part::loop && me.first >= 0 && nodes[me.first].next < 0 &&
+         plans[me.first].is_single;
+}
+
 /// The set of one character, and of its other case when that is the same.
 constexpr next_set set_of(char32_t c, bool any_case) {
   next_set one{};
@@ -7444,9 +7451,33 @@ private:
     }
     const bool is_decided =
         me.a == me.b || (me.traits & possessive) != 0 || my.is_sure ||
+        is_followed_up(i) ||
         (!one.can_be_empty() &&
          (!one.begins.meets(my.behind) || !ways.round_may_be_wrong(i)));
     return is_decided ? way::only : way::several;
+  }
+
+  /// Whether another loop behind this one would only take again what this one
+  /// gives back, as in [0-9]+\.?[0-9]*, and get to the same places.
+  constexpr bool is_followed_up(int i) const {
+    const node &me = code.nodes[i];
+    if (!is_over_single(me, code.nodes, plans) || (me.traits & lazy) != 0) {
+      return false;
+    }
+    const next_set &mine = plans[me.first].begins;
+    int k = me.next;
+    while (is_optional(k) && !plans[k].begins.meets(mine)) {
+      k = code.nodes[k].next;
+    }
+    return is_optional(k) && !plans[k].behind.meets(mine) &&
+           is_over_single(code.nodes[k], code.nodes, plans);
+  }
+
+  /// Whether a part is a loop that can take any number of rounds up to its
+  /// limit, or none.
+  constexpr bool is_optional(int i) const {
+    return i >= 0 && code.nodes[i].kind == part::loop && code.nodes[i].a == 0 &&
+           (code.nodes[i].traits & possessive) == 0;
   }
 
   constexpr way choose_either(int i) {
