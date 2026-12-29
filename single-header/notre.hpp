@@ -5243,8 +5243,8 @@ constexpr std::string_view label_of(part kind) {
       {part::subject_end, "anchor \\z (subject end)"},
       {part::search_begin, "anchor \\G (search begin)"},
       {part::last_line_end, "anchor \\Z (subject end, before a final newline)"},
-      {part::line_begin, "anchor ^ (line begin)"},
-      {part::line_end, "anchor $ (line end)"},
+      {part::line_begin, "anchor ^ (begin, or of a line in multiline mode)"},
+      {part::line_end, "anchor $ (end, or of a line in multiline mode)"},
       {part::define, "define (?(DEFINE)...)"},
       {part::reset, "match reset \\K"},
   };

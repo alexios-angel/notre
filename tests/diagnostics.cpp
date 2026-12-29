@@ -82,9 +82,11 @@ CHECK(notre::debug::dump_ast<"(?<yr>[0-9]+)">().find("capture #1 <yr>") !=
       std::string_view::npos);
 CHECK(notre::debug::dump_ast<"(a)\\1">().find("back-reference \\1") !=
       std::string_view::npos);
-CHECK(notre::debug::dump_ast<"^ab$">().find("anchor ^ (line begin)") !=
+CHECK(notre::debug::dump_ast<"^ab$">().find(
+          "anchor ^ (begin, or of a line in multiline mode)") !=
       std::string_view::npos);
-CHECK(notre::debug::dump_ast<"^ab$">().find("anchor $ (line end)") !=
+CHECK(notre::debug::dump_ast<"^ab$">().find(
+          "anchor $ (end, or of a line in multiline mode)") !=
       std::string_view::npos);
 CHECK(notre::debug::dump_ast<"(?=x)">().find("lookahead (?=...)") !=
       std::string_view::npos);
@@ -234,7 +236,7 @@ CHECK_TREE(nothing, "empty\n");
 static constexpr ctll::fixed_string sets =
     "^(?<y>[^-a-c\\d[:^alpha:]\\P{L}\\n]{2,}?)$";
 CHECK_TREE(sets, "sequence\n"
-                 "  anchor ^ (line begin)\n"
+                 "  anchor ^ (begin, or of a line in multiline mode)\n"
                  "  capture #1 <y>\n"
                  "    {2,} (at least 2) lazy\n"
                  "      negated set [^...]\n"
@@ -244,7 +246,7 @@ CHECK_TREE(sets, "sequence\n"
                  "        [:^alpha:]\n"
                  "        \\P{L}\n"
                  "        character '\\n'\n"
-                 "  anchor $ (line end)\n");
+                 "  anchor $ (end, or of a line in multiline mode)\n");
 static constexpr ctll::fixed_string branches = "(?:ab|c.|)++(?i)\\W\\N\\p{Lu}";
 CHECK_TREE(branches, "sequence\n"
                      "  + (one or more) possessive\n"
