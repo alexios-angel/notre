@@ -138,7 +138,7 @@ def literal(data: bytes) -> str:
         if 32 <= byte < 127 and chr(byte) not in '"\\?':
             line += chr(byte)
         else:
-            line += f"\\{byte:o}" if ends or chr(following) not in "01234567" else f"\\{byte:03o}"
+            line += f"\\{byte:o}" if ends or chr(following) not in "0123456789" else f"\\{byte:03o}"
         if ends:
             lines, line = [*lines, line], ""
     return "\n".join(f'    "{line}"' for line in [*lines, line])

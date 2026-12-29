@@ -177,8 +177,10 @@ protected:
   /// Reads options, as in (?i), (?im-s) or (?^m). Those behind a - go off, and
   /// a ^ puts off all that can be on, except for U.
   constexpr void read_options() {
-    if (reads_like_ctre && in.peek() == U')') {
-      return in.fail("an option is missing here");
+    if constexpr (reads_like_ctre) {
+      if (in.peek() == U')') {
+        return in.fail("an option is missing here");
+      }
     }
     const bool starts_anew = in.take(U'^');
     if (starts_anew) {
