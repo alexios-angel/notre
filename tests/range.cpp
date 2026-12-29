@@ -122,6 +122,8 @@ CHECK(all<"\\b">("ab c") == "[][][][]");
 CHECK(all<"$|a">("aa") == "[a][a][]");
 CHECK(all<"|a">("aa") == "[][a][][a][]");
 CHECK(all<"a\\K">("aa") == "[][]");
+CHECK(all<"(?(DEFINE)(a\\K))(?=(?1))a?">("aa") == "[][]");
+CHECK(all<"(?(DEFINE)(a\\K))(?=(?1))">("a") == "");
 CHECK(all<"(?<=a)">("aba") == "[][]");
 CHECK(all<"^a|b">("aab") == "[a][b]");
 CHECK(all<"x">("ab") == "");

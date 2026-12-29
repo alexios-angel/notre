@@ -163,6 +163,15 @@ CHECK(look_for(U"a\\K", "aa") == "1,1");
 CHECK(look_for(U"(?:a\\K)*b", "aab") == "2,3");
 CHECK(look_for(U"a\\Kb|ac", "ac") == "0,2");
 
+// even beyond the end of a look that calls such a group. PCRE2 gives an error
+// where the match would end before it begins.
+CHECK(look_for(U"(?(DEFINE)(\\K))x(?=(?1))ab", "xab") == "1,3 -");
+CHECK(look_for(U"(?(DEFINE)(a\\K))(?=(?1))ab", "ab") == "1,2 -");
+CHECK(look_for(U"(?(DEFINE)(a\\K))(?!(?1))b", "ab") == "1,2 -");
+CHECK(look_for(U"(ab\\K)(?=(?1)|c)", "abc") == "2,2 0,2");
+CHECK(look_for(U"(ab\\K)(?=(?1)|c)", "abab") == "");
+CHECK(look_for(U"(?(DEFINE)(ab\\K))(?=(?1))a", "ab") == "");
+
 // modes hold up to the end of their group
 CHECK(look_for(U"(?i)AB", "ab") == "0,2");
 CHECK(look_for(U"a(?i)B|c", "C") == "0,1");

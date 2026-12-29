@@ -345,6 +345,9 @@ private:
     if (how.not_empty && here == whole.at && here == text.from) {
       return failed;
     }
+    if (!text.is_in_order(whole.at, here)) {
+      return failed; // A look has called a \K, and the match ends before that.
+    }
     whole.end = here;
     whole.n = 1;
     return matched;

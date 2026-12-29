@@ -115,6 +115,18 @@ template <typename It, typename End> struct subject {
     }
   }
 
+  /// Whether the second place is the first one or comes behind it.
+  constexpr bool is_in_order(It first, const It &second) const {
+    if constexpr (has_places) {
+      return place_of(first) <= place_of(second);
+    } else {
+      while (first != second && first != end) {
+        ++first;
+      }
+      return first == second;
+    }
+  }
+
   /// Goes one character back, but never beyond the begin of the text.
   constexpr void step_back(It &at) const {
     if constexpr (is_utf8<It>) {

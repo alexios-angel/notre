@@ -160,6 +160,18 @@ static bool copies() {
 
 CHECK_RUNNING(copies());
 
+// Nor can one see at once which of two places in it comes first. This match
+// would end before it begins.
+static constexpr auto beyond =
+    ctll::fixed_string("(?(DEFINE)(ab\\K))(?=(?1))a|b");
+
+static bool is_in_order() {
+  const std::list<char> list{'a', 'b'};
+  return notre::search<beyond>(list).to_string() == "b";
+}
+
+CHECK_RUNNING(is_in_order());
+
 // A result is made for one kind of iterator and number of groups, and is as
 // simple to copy as its iterators.
 using result = decltype(notre::match<pattern>(std::string_view()));
