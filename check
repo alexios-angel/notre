@@ -1,0 +1,8 @@
+#!/bin/sh -ex
+# Everything that CI checks with one compiler. Mend the format first with the same command and -i.
+# GCC's sanitizer refuses constant expressions that compare a function with null, so this is for clang.
+export CXX="${CXX:-clang++}"
+clang-format --dry-run --Werror $(git ls-files '*.cpp' '*.cppm' '*.hpp')
+tools/single_header.py --check
+$CXX -std=c++20 -fsyntax-only -I single-header tests/_unicode.cpp
+cmake --workflow --preset debug

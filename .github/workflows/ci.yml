@@ -1,0 +1,122 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+env:
+  NOTRE_OPTIONS: -G Ninja -DNOTRE_BUILD_TESTS=ON -DNOTRE_STRICT=ON
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: sudo apt-get update && sudo apt-get install --yes ninja-build clang clang-format
+      - run: ./check
+
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        cxx:
+          - g++-9
+          - g++-10
+          - g++-11
+          - g++-12
+          - g++-13
+          - g++-14
+          - clang++-14
+          - clang++-15
+          - clang++-16
+          - clang++-17
+          - clang++-18
+          - clang++-19
+          - clang++-20
+          - clang++-14 -stdlib=libc++
+          - clang++-15 -stdlib=libc++
+          - clang++-16 -stdlib=libc++
+          - clang++-17 -stdlib=libc++
+          - clang++-18 -stdlib=libc++
+          - clang++-19 -stdlib=libc++
+          - clang++-20 -stdlib=libc++
+    name: ${{ matrix.cxx }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          compiler=${CXX%% *} version=${compiler##*-}
+          case $CXX in
+          g++*) packages=$compiler ;;
+          *libc++) packages="clang-$version libc++-$version-dev libc++abi-$version-dev" ;;
+          *) packages=clang-$version ;;
+          esac
+          sudo apt-get update && sudo apt-get install --yes ninja-build $packages
+      - run: &both-standards |
+          for standard in 17 20; do
+            cmake -B build/$standard $NOTRE_OPTIONS -DNOTRE_CXX_STANDARD=$standard -DCMAKE_CXX_STANDARD=$standard
+            cmake --build build/$standard
+            ctest --test-dir build/$standard --output-on-failure
+          done
+
+  newest:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: gcc
+            cxx: bin/g++-16
+          - package: llvm
+            cxx: opt/llvm/bin/clang++
+    name: the newest ${{ matrix.package }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CXX: /home/linuxbrew/.linuxbrew/${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install --yes ninja-build
+      - run: /home/linuxbrew/.linuxbrew/bin/brew install ${{ matrix.package }}
+      - run: *both-standards
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        macos: [14, 15, 26]
+    name: AppleClang on macOS ${{ matrix.macos }}
+    runs-on: macos-${{ matrix.macos }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: command -v ninja || brew install ninja
+      - run: *both-standards
+
+  msvc:
+    strategy:
+      fail-fast: false
+      matrix:
+        toolset: ["14.29", "14.4"]
+    name: MSVC ${{ matrix.toolset }}
+    runs-on: windows-2022
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=${{ matrix.toolset }}
+          cmake -B build %NOTRE_OPTIONS% -DNOTRE_CXX_STANDARD=20 -DCMAKE_CXX_STANDARD=20 -DCMAKE_CXX_COMPILER=cl && cmake --build build -- -k 0 && ctest --test-dir build --output-on-failure
