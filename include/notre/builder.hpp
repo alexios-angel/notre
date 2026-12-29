@@ -4,7 +4,7 @@
 #include "pattern.hpp"
 
 #ifndef NOTRE_IN_A_MODULE
-#include <limits>
+#include <climits>
 #endif
 
 // Puts the parts of a pattern together. The parts come from left to right,
@@ -48,7 +48,7 @@ struct reference {
 };
 
 /// Stands for a group that can't exist.
-inline constexpr int no_group = (std::numeric_limits<int>::max)();
+inline constexpr int no_group = INT_MAX;
 
 /// A group whose end hasn't come yet.
 struct open_group {

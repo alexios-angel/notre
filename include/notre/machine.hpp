@@ -7,7 +7,7 @@
 #include "subject.hpp"
 
 #ifndef NOTRE_IN_A_MODULE
-#include <limits>
+#include <climits>
 #endif
 
 // Matches a pattern by walking through its parts. This is what decides what a
@@ -45,7 +45,7 @@ template <typename Text, typename Callouts> class machine {
   using reg = slot<iterator>;
 
   /// Goes back instead of going on.
-  static constexpr int failed = (std::numeric_limits<int>::max)();
+  static constexpr int failed = INT_MAX;
   static constexpr int matched = failed - 1;
 
   /// Stands for the rounds of a loop that has tried everything from a place.

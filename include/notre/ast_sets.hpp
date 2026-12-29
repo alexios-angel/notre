@@ -8,6 +8,7 @@
 #include "sets.hpp"
 
 #ifndef NOTRE_IN_A_MODULE
+#include <climits>
 #include <type_traits>
 #include <utility>
 #endif
@@ -33,8 +34,7 @@ using type_for = decltype(find_type<Value>(List()));
 
 /// CTRE keeps a character in the smallest type that can hold it.
 template <char32_t C> constexpr auto small_unit() {
-  if constexpr (C <=
-                static_cast<char32_t>((std::numeric_limits<char>::max)())) {
+  if constexpr (C <= static_cast<char32_t>(CHAR_MAX)) {
     return static_cast<char>(C);
   } else {
     return C;

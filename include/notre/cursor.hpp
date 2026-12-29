@@ -4,7 +4,7 @@
 #include "pattern.hpp"
 
 #ifndef NOTRE_IN_A_MODULE
-#include <limits>
+#include <climits>
 #endif
 
 // The small things that the text of a pattern is made of: numbers, names, and
@@ -56,7 +56,7 @@ struct cursor {
 /// Reads digits. Gives the largest int for what is too large, and none when
 /// there is no digit.
 constexpr int read_number(cursor &in, int base = 10, int digits = 0x1000000) {
-  constexpr int most = (std::numeric_limits<int>::max)();
+  constexpr int most = INT_MAX;
   int value = none;
   for (; digits > 0; --digits) {
     const int digit = static_cast<int>(digit_value(in.peek()));

@@ -4,7 +4,7 @@
 #include "pattern.hpp"
 
 #ifndef NOTRE_IN_A_MODULE
-#include <limits>
+#include <climits>
 #endif
 
 // How many characters the parts of a pattern can match. A look at what comes
@@ -20,7 +20,7 @@ struct length {
 
 inline constexpr length no_length{0, 0};
 inline constexpr length any_length{0, none};
-inline constexpr int longest = (std::numeric_limits<int>::max)();
+inline constexpr int longest = INT_MAX;
 
 /// A row of two is as long as both. Sums that are too large stay at the limit.
 constexpr length operator+(length one, length other) {

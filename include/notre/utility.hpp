@@ -3,6 +3,13 @@
 
 #include "../ctll/utilities.hpp"
 
+#ifndef NOTRE_IN_A_MODULE
+// This has all that is needed for iterators in every standard library. The
+// header <iterator> has streams, too, which cost a compiler a twelfth of all
+// the time that it needs for this library.
+#include <string_view>
+#endif
+
 #define NOTRE_CNTTP_COMPILER_CHECK CTLL_CNTTP_COMPILER_CHECK
 
 #ifdef NOTRE_IN_A_MODULE

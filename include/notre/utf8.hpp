@@ -6,7 +6,6 @@
 #include "utility.hpp"
 #ifndef NOTRE_IN_A_MODULE
 #include <string_view>
-#include <iterator>
 #endif
 
 #if defined(__cpp_char8_t) &&__cpp_lib_char8_t >= 201811L

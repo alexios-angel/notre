@@ -8,7 +8,6 @@
 
 #ifndef NOTRE_IN_A_MODULE
 #include <cstddef>
-#include <iterator>
 #include <string_view>
 #include <type_traits>
 #endif

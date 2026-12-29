@@ -1041,7 +1041,7 @@ CTLL_EXPORT template <typename Traits, size_t N> std::basic_ostream<char, Traits
 #endif
 
 #ifndef CTLL_IN_A_MODULE
-#include <limits>
+#include <climits>
 #include <type_traits>
 #include <utility>
 #endif
@@ -1119,8 +1119,7 @@ struct parser {
   template <size_t Pos> static constexpr auto get_current_term() noexcept {
     if constexpr (Pos < input.size()) {
       constexpr auto value = input[Pos];
-      if constexpr (value <= static_cast<decltype(value)>(
-                                 (std::numeric_limits<char>::max)())) {
+      if constexpr (value <= static_cast<decltype(value)>(CHAR_MAX)) {
         return term<static_cast<char>(value)>{};
       } else {
         return term<value>{};
@@ -1137,8 +1136,7 @@ struct parser {
       return epsilon{};
     } else if constexpr ((Pos - 1) < input.size()) {
       constexpr auto value = input[Pos - 1];
-      if constexpr (value <= static_cast<decltype(value)>(
-                                 (std::numeric_limits<char>::max)())) {
+      if constexpr (value <= static_cast<decltype(value)>(CHAR_MAX)) {
         return term<static_cast<char>(value)>{};
       } else {
         return term<value>{};
@@ -1290,6 +1288,13 @@ struct parser {
 #ifndef NOTRE__UTILITY__HPP
 #define NOTRE__UTILITY__HPP
 
+
+#ifndef NOTRE_IN_A_MODULE
+// This has all that is needed for iterators in every standard library. The
+// header <iterator> has streams, too, which cost a compiler a twelfth of all
+// the time that it needs for this library.
+#include <string_view>
+#endif
 
 #define NOTRE_CNTTP_COMPILER_CHECK CTLL_CNTTP_COMPILER_CHECK
 
@@ -2386,7 +2391,7 @@ template <> struct property_type_builder<property_type::block> {
 
 
 #ifndef NOTRE_IN_A_MODULE
-#include <limits>
+#include <climits>
 #endif
 
 // Puts the parts of a pattern together. The parts come from left to right,
@@ -2430,7 +2435,7 @@ struct reference {
 };
 
 /// Stands for a group that can't exist.
-inline constexpr int no_group = (std::numeric_limits<int>::max)();
+inline constexpr int no_group = INT_MAX;
 
 /// A group whose end hasn't come yet.
 struct open_group {
@@ -2819,6 +2824,7 @@ constexpr bool is_in_set(const program &code, int me, char32_t c, bool folds) {
 #endif
 
 #ifndef NOTRE_IN_A_MODULE
+#include <climits>
 #include <type_traits>
 #include <utility>
 #endif
@@ -2844,8 +2850,7 @@ using type_for = decltype(find_type<Value>(List()));
 
 /// CTRE keeps a character in the smallest type that can hold it.
 template <char32_t C> constexpr auto small_unit() {
-  if constexpr (C <=
-                static_cast<char32_t>((std::numeric_limits<char>::max)())) {
+  if constexpr (C <= static_cast<char32_t>(CHAR_MAX)) {
     return static_cast<char>(C);
   } else {
     return C;
@@ -3083,7 +3088,7 @@ constexpr void add_type(builder &out, negate<Content...>) {
 
 
 #ifndef NOTRE_IN_A_MODULE
-#include <limits>
+#include <climits>
 #endif
 
 // How many characters the parts of a pattern can match. A look at what comes
@@ -3099,7 +3104,7 @@ struct length {
 
 inline constexpr length no_length{0, 0};
 inline constexpr length any_length{0, none};
-inline constexpr int longest = (std::numeric_limits<int>::max)();
+inline constexpr int longest = INT_MAX;
 
 /// A row of two is as long as both. Sums that are too large stay at the limit.
 constexpr length operator+(length one, length other) {
@@ -3218,7 +3223,7 @@ template <int Nodes> constexpr void measure_ways_back(const parts &pattern) {
 
 
 #ifndef NOTRE_IN_A_MODULE
-#include <limits>
+#include <climits>
 #endif
 
 // The small things that the text of a pattern is made of: numbers, names, and
@@ -3270,7 +3275,7 @@ struct cursor {
 /// Reads digits. Gives the largest int for what is too large, and none when
 /// there is no digit.
 constexpr int read_number(cursor &in, int base = 10, int digits = 0x1000000) {
-  constexpr int most = (std::numeric_limits<int>::max)();
+  constexpr int most = INT_MAX;
   int value = none;
   for (; digits > 0; --digits) {
     const int digit = static_cast<int>(digit_value(in.peek()));
@@ -4980,7 +4985,6 @@ private:
 
 #ifndef NOTRE_IN_A_MODULE
 #include <string_view>
-#include <iterator>
 #endif
 
 #if defined(__cpp_char8_t) &&__cpp_lib_char8_t >= 201811L
@@ -5233,7 +5237,6 @@ struct utf8_range {
 
 #ifndef NOTRE_IN_A_MODULE
 #include <cstddef>
-#include <iterator>
 #include <type_traits>
 #endif
 
@@ -5319,7 +5322,7 @@ template <typename It, typename End> struct subject {
 #endif
 
 #ifndef NOTRE_IN_A_MODULE
-#include <limits>
+#include <climits>
 #endif
 
 // Matches a pattern by walking through its parts. This is what decides what a
@@ -5357,7 +5360,7 @@ template <typename Text, typename Callouts> class machine {
   using reg = slot<iterator>;
 
   /// Goes back instead of going on.
-  static constexpr int failed = (std::numeric_limits<int>::max)();
+  static constexpr int failed = INT_MAX;
   static constexpr int matched = failed - 1;
 
   /// Stands for the rounds of a loop that has tried everything from a place.
@@ -5952,7 +5955,6 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
 #include <cstddef>
 #include <initializer_list>
 #include <iosfwd>
-#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -6531,7 +6533,6 @@ constexpr auto make_list() {
 
 #ifndef NOTRE_IN_A_MODULE
 #include <cstddef>
-#include <iterator>
 #include <string_view>
 #include <type_traits>
 #endif
@@ -9074,7 +9075,6 @@ find_needle(const unsigned char *from, const unsigned char *end,
 
 #ifndef NOTRE_IN_A_MODULE
 #include <cstddef>
-#include <iterator>
 #include <type_traits>
 #endif
 

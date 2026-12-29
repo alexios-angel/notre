@@ -6,7 +6,6 @@
 
 #ifndef NOTRE_IN_A_MODULE
 #include <cstddef>
-#include <iterator>
 #include <type_traits>
 #endif
 

@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include <limits>
 #include <notre.hpp>
 
 template <typename... T> struct id_type;
