@@ -1,5 +1,5 @@
-#ifndef NOTRE__CURSOR__HPP
-#define NOTRE__CURSOR__HPP
+#ifndef NOTRE_CURSOR_HPP
+#define NOTRE_CURSOR_HPP
 
 #include "pattern.hpp"
 

@@ -219,8 +219,8 @@ prospectively choose to deem waived or otherwise exclude such Section(s) of
 the License, but only in their entirety and only with respect to the Combined
 Software.
 */
-#ifndef NOTRE__HPP
-#define NOTRE__HPP
+#ifndef NOTRE_HPP
+#define NOTRE_HPP
 
 // A global name of the user may be the same as one inside of a function here.
 #ifdef _MSC_VER
@@ -234,17 +234,17 @@ Software.
 #ifndef NOTRE_DIAGNOSTICS_HPP
 #define NOTRE_DIAGNOSTICS_HPP
 
-#ifndef NOTRE__PCRE_PARSER__HPP
-#define NOTRE__PCRE_PARSER__HPP
+#ifndef NOTRE_PCRE_PARSER_HPP
+#define NOTRE_PCRE_PARSER_HPP
 
-#ifndef NOTRE__AST__HPP
-#define NOTRE__AST__HPP
+#ifndef NOTRE_AST_HPP
+#define NOTRE_AST_HPP
 
-#ifndef NOTRE__AST_SETS__HPP
-#define NOTRE__AST_SETS__HPP
+#ifndef NOTRE_AST_SETS_HPP
+#define NOTRE_AST_SETS_HPP
 
-#ifndef NOTRE__AST_ROWS__HPP
-#define NOTRE__AST_ROWS__HPP
+#ifndef NOTRE_AST_ROWS_HPP
+#define NOTRE_AST_ROWS_HPP
 
 #ifndef NOTRE_ATOMS_HPP
 #define NOTRE_ATOMS_HPP
@@ -255,11 +255,11 @@ Software.
 #ifndef NOTRE_FLAGS_AND_MODES_HPP
 #define NOTRE_FLAGS_AND_MODES_HPP
 
-#ifndef CTLL__TYPE_STACK__HPP
-#define CTLL__TYPE_STACK__HPP
+#ifndef CTLL_TYPE_STACK_HPP
+#define CTLL_TYPE_STACK_HPP
 
-#ifndef CTLL__UTILITIES__HPP
-#define CTLL__UTILITIES__HPP
+#ifndef CTLL_UTILITIES_HPP
+#define CTLL_UTILITIES_HPP
 
 #ifndef CTLL_IN_A_MODULE
 #include <type_traits>
@@ -452,8 +452,8 @@ constexpr auto remove_item(T, list<Ts...>) noexcept {
 } // namespace ctll
 
 #endif
-#ifndef NOTRE__UTILITY__HPP
-#define NOTRE__UTILITY__HPP
+#ifndef NOTRE_UTILITY_HPP
+#define NOTRE_UTILITY_HPP
 
 
 #ifndef NOTRE_IN_A_MODULE
@@ -620,14 +620,14 @@ constexpr bool is_case_insensitive(flags how) { return how.case_insensitive; }
 } // namespace notre
 
 #endif
-#ifndef NOTRE__SETS__HPP
-#define NOTRE__SETS__HPP
+#ifndef NOTRE_SETS_HPP
+#define NOTRE_SETS_HPP
 
-#ifndef NOTRE__PATTERN__HPP
-#define NOTRE__PATTERN__HPP
+#ifndef NOTRE_PATTERN_HPP
+#define NOTRE_PATTERN_HPP
 
-#ifndef NOTRE__CHARACTERS__HPP
-#define NOTRE__CHARACTERS__HPP
+#ifndef NOTRE_CHARACTERS_HPP
+#define NOTRE_CHARACTERS_HPP
 
 
 #ifndef NOTRE_IN_A_MODULE
@@ -1545,8 +1545,8 @@ private:
 } // namespace notre
 
 #endif
-#ifndef NOTRE__BUILDER__HPP
-#define NOTRE__BUILDER__HPP
+#ifndef NOTRE_BUILDER_HPP
+#define NOTRE_BUILDER_HPP
 
 
 #ifndef NOTRE_IN_A_MODULE
@@ -2004,8 +2004,8 @@ private:
 } // namespace notre::detail
 
 #endif
-#ifndef NOTRE__ID__HPP
-#define NOTRE__ID__HPP
+#ifndef NOTRE_ID_HPP
+#define NOTRE_ID_HPP
 
 #ifndef CTLL_FIXED_STRING_HPP
 #define CTLL_FIXED_STRING_HPP
@@ -2641,20 +2641,20 @@ constexpr void add_type(builder &out, negate<Content...>) {
 } // namespace notre::detail
 
 #endif
-#ifndef NOTRE__PCRE__HPP
-#define NOTRE__PCRE__HPP
+#ifndef NOTRE_PCRE_HPP
+#define NOTRE_PCRE_HPP
 
-#ifndef NOTRE_V2__CTLL__HPP
-#define NOTRE_V2__CTLL__HPP
+#ifndef NOTRE_V2_CTLL_HPP
+#define NOTRE_V2_CTLL_HPP
 
-#ifndef CTLL__PARSER__HPP
-#define CTLL__PARSER__HPP
+#ifndef CTLL_PARSER_HPP
+#define CTLL_PARSER_HPP
 
-#ifndef CTLL__ACTIONS__HPP
-#define CTLL__ACTIONS__HPP
+#ifndef CTLL_ACTIONS_HPP
+#define CTLL_ACTIONS_HPP
 
-#ifndef CTLL__GRAMMARS__HPP
-#define CTLL__GRAMMARS__HPP
+#ifndef CTLL_GRAMMARS_HPP
+#define CTLL_GRAMMARS_HPP
 
 
 #ifndef CTLL_IN_A_MODULE
@@ -3083,14 +3083,14 @@ struct pcre {
 } // namespace notre
 
 #endif
-#ifndef NOTRE__READER__HPP
-#define NOTRE__READER__HPP
+#ifndef NOTRE_READER_HPP
+#define NOTRE_READER_HPP
 
-#ifndef NOTRE__GROUP_READER__HPP
-#define NOTRE__GROUP_READER__HPP
+#ifndef NOTRE_GROUP_READER_HPP
+#define NOTRE_GROUP_READER_HPP
 
-#ifndef NOTRE__CURSOR__HPP
-#define NOTRE__CURSOR__HPP
+#ifndef NOTRE_CURSOR_HPP
+#define NOTRE_CURSOR_HPP
 
 
 #ifndef NOTRE_IN_A_MODULE
@@ -3631,8 +3631,8 @@ protected:
 } // namespace notre::detail
 
 #endif
-#ifndef NOTRE__LENGTHS__HPP
-#define NOTRE__LENGTHS__HPP
+#ifndef NOTRE_LENGTHS_HPP
+#define NOTRE_LENGTHS_HPP
 
 
 #ifndef NOTRE_IN_A_MODULE
@@ -3763,8 +3763,8 @@ template <int Nodes> constexpr void measure_ways_back(const parts &pattern) {
 } // namespace notre::detail
 
 #endif
-#ifndef NOTRE__SET_READER__HPP
-#define NOTRE__SET_READER__HPP
+#ifndef NOTRE_SET_READER_HPP
+#define NOTRE_SET_READER_HPP
 
 
 // Reads sets of characters: [a-z], and the escapes that stand for a set.
@@ -4846,8 +4846,8 @@ using outcome =
 } // namespace notre::detail
 
 #endif
-#ifndef NOTRE__SOURCE_POSITION__HPP
-#define NOTRE__SOURCE_POSITION__HPP
+#ifndef NOTRE_SOURCE_POSITION_HPP
+#define NOTRE_SOURCE_POSITION_HPP
 
 
 #ifndef NOTRE_IN_A_MODULE
@@ -5412,11 +5412,11 @@ constexpr std::string_view dump_ast() noexcept {
 } // namespace notre
 
 #endif
-#ifndef NOTRE__FUNCTIONS__HPP
-#define NOTRE__FUNCTIONS__HPP
+#ifndef NOTRE_FUNCTIONS_HPP
+#define NOTRE_FUNCTIONS_HPP
 
-#ifndef NOTRE__REGEX_BUILDER__HPP
-#define NOTRE__REGEX_BUILDER__HPP
+#ifndef NOTRE_REGEX_BUILDER_HPP
+#define NOTRE_REGEX_BUILDER_HPP
 
 
 // Turns the text of a pattern into a type. When the text has a mistake, the
@@ -5490,17 +5490,17 @@ template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct regex_builder {
 } // namespace notre
 
 #endif
-#ifndef NOTRE__REGULAR_EXPRESSION__HPP
-#define NOTRE__REGULAR_EXPRESSION__HPP
+#ifndef NOTRE_REGULAR_EXPRESSION_HPP
+#define NOTRE_REGULAR_EXPRESSION_HPP
 
-#ifndef NOTRE__MATCHING__HPP
-#define NOTRE__MATCHING__HPP
+#ifndef NOTRE_MATCHING_HPP
+#define NOTRE_MATCHING_HPP
 
-#ifndef NOTRE__CALLOUTS__HPP
-#define NOTRE__CALLOUTS__HPP
+#ifndef NOTRE_CALLOUTS_HPP
+#define NOTRE_CALLOUTS_HPP
 
-#ifndef CTLL__CALLOUT__HPP
-#define CTLL__CALLOUT__HPP
+#ifndef CTLL_CALLOUT_HPP
+#define CTLL_CALLOUT_HPP
 
 #ifndef CTLL_IN_A_MODULE
 #include <cstddef>
@@ -5574,14 +5574,14 @@ CTLL_EXPORT template <callout_key Key, auto Function> struct callout {
 #endif
 
 #endif
-#ifndef NOTRE__MACHINE__HPP
-#define NOTRE__MACHINE__HPP
+#ifndef NOTRE_MACHINE_HPP
+#define NOTRE_MACHINE_HPP
 
-#ifndef NOTRE__FAILURES__HPP
-#define NOTRE__FAILURES__HPP
+#ifndef NOTRE_FAILURES_HPP
+#define NOTRE_FAILURES_HPP
 
-#ifndef NOTRE__MEMORY__HPP
-#define NOTRE__MEMORY__HPP
+#ifndef NOTRE_MEMORY_HPP
+#define NOTRE_MEMORY_HPP
 
 
 #ifndef NOTRE_IN_A_MODULE
@@ -5771,11 +5771,11 @@ private:
 } // namespace notre::detail
 
 #endif
-#ifndef NOTRE__PLACE__HPP
-#define NOTRE__PLACE__HPP
+#ifndef NOTRE_PLACE_HPP
+#define NOTRE_PLACE_HPP
 
-#ifndef NOTRE__STATE__HPP
-#define NOTRE__STATE__HPP
+#ifndef NOTRE_STATE_HPP
+#define NOTRE_STATE_HPP
 
 
 #ifndef NOTRE_IN_A_MODULE
@@ -5862,8 +5862,8 @@ private:
 } // namespace notre::detail
 
 #endif
-#ifndef NOTRE__SUBJECT__HPP
-#define NOTRE__SUBJECT__HPP
+#ifndef NOTRE_SUBJECT_HPP
+#define NOTRE_SUBJECT_HPP
 
 #ifndef NOTRE_UTF8_HPP
 #define NOTRE_UTF8_HPP
@@ -6320,8 +6320,8 @@ private:
 } // namespace notre::detail
 
 #endif
-#ifndef NOTRE__REGISTERS__HPP
-#define NOTRE__REGISTERS__HPP
+#ifndef NOTRE_REGISTERS_HPP
+#define NOTRE_REGISTERS_HPP
 
 
 // The registers of the machine. Behind them is its stack, which has the old
@@ -6952,8 +6952,8 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
 } // namespace notre::detail
 
 #endif
-#ifndef NOTRE__RETURN_TYPE__HPP
-#define NOTRE__RETURN_TYPE__HPP
+#ifndef NOTRE_RETURN_TYPE_HPP
+#define NOTRE_RETURN_TYPE_HPP
 
 #ifndef NOTRE_NUMBERS_HPP
 #define NOTRE_NUMBERS_HPP
@@ -7552,8 +7552,8 @@ struct std::tuple_element<N, notre::regex_results<Captures...>> {
 #endif
 
 #endif
-#ifndef NOTRE__TABLE__HPP
-#define NOTRE__TABLE__HPP
+#ifndef NOTRE_TABLE_HPP
+#define NOTRE_TABLE_HPP
 
 
 // The tables that patterns are matched with. Each is as large as it has to be,
@@ -7935,20 +7935,20 @@ using callout_caller_for =
 } // namespace notre
 
 #endif
-#ifndef NOTRE__SEARCHING__HPP
-#define NOTRE__SEARCHING__HPP
+#ifndef NOTRE_SEARCHING_HPP
+#define NOTRE_SEARCHING_HPP
 
-#ifndef NOTRE__COMPILED__HPP
-#define NOTRE__COMPILED__HPP
+#ifndef NOTRE_COMPILED_HPP
+#define NOTRE_COMPILED_HPP
 
-#ifndef NOTRE__ROUTE__HPP
-#define NOTRE__ROUTE__HPP
+#ifndef NOTRE_ROUTE_HPP
+#define NOTRE_ROUTE_HPP
 
-#ifndef NOTRE__PART_PLAN__HPP
-#define NOTRE__PART_PLAN__HPP
+#ifndef NOTRE_PART_PLAN_HPP
+#define NOTRE_PART_PLAN_HPP
 
-#ifndef NOTRE__NEXT_SET__HPP
-#define NOTRE__NEXT_SET__HPP
+#ifndef NOTRE_NEXT_SET_HPP
+#define NOTRE_NEXT_SET_HPP
 
 
 // Sets of what can come next in a subject. The plan of a pattern compares
@@ -8265,14 +8265,14 @@ struct route {
 } // namespace notre::detail
 
 #endif
-#ifndef NOTRE__SIMPLE_PARTS__HPP
-#define NOTRE__SIMPLE_PARTS__HPP
+#ifndef NOTRE_SIMPLE_PARTS_HPP
+#define NOTRE_SIMPLE_PARTS_HPP
 
-#ifndef NOTRE__PLAN__HPP
-#define NOTRE__PLAN__HPP
+#ifndef NOTRE_PLAN_HPP
+#define NOTRE_PLAN_HPP
 
-#ifndef NOTRE__RIVALS__HPP
-#define NOTRE__RIVALS__HPP
+#ifndef NOTRE_RIVALS_HPP
+#define NOTRE_RIVALS_HPP
 
 
 // Finds out whether a part that has matched may still be the wrong choice,
@@ -8854,11 +8854,11 @@ constexpr auto make_plans(unsigned char mode, bool to_end) {
 } // namespace notre::detail
 
 #endif
-#ifndef NOTRE__SCANNER__HPP
-#define NOTRE__SCANNER__HPP
+#ifndef NOTRE_SCANNER_HPP
+#define NOTRE_SCANNER_HPP
 
-#ifndef NOTRE__BYTE_TEST__HPP
-#define NOTRE__BYTE_TEST__HPP
+#ifndef NOTRE_BYTE_TEST_HPP
+#define NOTRE_BYTE_TEST_HPP
 
 
 #ifndef NOTRE_IN_A_MODULE
@@ -9851,11 +9851,11 @@ private:
 } // namespace notre::detail
 
 #endif
-#ifndef NOTRE__FINDER__HPP
-#define NOTRE__FINDER__HPP
+#ifndef NOTRE_FINDER_HPP
+#define NOTRE_FINDER_HPP
 
-#ifndef NOTRE__NEEDLES__HPP
-#define NOTRE__NEEDLES__HPP
+#ifndef NOTRE_NEEDLES_HPP
+#define NOTRE_NEEDLES_HPP
 
 
 // Chooses what a search looks for before it tries the pattern. Nearly every
@@ -11013,11 +11013,11 @@ constexpr auto find_next(It begin, It from, End end,
 } // namespace notre
 
 #endif
-#ifndef NOTRE__RANGE__HPP
-#define NOTRE__RANGE__HPP
+#ifndef NOTRE_RANGE_HPP
+#define NOTRE_RANGE_HPP
 
-#ifndef NOTRE__ITERATORS__HPP
-#define NOTRE__ITERATORS__HPP
+#ifndef NOTRE_ITERATORS_HPP
+#define NOTRE_ITERATORS_HPP
 
 
 #ifndef NOTRE_IN_A_MODULE
@@ -11818,8 +11818,8 @@ fixed_string(const CharT (&)[N]) -> fixed_string<CharT, N>;
 } // namespace notre
 
 #endif
-#ifndef NOTRE__LITERALS__HPP
-#define NOTRE__LITERALS__HPP
+#ifndef NOTRE_LITERALS_HPP
+#define NOTRE_LITERALS_HPP
 
 
 // Patterns as literals, as in "[a-z]+"_notre.match(text).
@@ -11906,8 +11906,8 @@ NOTRE_LITERAL constexpr auto operator""_notre_gen() noexcept {
 #endif
 
 #endif
-#ifndef NOTRE__OPERATORS__HPP
-#define NOTRE__OPERATORS__HPP
+#ifndef NOTRE_OPERATORS_HPP
+#define NOTRE_OPERATORS_HPP
 
 
 // Patterns that are made of two others.

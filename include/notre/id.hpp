@@ -1,5 +1,5 @@
-#ifndef NOTRE__ID__HPP
-#define NOTRE__ID__HPP
+#ifndef NOTRE_ID_HPP
+#define NOTRE_ID_HPP
 
 #include "../ctll/fixed_string.hpp"
 

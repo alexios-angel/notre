@@ -1,5 +1,5 @@
-#ifndef NOTRE__AST__HPP
-#define NOTRE__AST__HPP
+#ifndef NOTRE_AST_HPP
+#define NOTRE_AST_HPP
 
 #include "ast_sets.hpp"
 #include "pcre.hpp"

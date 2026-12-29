@@ -1,5 +1,5 @@
-#ifndef NOTRE__FUNCTIONS__HPP
-#define NOTRE__FUNCTIONS__HPP
+#ifndef NOTRE_FUNCTIONS_HPP
+#define NOTRE_FUNCTIONS_HPP
 
 #include "flags_and_modes.hpp"
 #include "regex_builder.hpp"

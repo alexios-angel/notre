@@ -1,5 +1,5 @@
-#ifndef NOTRE__COMPILED__HPP
-#define NOTRE__COMPILED__HPP
+#ifndef NOTRE_COMPILED_HPP
+#define NOTRE_COMPILED_HPP
 
 #include "route.hpp"
 #include "simple_parts.hpp"

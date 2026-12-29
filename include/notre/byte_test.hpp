@@ -1,5 +1,5 @@
-#ifndef NOTRE__BYTE_TEST__HPP
-#define NOTRE__BYTE_TEST__HPP
+#ifndef NOTRE_BYTE_TEST_HPP
+#define NOTRE_BYTE_TEST_HPP
 
 #include "characters.hpp"
 #include "utility.hpp"

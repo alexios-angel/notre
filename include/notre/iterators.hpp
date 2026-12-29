@@ -1,5 +1,5 @@
-#ifndef NOTRE__ITERATORS__HPP
-#define NOTRE__ITERATORS__HPP
+#ifndef NOTRE_ITERATORS_HPP
+#define NOTRE_ITERATORS_HPP
 
 #include "utility.hpp"
 

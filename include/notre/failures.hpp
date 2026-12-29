@@ -1,5 +1,5 @@
-#ifndef NOTRE__FAILURES__HPP
-#define NOTRE__FAILURES__HPP
+#ifndef NOTRE_FAILURES_HPP
+#define NOTRE_FAILURES_HPP
 
 #include "memory.hpp"
 #include "pattern.hpp"

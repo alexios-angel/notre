@@ -1,5 +1,5 @@
-#ifndef CTLL__MAP__HPP
-#define CTLL__MAP__HPP
+#ifndef CTLL_MAP_HPP
+#define CTLL_MAP_HPP
 
 #ifndef CTLL_IN_A_MODULE
 #include <array>

@@ -1,5 +1,5 @@
-#ifndef NOTRE__PLACE__HPP
-#define NOTRE__PLACE__HPP
+#ifndef NOTRE_PLACE_HPP
+#define NOTRE_PLACE_HPP
 
 #include "sets.hpp"
 #include "state.hpp"

@@ -1,5 +1,5 @@
-#ifndef NOTRE__MATCHING__HPP
-#define NOTRE__MATCHING__HPP
+#ifndef NOTRE_MATCHING_HPP
+#define NOTRE_MATCHING_HPP
 
 #include "callouts.hpp"
 #include "return_type.hpp"

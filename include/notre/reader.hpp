@@ -1,5 +1,5 @@
-#ifndef NOTRE__READER__HPP
-#define NOTRE__READER__HPP
+#ifndef NOTRE_READER_HPP
+#define NOTRE_READER_HPP
 
 #include "group_reader.hpp"
 #include "lengths.hpp"

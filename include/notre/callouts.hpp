@@ -1,5 +1,5 @@
-#ifndef NOTRE__CALLOUTS__HPP
-#define NOTRE__CALLOUTS__HPP
+#ifndef NOTRE_CALLOUTS_HPP
+#define NOTRE_CALLOUTS_HPP
 
 #include "../ctll/callout.hpp"
 #include "machine.hpp"

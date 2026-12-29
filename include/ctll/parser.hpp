@@ -1,5 +1,5 @@
-#ifndef CTLL__PARSER__HPP
-#define CTLL__PARSER__HPP
+#ifndef CTLL_PARSER_HPP
+#define CTLL_PARSER_HPP
 
 #include "actions.hpp"
 #include "fixed_string.hpp"

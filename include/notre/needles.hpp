@@ -1,5 +1,5 @@
-#ifndef NOTRE__NEEDLES__HPP
-#define NOTRE__NEEDLES__HPP
+#ifndef NOTRE_NEEDLES_HPP
+#define NOTRE_NEEDLES_HPP
 
 #include "byte_test.hpp"
 #include "plan.hpp"

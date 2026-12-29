@@ -1,5 +1,5 @@
-#ifndef NOTRE__LENGTHS__HPP
-#define NOTRE__LENGTHS__HPP
+#ifndef NOTRE_LENGTHS_HPP
+#define NOTRE_LENGTHS_HPP
 
 #include "pattern.hpp"
 

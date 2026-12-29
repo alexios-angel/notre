@@ -1,5 +1,5 @@
-#ifndef CTLL__FUNCTION__HPP
-#define CTLL__FUNCTION__HPP
+#ifndef CTLL_FUNCTION_HPP
+#define CTLL_FUNCTION_HPP
 
 #ifndef CTLL_IN_A_MODULE
 #include <cstddef>

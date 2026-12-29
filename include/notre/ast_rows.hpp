@@ -1,5 +1,5 @@
-#ifndef NOTRE__AST_ROWS__HPP
-#define NOTRE__AST_ROWS__HPP
+#ifndef NOTRE_AST_ROWS_HPP
+#define NOTRE_AST_ROWS_HPP
 
 #include "atoms.hpp"
 #include "pattern.hpp"

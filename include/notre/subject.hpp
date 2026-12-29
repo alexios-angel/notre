@@ -1,5 +1,5 @@
-#ifndef NOTRE__SUBJECT__HPP
-#define NOTRE__SUBJECT__HPP
+#ifndef NOTRE_SUBJECT_HPP
+#define NOTRE_SUBJECT_HPP
 
 #include "utf8.hpp"
 #include "utility.hpp"

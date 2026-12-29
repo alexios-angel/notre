@@ -1,5 +1,5 @@
-#ifndef NOTRE__PCRE_PARSER__HPP
-#define NOTRE__PCRE_PARSER__HPP
+#ifndef NOTRE_PCRE_PARSER_HPP
+#define NOTRE_PCRE_PARSER_HPP
 
 #include "ast.hpp"
 #include "reader.hpp"

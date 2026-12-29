@@ -1,5 +1,5 @@
-#ifndef NOTRE__SCANNER__HPP
-#define NOTRE__SCANNER__HPP
+#ifndef NOTRE_SCANNER_HPP
+#define NOTRE_SCANNER_HPP
 
 #include "byte_test.hpp"
 #include "next_set.hpp"

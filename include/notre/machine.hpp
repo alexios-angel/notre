@@ -1,5 +1,5 @@
-#ifndef NOTRE__MACHINE__HPP
-#define NOTRE__MACHINE__HPP
+#ifndef NOTRE_MACHINE_HPP
+#define NOTRE_MACHINE_HPP
 
 #include "failures.hpp"
 #include "place.hpp"

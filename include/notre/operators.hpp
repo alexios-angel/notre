@@ -1,5 +1,5 @@
-#ifndef NOTRE__OPERATORS__HPP
-#define NOTRE__OPERATORS__HPP
+#ifndef NOTRE_OPERATORS_HPP
+#define NOTRE_OPERATORS_HPP
 
 #include "atoms.hpp"
 #include "regular_expression.hpp"

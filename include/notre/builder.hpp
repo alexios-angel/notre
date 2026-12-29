@@ -1,5 +1,5 @@
-#ifndef NOTRE__BUILDER__HPP
-#define NOTRE__BUILDER__HPP
+#ifndef NOTRE_BUILDER_HPP
+#define NOTRE_BUILDER_HPP
 
 #include "pattern.hpp"
 

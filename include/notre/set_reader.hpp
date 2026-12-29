@@ -1,5 +1,5 @@
-#ifndef NOTRE__SET_READER__HPP
-#define NOTRE__SET_READER__HPP
+#ifndef NOTRE_SET_READER_HPP
+#define NOTRE_SET_READER_HPP
 
 #include "cursor.hpp"
 

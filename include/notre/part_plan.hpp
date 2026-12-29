@@ -1,5 +1,5 @@
-#ifndef NOTRE__PART_PLAN__HPP
-#define NOTRE__PART_PLAN__HPP
+#ifndef NOTRE_PART_PLAN_HPP
+#define NOTRE_PART_PLAN_HPP
 
 #include "lengths.hpp"
 #include "next_set.hpp"

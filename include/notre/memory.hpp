@@ -1,5 +1,5 @@
-#ifndef NOTRE__MEMORY__HPP
-#define NOTRE__MEMORY__HPP
+#ifndef NOTRE_MEMORY_HPP
+#define NOTRE_MEMORY_HPP
 
 #include "utility.hpp"
 

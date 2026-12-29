@@ -1,5 +1,5 @@
-#ifndef CTLL__GRAMMARS__HPP
-#define CTLL__GRAMMARS__HPP
+#ifndef CTLL_GRAMMARS_HPP
+#define CTLL_GRAMMARS_HPP
 
 #include "list.hpp"
 

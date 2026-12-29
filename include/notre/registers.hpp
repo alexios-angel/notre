@@ -1,5 +1,5 @@
-#ifndef NOTRE__REGISTERS__HPP
-#define NOTRE__REGISTERS__HPP
+#ifndef NOTRE_REGISTERS_HPP
+#define NOTRE_REGISTERS_HPP
 
 #include "memory.hpp"
 #include "pattern.hpp"

@@ -1,5 +1,5 @@
-#ifndef NOTRE__SEARCHING__HPP
-#define NOTRE__SEARCHING__HPP
+#ifndef NOTRE_SEARCHING_HPP
+#define NOTRE_SEARCHING_HPP
 
 #include "compiled.hpp"
 #include "finder.hpp"

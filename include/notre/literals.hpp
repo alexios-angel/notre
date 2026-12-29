@@ -1,5 +1,5 @@
-#ifndef NOTRE__LITERALS__HPP
-#define NOTRE__LITERALS__HPP
+#ifndef NOTRE_LITERALS_HPP
+#define NOTRE_LITERALS_HPP
 
 #include "id.hpp"
 #include "regex_builder.hpp"

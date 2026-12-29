@@ -1,5 +1,5 @@
-#ifndef NOTRE__GROUP_READER__HPP
-#define NOTRE__GROUP_READER__HPP
+#ifndef NOTRE_GROUP_READER_HPP
+#define NOTRE_GROUP_READER_HPP
 
 #include "builder.hpp"
 #include "cursor.hpp"

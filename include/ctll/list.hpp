@@ -1,5 +1,5 @@
-#ifndef CTLL__TYPE_STACK__HPP
-#define CTLL__TYPE_STACK__HPP
+#ifndef CTLL_TYPE_STACK_HPP
+#define CTLL_TYPE_STACK_HPP
 
 #include "utilities.hpp"
 

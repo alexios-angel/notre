@@ -1,5 +1,5 @@
-#ifndef CTLL__UTILITIES__HPP
-#define CTLL__UTILITIES__HPP
+#ifndef CTLL_UTILITIES_HPP
+#define CTLL_UTILITIES_HPP
 
 #ifndef CTLL_IN_A_MODULE
 #include <type_traits>

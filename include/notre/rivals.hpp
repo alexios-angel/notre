@@ -1,5 +1,5 @@
-#ifndef NOTRE__RIVALS__HPP
-#define NOTRE__RIVALS__HPP
+#ifndef NOTRE_RIVALS_HPP
+#define NOTRE_RIVALS_HPP
 
 #include "part_plan.hpp"
 

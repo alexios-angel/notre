@@ -1,5 +1,5 @@
-#ifndef CTLL__ACTIONS__HPP
-#define CTLL__ACTIONS__HPP
+#ifndef CTLL_ACTIONS_HPP
+#define CTLL_ACTIONS_HPP
 
 #include "grammars.hpp"
 

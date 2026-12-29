@@ -1,5 +1,5 @@
-#ifndef NOTRE__REGULAR_EXPRESSION__HPP
-#define NOTRE__REGULAR_EXPRESSION__HPP
+#ifndef NOTRE_REGULAR_EXPRESSION_HPP
+#define NOTRE_REGULAR_EXPRESSION_HPP
 
 #include "matching.hpp"
 #include "range.hpp"

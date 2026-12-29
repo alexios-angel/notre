@@ -1,5 +1,5 @@
-#ifndef NOTRE__ROUTE__HPP
-#define NOTRE__ROUTE__HPP
+#ifndef NOTRE_ROUTE_HPP
+#define NOTRE_ROUTE_HPP
 
 #include "part_plan.hpp"
 

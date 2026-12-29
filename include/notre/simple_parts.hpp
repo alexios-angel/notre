@@ -1,5 +1,5 @@
-#ifndef NOTRE__SIMPLE_PARTS__HPP
-#define NOTRE__SIMPLE_PARTS__HPP
+#ifndef NOTRE_SIMPLE_PARTS_HPP
+#define NOTRE_SIMPLE_PARTS_HPP
 
 #include "plan.hpp"
 #include "scanner.hpp"

@@ -1,5 +1,5 @@
-#ifndef NOTRE__RANGE__HPP
-#define NOTRE__RANGE__HPP
+#ifndef NOTRE_RANGE_HPP
+#define NOTRE_RANGE_HPP
 
 #include "iterators.hpp"
 

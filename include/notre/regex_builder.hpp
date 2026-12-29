@@ -1,5 +1,5 @@
-#ifndef NOTRE__REGEX_BUILDER__HPP
-#define NOTRE__REGEX_BUILDER__HPP
+#ifndef NOTRE_REGEX_BUILDER_HPP
+#define NOTRE_REGEX_BUILDER_HPP
 
 #include "diagnostics.hpp"
 

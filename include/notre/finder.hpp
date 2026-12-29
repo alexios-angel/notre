@@ -1,5 +1,5 @@
-#ifndef NOTRE__FINDER__HPP
-#define NOTRE__FINDER__HPP
+#ifndef NOTRE_FINDER_HPP
+#define NOTRE_FINDER_HPP
 
 #include "needles.hpp"
 

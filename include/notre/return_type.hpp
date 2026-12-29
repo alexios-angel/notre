@@ -1,5 +1,5 @@
-#ifndef NOTRE__RETURN_TYPE__HPP
-#define NOTRE__RETURN_TYPE__HPP
+#ifndef NOTRE_RETURN_TYPE_HPP
+#define NOTRE_RETURN_TYPE_HPP
 
 #include "../ctll/fixed_string.hpp"
 #include "id.hpp"

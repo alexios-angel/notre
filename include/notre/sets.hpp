@@ -1,5 +1,5 @@
-#ifndef NOTRE__SETS__HPP
-#define NOTRE__SETS__HPP
+#ifndef NOTRE_SETS_HPP
+#define NOTRE_SETS_HPP
 
 #include "pattern.hpp"
 

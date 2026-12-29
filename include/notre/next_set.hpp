@@ -1,5 +1,5 @@
-#ifndef NOTRE__NEXT_SET__HPP
-#define NOTRE__NEXT_SET__HPP
+#ifndef NOTRE_NEXT_SET_HPP
+#define NOTRE_NEXT_SET_HPP
 
 #include "sets.hpp"
 

@@ -1,5 +1,5 @@
-#ifndef NOTRE__STATE__HPP
-#define NOTRE__STATE__HPP
+#ifndef NOTRE_STATE_HPP
+#define NOTRE_STATE_HPP
 
 #include "utility.hpp"
 

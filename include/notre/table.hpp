@@ -1,5 +1,5 @@
-#ifndef NOTRE__TABLE__HPP
-#define NOTRE__TABLE__HPP
+#ifndef NOTRE_TABLE_HPP
+#define NOTRE_TABLE_HPP
 
 #include "ast.hpp"
 

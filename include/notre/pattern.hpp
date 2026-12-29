@@ -1,5 +1,5 @@
-#ifndef NOTRE__PATTERN__HPP
-#define NOTRE__PATTERN__HPP
+#ifndef NOTRE_PATTERN_HPP
+#define NOTRE_PATTERN_HPP
 
 #include "characters.hpp"
 

@@ -1,5 +1,5 @@
-#ifndef NOTRE__SOURCE_POSITION__HPP
-#define NOTRE__SOURCE_POSITION__HPP
+#ifndef NOTRE_SOURCE_POSITION_HPP
+#define NOTRE_SOURCE_POSITION_HPP
 
 #include "utility.hpp"
 

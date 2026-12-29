@@ -1,5 +1,5 @@
-#ifndef NOTRE__HPP
-#define NOTRE__HPP
+#ifndef NOTRE_HPP
+#define NOTRE_HPP
 
 // A global name of the user may be the same as one inside of a function here.
 #ifdef _MSC_VER

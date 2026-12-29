@@ -1,5 +1,5 @@
-#ifndef NOTRE__AST_SETS__HPP
-#define NOTRE__AST_SETS__HPP
+#ifndef NOTRE_AST_SETS_HPP
+#define NOTRE_AST_SETS_HPP
 
 #include "ast_rows.hpp"
 #include "atoms_unicode.hpp"

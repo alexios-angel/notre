@@ -1,5 +1,5 @@
-#ifndef CTLL__CALLOUT__HPP
-#define CTLL__CALLOUT__HPP
+#ifndef CTLL_CALLOUT_HPP
+#define CTLL_CALLOUT_HPP
 
 #ifndef CTLL_IN_A_MODULE
 #include <cstddef>

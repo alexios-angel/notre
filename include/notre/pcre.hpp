@@ -1,5 +1,5 @@
-#ifndef NOTRE__PCRE__HPP
-#define NOTRE__PCRE__HPP
+#ifndef NOTRE_PCRE_HPP
+#define NOTRE_PCRE_HPP
 
 #include "../ctll.hpp"
 

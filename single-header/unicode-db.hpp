@@ -219,8 +219,8 @@ prospectively choose to deem waived or otherwise exclude such Section(s) of
 the License, but only in their entirety and only with respect to the Combined
 Software.
 */
-#ifndef NOTRE_V2__UNICODE_CODE_DB__HPP
-#define NOTRE_V2__UNICODE_CODE_DB__HPP
+#ifndef NOTRE_V2_UNICODE_CODE_DB_HPP
+#define NOTRE_V2_UNICODE_CODE_DB_HPP
 
 #ifndef NOTRE_UNICODE_DB_HPP
 #define NOTRE_UNICODE_DB_HPP

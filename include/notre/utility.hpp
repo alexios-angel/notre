@@ -1,5 +1,5 @@
-#ifndef NOTRE__UTILITY__HPP
-#define NOTRE__UTILITY__HPP
+#ifndef NOTRE_UTILITY_HPP
+#define NOTRE_UTILITY_HPP
 
 #include "../ctll/utilities.hpp"
 
