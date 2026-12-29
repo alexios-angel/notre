@@ -3,6 +3,7 @@
 #include <notre/finder.hpp>
 #include <notre/reader.hpp>
 #include <string_view>
+#include <vector>
 
 // What a search looks for before it tries a pattern, and how it finds that. A
 // bad choice only makes a search slow, so no other test would notice.
@@ -126,16 +127,15 @@ constexpr needle_plan some_needles(int count, int size, test_kind kind,
 
 /// Whether one of the needles is at a place. Behind the end of the text there
 /// is nothing but NUL.
-bool is_needle(std::string_view text, std::size_t at,
+bool is_needle(const std::vector<unsigned char> &text, std::size_t at,
                const needle_plan &needles) {
   bool found = false;
   for (int i = 0; i < needles.count; ++i) {
     bool fits = true;
     for (int k = 0; k < needles.size; ++k) {
       const std::size_t place = at + needles.tests[i][k].offset;
-      const char c = place < text.size() ? text[place] : '\0';
-      fits =
-          fits && needles.tests[i][k].range.has(static_cast<unsigned char>(c));
+      const unsigned char c = place < text.size() ? text[place] : 0;
+      fits = fits && needles.tests[i][k].range.has(c);
     }
     found = found || fits;
   }
@@ -143,7 +143,8 @@ bool is_needle(std::string_view text, std::size_t at,
 }
 
 /// Where the first needle is, when each place is looked at.
-std::size_t find_slowly(std::string_view text, const needle_plan &needles) {
+std::size_t find_slowly(const std::vector<unsigned char> &text,
+                        const needle_plan &needles) {
   std::size_t at = 0;
   while (at < text.size() && !is_needle(text, at, needles)) {
     ++at;
@@ -151,20 +152,31 @@ std::size_t find_slowly(std::string_view text, const needle_plan &needles) {
   return at;
 }
 
+template <int Count, int Size, test_kind Kind>
+bool is_found_at(std::size_t place, const std::vector<unsigned char> &text,
+                 std::size_t size, const needle_plan &needles) {
+  const unsigned char *begin = text.data();
+  return find_needle(begin, begin + size,
+                     needle_set<Count, Size, Kind>(needles)) == begin + place;
+}
+
+/// Looks for needles in texts with letters behind the end, which it may not
+/// find, and with none, so that a sanitizer sees whether it reads them.
 template <int Count, int Size, test_kind Kind> bool finds_needles() {
   bool all = true;
   unsigned seed = Count * 100 + Size * 10 + static_cast<unsigned>(Kind);
   for (int i = 0; i < 3000 && all; ++i) {
     const needle_plan needles = some_needles(Count, Size, Kind, seed);
-    char text[132]{};
-    for (char &c : text) {
-      c = "abcdefABC-"[next(seed) % 10];
+    std::vector<unsigned char> text(232);
+    for (unsigned char &c : text) {
+      c = static_cast<unsigned char>("abcdefABC-"[next(seed) % 10]);
     }
-    const std::size_t size = next(seed) % 100;
-    const auto *begin = reinterpret_cast<const unsigned char *>(text);
-    const auto *found = find_needle(begin, begin + size,
-                                    needle_set<Count, Size, Kind>(needles));
-    all = found == begin + find_slowly({text, size}, needles);
+    const std::size_t size = next(seed) % 180;
+    const std::vector<unsigned char> alone(
+        text.begin(), text.begin() + static_cast<std::ptrdiff_t>(size));
+    const std::size_t place = find_slowly(alone, needles);
+    all = is_found_at<Count, Size, Kind>(place, text, size, needles) &&
+          is_found_at<Count, Size, Kind>(place, alone, size, needles);
   }
   return all;
 }

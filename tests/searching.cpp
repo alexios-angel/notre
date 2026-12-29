@@ -3,23 +3,24 @@
 
 #if NOTRE_CNTTP_COMPILER_CHECK
 
-#include <string>
 #include <string_view>
+#include <vector>
 
 // A search tries a pattern only where a match can begin. It has to find what
 // the machine finds, which tries all places.
 
 using iterator = std::string_view::const_iterator;
 
-/// A text of some of the letters.
-std::string some_text(std::string_view letters, unsigned &seed) {
+/// A text of some of the letters. Its memory ends where the text does, so that
+/// a sanitizer sees whether a search goes too far.
+std::vector<char> some_text(std::string_view letters, unsigned &seed) {
   const auto next = [&seed](std::size_t below) {
     seed = seed * 1103515245U + 12345U;
     return (seed >> 16) % below;
   };
-  std::string text;
-  for (std::size_t left = next(120); left > 0; --left) {
-    text += letters[next(letters.size())];
+  std::vector<char> text(next(120));
+  for (char &c : text) {
+    c = letters[next(letters.size())];
   }
   return text;
 }
@@ -56,7 +57,8 @@ bool is_like_machine(std::string_view letters) {
   int all = 0;
   bool is_right = true;
   for (int i = 0; i < 500 && is_right; ++i) {
-    const int matches = compare<Pattern>(some_text(letters, seed));
+    const std::vector<char> text = some_text(letters, seed);
+    const int matches = compare<Pattern>({text.data(), text.size()});
     is_right = matches >= 0;
     all += matches;
   }
