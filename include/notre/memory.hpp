@@ -7,18 +7,9 @@
 #include <cstddef>
 #endif
 
-// Where the machine keeps its registers, with its stack behind them, and what
-// it remembers.
+// Where the machine keeps its registers and what it remembers.
 
 namespace notre::detail {
-
-/// A register, or an entry of the stack. Only an entry has to say what it is:
-/// the register whose old value this is, or ~the part that has another way.
-template <typename It> struct slot {
-  int what;
-  std::ptrdiff_t n;
-  It at;
-};
 
 /// While compiling, C++17 can't get any more memory than the first elements.
 #if defined(__cpp_constexpr_dynamic_alloc)
@@ -33,8 +24,10 @@ inline constexpr int slots_at_first = 1024;
 /// the end, because C++17 allows no destructor while compiling.
 template <typename T, int First> class memory {
   T first[First]{};
-  T *all{first};
   std::ptrdiff_t room{First};
+
+protected:
+  T *all{first};
 
 public:
   std::ptrdiff_t size{0};
