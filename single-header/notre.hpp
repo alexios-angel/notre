@@ -4631,6 +4631,11 @@ public:
 	friend NOTRE_FORCE_INLINE constexpr bool operator!=(const regex_results & lhs, std::basic_string_view<char_type> rhs) noexcept {
 		return bool(lhs) ? lhs.view() != rhs : true;
 	}
+	// MSVC 14.29 takes `false` for a null pointer, and so for a string_view too
+	template <typename Bool, typename = std::enable_if_t<std::is_same_v<Bool, bool>>>
+	friend NOTRE_FORCE_INLINE constexpr bool operator==(const regex_results & lhs, Bool rhs) noexcept {
+		return bool(lhs) == rhs;
+	}
 	friend NOTRE_FORCE_INLINE constexpr bool operator==(std::basic_string_view<char_type> lhs, const regex_results & rhs) noexcept {
 		return bool(rhs) ? lhs == rhs.view() : false;
 	}
