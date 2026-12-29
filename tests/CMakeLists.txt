@@ -43,6 +43,21 @@ foreach(source IN LISTS sources)
   add_program(example-${name} ${source})
 endforeach()
 
+# Programs that must not compile. The first line of each has what the compiler
+# has to say.
+file(GLOB sources CONFIGURE_DEPENDS refused/*.cpp)
+foreach(source IN LISTS sources)
+  get_filename_component(name ${source} NAME_WE)
+  file(STRINGS ${source} says LIMIT_COUNT 1)
+  string(REPLACE "// " "" says "${says}")
+  add_library(refused-${name} OBJECT EXCLUDE_FROM_ALL ${source})
+  target_link_libraries(refused-${name} PRIVATE notre)
+  add_test(NAME refused-${name}
+           COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target refused-${name})
+  set_tests_properties(refused-${name} PROPERTIES PASS_REGULAR_EXPRESSION "${says}"
+                                                  RESOURCE_LOCK build)
+endforeach()
+
 # CTRE's own tests, as they are there. They only have to compile.
 file(GLOB sources CONFIGURE_DEPENDS ctre/*.cpp)
 add_library(tests-of-ctre OBJECT ${sources})
