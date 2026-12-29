@@ -29,6 +29,10 @@ else()
   target_compile_features(notre INTERFACE cxx_std_${NOTRE_CXX_STANDARD})
   target_include_directories(notre INTERFACE $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
                                              $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+  # A constant result has two pointers into its text. Without /GF, MSVC 14.29
+  # can give each of them its own copy of a string literal.
+  set(is_old_msvc $<AND:$<CXX_COMPILER_ID:MSVC>,$<VERSION_LESS:$<CXX_COMPILER_VERSION>,19.30>>)
+  target_compile_options(notre INTERFACE $<${is_old_msvc}:/GF>)
   install(TARGETS notre EXPORT notre-targets)
   install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} FILES_MATCHING PATTERN *.hpp)
 endif()
