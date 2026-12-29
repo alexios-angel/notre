@@ -1,0 +1,73 @@
+# What clang-tidy looks for in the headers: mistakes, code that is hard to
+# read, and names that don't fit in. clangd reads this file, too, so editors
+# show the findings while somebody types.
+#
+# Whole families of checks are on, so that a newer clang-tidy brings its new
+# ones along. A check that is off has its reason beside it.
+Checks:
+  - '-*'
+  - 'bugprone-*'
+  - 'clang-analyzer-*'
+  - 'clang-diagnostic-*'
+  - 'misc-*'
+  - 'modernize-*'
+  - 'performance-*'
+  - 'portability-*'
+  - 'readability-*'
+
+  # The best of families that would mostly repeat the ones above.
+  - 'cppcoreguidelines-init-variables'
+  - 'cppcoreguidelines-misleading-capture-default-by-value'
+  - 'cppcoreguidelines-missing-std-forward'
+  - 'cppcoreguidelines-prefer-member-initializer'
+  - 'cppcoreguidelines-pro-type-cstyle-cast'
+  - 'cppcoreguidelines-slicing'
+  - 'google-build-using-namespace'
+  - 'google-global-names-in-headers'
+  - 'llvm-namespace-comment'
+
+  # The headers have to compile as C++17.
+  - '-modernize-use-constraints'
+  - '-modernize-use-designated-initializers'
+  - '-modernize-type-traits'
+  - '-readability-redundant-typename'
+
+  # Each standard header, and each template of one, takes time in every program
+  # that includes notre.
+  - '-misc-include-cleaner'
+  - '-modernize-avoid-c-arrays'
+  - '-readability-use-anyofallof'
+  - '-readability-use-std-min-max'
+
+  # A pattern is a tree, and a function that walks through a tree calls itself.
+  - '-misc-no-recursion'
+
+  # They complain about what is usual in this kind of code: small structs with
+  # public members, tables full of numbers, short names in short functions.
+  - '-bugprone-easily-swappable-parameters'
+  - '-misc-non-private-member-variables-in-classes'
+  - '-modernize-use-nodiscard'
+  - '-modernize-use-trailing-return-type'
+  - '-readability-identifier-length'
+  - '-readability-magic-numbers'
+  - '-readability-named-parameter'
+
+HeaderFilterRegex: 'include/(ctll|notre)'
+ExcludeHeaderFilterRegex: 'unicode-db' # which others wrote
+FormatStyle: file
+
+CheckOptions:
+  # A function should fit on a screen and into a head.
+  readability-function-cognitive-complexity.Threshold: 15
+  readability-function-size.LineThreshold: 48
+  readability-function-size.NestingThreshold: 3
+  readability-function-size.ParameterThreshold: 6
+  readability-function-size.VariableThreshold: 10
+
+  # Names look like those of the standard library. Some begin with an
+  # underscore, because they did so in CTRE.
+  readability-identifier-naming.DefaultCase: lower_case
+  readability-identifier-naming.TemplateParameterCase: aNy_CasE
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+  readability-identifier-naming.MemberIgnoredRegexp: '_(begin|end)'
+  readability-identifier-naming.VariableIgnoredRegexp: '_input'
