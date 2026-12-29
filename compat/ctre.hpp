@@ -32,16 +32,16 @@ namespace ctre = notre;
 #endif
 
 #if NOTRE_CNTTP_COMPILER_CHECK
-#define NOTRE_COMPAT_LITERAL(name)                                             \
+#define NOTRE_COMPAT_LITERAL(ctre_name, notre_name)                            \
   template <ctll::fixed_string input>                                          \
-  constexpr auto operator""_ctre##name() noexcept {                            \
-    return operator""_notre##name<input>();                                    \
+  constexpr auto operator""##ctre_name() noexcept {                            \
+    return operator""##notre_name<input>();                                    \
   }
 #else
-#define NOTRE_COMPAT_LITERAL(name)                                             \
+#define NOTRE_COMPAT_LITERAL(ctre_name, notre_name)                            \
   template <typename CharT, CharT... units>                                    \
-  constexpr auto operator""_ctre##name() noexcept {                            \
-    return operator""_notre##name<CharT, units...>();                          \
+  constexpr auto operator""##ctre_name() noexcept {                            \
+    return operator""##notre_name<CharT, units...>();                          \
   }
 #endif
 
@@ -51,16 +51,16 @@ namespace ctre = notre;
 #endif
 
 namespace notre::literals {
-NOTRE_COMPAT_LITERAL()
+NOTRE_COMPAT_LITERAL(_ctre, _notre)
 #if !NOTRE_CNTTP_COMPILER_CHECK
-NOTRE_COMPAT_LITERAL(_id)
+NOTRE_COMPAT_LITERAL(_ctre_id, _notre_id)
 #endif
 } // namespace notre::literals
 
 namespace notre::test_literals {
-NOTRE_COMPAT_LITERAL(_test)
-NOTRE_COMPAT_LITERAL(_gen)
-NOTRE_COMPAT_LITERAL(_syntax)
+NOTRE_COMPAT_LITERAL(_ctre_test, _notre_test)
+NOTRE_COMPAT_LITERAL(_ctre_gen, _notre_gen)
+NOTRE_COMPAT_LITERAL(_ctre_syntax, _notre_syntax)
 } // namespace notre::test_literals
 
 #ifdef __clang__
