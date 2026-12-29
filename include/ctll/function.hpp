@@ -83,7 +83,9 @@ CTLL_EXPORT template <typename R, typename... Args> class function<R(Args...)> {
 		using D = std::decay_t<F>;
 		static_assert(std::is_copy_constructible_v<D>, "ctll::function requires a copy constructible callable (the wrapper itself is copyable)");
 		if constexpr (std::is_pointer_v<D> || std::is_member_pointer_v<D>) {
-			if (f == nullptr) {
+			// a function decays first: compilers warn when a function itself is compared with null
+			const D pointer = f;
+			if (pointer == nullptr) {
 				return nullptr;
 			}
 		}
