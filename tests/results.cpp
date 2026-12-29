@@ -37,6 +37,15 @@ static bool points_into_text() {
 
 CHECK_RUNNING(points_into_text());
 
+// A result can be a constant, which the program reads later.
+static constexpr auto kept = notre::search<pattern>(std::string_view("ab 456"));
+CHECK(kept);
+CHECK(*kept.begin() == '4');
+CHECK(kept.size() == 3);
+CHECK(kept.to_view() == "456");
+CHECK(kept.get<1>().to_view() == "4");
+CHECK_RUNNING(kept.to_number() == 456);
+
 // Every group has a place in the result, also one that is only there to be
 // called, so the numbers are those of the pattern.
 static constexpr auto with_define =

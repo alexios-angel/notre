@@ -150,7 +150,14 @@ CHECK(NOTRE_CREATE(u8"😍+").match(U"😍😍😍😍"));
 CHECK(NOTRE_CREATE(u8"[😍a\\x{1F92A}]+").match(U"😍a😍aa😍😍a🤪"));
 CHECK(!NOTRE_CREATE(u8"[😍a\\x{1F92A}]+").match(U"😍a😍aa😍😍a🤪x"));
 
+// A result can be a constant, which the program reads later.
 constexpr auto m1 = NOTRE_CREATE(u8"[😍a-z\\x{1F92A}]+").match(U"abc😍😍xyz");
+CHECK(m1);
+CHECK(m1.end() - m1.begin() == 8);
+CHECK(*m1.begin() == U'a');
+CHECK(m1.size() == 8);
+CHECK(m1.data() == m1.begin());
+CHECK(m1.to_view().data() == m1.begin());
 CHECK(m1.to_view().length() == 8);
 #endif
 CHECK(NOTRE_SYNTAX(U"a+"));
