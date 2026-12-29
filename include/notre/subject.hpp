@@ -5,6 +5,7 @@
 #include "utility.hpp"
 
 #ifndef NOTRE_IN_A_MODULE
+#include <cstddef>
 #include <iterator>
 #include <type_traits>
 #endif
@@ -61,6 +62,18 @@ template <typename It, typename End> struct subject {
   /// Whether a step back always undoes a step. In text that isn't quite UTF-8
   /// it may lead to another place.
   static constexpr bool can_step_back = goes_back<It> && !is_utf8<It>;
+
+  /// Whether it is known at once how far a place is from where the search
+  /// begins.
+  static constexpr bool has_places = is_random_access<It> || is_utf8<It>;
+
+  constexpr std::ptrdiff_t place_of(It at) const {
+    if constexpr (is_utf8<It>) {
+      return at.ptr - from.ptr;
+    } else {
+      return at - from;
+    }
+  }
 
   /// Goes one character back, but never beyond the begin of the text.
   constexpr void step_back(It &at) const {

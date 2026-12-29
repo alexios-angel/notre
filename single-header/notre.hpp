@@ -4680,6 +4680,9 @@ CTLL_EXPORT template <callout_key Key, auto Function> struct callout {
 #ifndef NOTRE__MACHINE__HPP
 #define NOTRE__MACHINE__HPP
 
+#ifndef NOTRE__FAILURES__HPP
+#define NOTRE__FAILURES__HPP
+
 #ifndef NOTRE__MEMORY__HPP
 #define NOTRE__MEMORY__HPP
 
@@ -4688,7 +4691,8 @@ CTLL_EXPORT template <callout_key Key, auto Function> struct callout {
 #include <cstddef>
 #endif
 
-// Where the machine keeps its registers, and its stack behind them.
+// Where the machine keeps its registers, with its stack behind them, and what
+// it remembers.
 
 namespace notre::detail {
 
@@ -4700,7 +4704,7 @@ template <typename It> struct slot {
   It at;
 };
 
-/// While compiling, C++17 can't get any more slots than the first ones.
+/// While compiling, C++17 can't get any more memory than the first elements.
 #if defined(__cpp_constexpr_dynamic_alloc)
 #define NOTRE_CONSTEXPR_NEW constexpr
 inline constexpr int slots_at_first = 64;
@@ -4709,12 +4713,12 @@ inline constexpr int slots_at_first = 64;
 inline constexpr int slots_at_first = 1024;
 #endif
 
-/// Slots that become more when they are needed. They have to be released at
+/// Elements that become more when they are needed. They have to be released at
 /// the end, because C++17 allows no destructor while compiling.
-template <typename It> class memory {
-  slot<It> first[slots_at_first]{};
-  slot<It> *all{first};
-  std::ptrdiff_t room{slots_at_first};
+template <typename T, int First> class memory {
+  T first[First]{};
+  T *all{first};
+  std::ptrdiff_t room{First};
 
 public:
   std::ptrdiff_t size{0};
@@ -4723,21 +4727,28 @@ public:
   memory(const memory &) = delete;
   memory &operator=(const memory &) = delete;
 
-  constexpr slot<It> &operator[](std::ptrdiff_t i) { return all[i]; }
-  constexpr const slot<It> &operator[](std::ptrdiff_t i) const {
-    return all[i];
-  }
+  constexpr T &operator[](std::ptrdiff_t i) { return all[i]; }
+  constexpr const T &operator[](std::ptrdiff_t i) const { return all[i]; }
 
-  constexpr void push(slot<It> one) {
+  constexpr void push(T one) {
     if (size == room) {
       grow();
     }
     all[size++] = one;
   }
 
-  constexpr slot<It> pop() { return all[--size]; }
+  constexpr T pop() { return all[--size]; }
 
-  /// Makes a number of empty slots.
+  /// Whether there may be so many elements.
+  constexpr bool can_have(std::ptrdiff_t count) const {
+#if defined(__cpp_constexpr_dynamic_alloc)
+    return count >= 0;
+#else
+    return count <= room || !is_constant_evaluated();
+#endif
+  }
+
+  /// Makes a number of elements. New ones are empty.
   constexpr void reserve(std::ptrdiff_t count) {
     while (room < count) {
       grow();
@@ -4754,7 +4765,7 @@ public:
 private:
   constexpr void grow() {
     room *= 2;
-    slot<It> *more = get_slots(room);
+    T *more = get(room);
     for (std::ptrdiff_t i = 0; i < size; ++i) {
       more[i] = all[i];
     }
@@ -4762,11 +4773,108 @@ private:
     all = more;
   }
 
-  static NOTRE_CONSTEXPR_NEW slot<It> *get_slots(std::ptrdiff_t count) {
-    return new slot<It>[static_cast<std::size_t>(count)] {};
+  static NOTRE_CONSTEXPR_NEW T *get(std::ptrdiff_t count) {
+    return new T[static_cast<std::size_t>(count)]{};
   }
 
-  static NOTRE_CONSTEXPR_NEW void give_back(slot<It> *slots) { delete[] slots; }
+  static NOTRE_CONSTEXPR_NEW void give_back(T *old) { delete[] old; }
+};
+
+} // namespace notre::detail
+
+#endif
+
+#ifndef NOTRE_IN_A_MODULE
+#include <cstddef>
+#include <cstdint>
+#endif
+
+// Remembers from which places a loop can't come to a match. Without that,
+// (a+)*b would need twice as long to fail for every a more, because there are
+// so many ways to share the letters out between the loops.
+
+namespace notre::detail {
+
+class failures {
+  /// How often a search may go back before remembering is worth the time. Each
+  /// place where it begins allows for a few more.
+  static constexpr int patience = 1000;
+  static constexpr int allowance = 16;
+
+  const program &code;
+  memory<std::uint64_t, 64> bits;
+  int loops{0}; ///< how many the pattern has, or 0 if nothing is remembered
+  int tries{0};
+
+public:
+  constexpr explicit failures(const program &all) : code(all) {}
+  constexpr void release() { bits.release(); }
+
+  /// The search begins at another place. What is known stays right there.
+  constexpr void begin() { tries = tries > allowance ? tries - allowance : 0; }
+
+  /// The match goes back.
+  constexpr void count_try() {
+    if (++tries == patience && loops == 0) {
+      loops = count_loops();
+    }
+  }
+
+  /// Whether to remember where a loop fails. That it does has to depend on the
+  /// place alone. But a loop around it with a limit has some rounds left, and a
+  /// look at what comes before has to end where it began.
+  constexpr bool are_kept(int loop) const {
+    bool all = loops > 0;
+    for (int i = loop; all && i != code.count.nodes - 1;) {
+      i = part_around(code.nodes, i);
+      const node &me = code.nodes[i];
+      const bool has_limit = me.kind == part::loop && me.b != none && me.b != 1;
+      const bool goes_back = me.kind == part::look && (me.traits & behind) != 0;
+      all = !has_limit && !goes_back;
+    }
+    return all;
+  }
+
+  constexpr bool has(int loop, std::ptrdiff_t place) const {
+    const std::ptrdiff_t i = find(loop, place);
+    return i / 64 < bits.size && (bits[i / 64] >> (i % 64) & 1U) != 0;
+  }
+
+  constexpr void add(int loop, std::ptrdiff_t place) {
+    const std::ptrdiff_t i = find(loop, place);
+    if (i / 64 >= bits.size) {
+      if (!bits.can_have(i / 64 + 1)) {
+        return;
+      }
+      bits.reserve(i / 64 + 1);
+    }
+    bits[i / 64] |= std::uint64_t{1} << (i % 64);
+  }
+
+private:
+  /// The bit for a loop at a place.
+  constexpr std::ptrdiff_t find(int loop, std::ptrdiff_t place) const {
+    int before = 0;
+    for (int i = 0; i < loop; ++i) {
+      before += code.nodes[i].kind == part::loop ? 1 : 0;
+    }
+    return place * loops + before;
+  }
+
+  /// Counts the loops. When a part asks what has come before, no failure is
+  /// sure to happen again, and nothing counts.
+  constexpr int count_loops() const {
+    int count = 0;
+    for (int i = 0; i < code.count.nodes; ++i) {
+      const part kind = code.nodes[i].kind;
+      if (kind == part::again || kind == part::test || kind == part::call ||
+          kind == part::callout) {
+        return 0;
+      }
+      count += kind == part::loop ? 1 : 0;
+    }
+    return count;
+  }
 };
 
 } // namespace notre::detail
@@ -5121,6 +5229,7 @@ struct utf8_range {
 #endif
 
 #ifndef NOTRE_IN_A_MODULE
+#include <cstddef>
 #include <iterator>
 #include <type_traits>
 #endif
@@ -5177,6 +5286,18 @@ template <typename It, typename End> struct subject {
   /// Whether a step back always undoes a step. In text that isn't quite UTF-8
   /// it may lead to another place.
   static constexpr bool can_step_back = goes_back<It> && !is_utf8<It>;
+
+  /// Whether it is known at once how far a place is from where the search
+  /// begins.
+  static constexpr bool has_places = is_random_access<It> || is_utf8<It>;
+
+  constexpr std::ptrdiff_t place_of(It at) const {
+    if constexpr (is_utf8<It>) {
+      return at.ptr - from.ptr;
+    } else {
+      return at - from;
+    }
+  }
 
   /// Goes one character back, but never beyond the begin of the text.
   constexpr void step_back(It &at) const {
@@ -5236,10 +5357,14 @@ template <typename Text, typename Callouts> class machine {
   static constexpr int failed = (std::numeric_limits<int>::max)();
   static constexpr int matched = failed - 1;
 
+  /// Stands for the rounds of a loop that has tried everything from a place.
+  static constexpr number no_way_left = -1;
+
   const program &code;
   const Text &text;
   options how;
-  memory<iterator> &slots;
+  memory<reg, slots_at_first> &slots;
+  failures &dead_ends;
   int groups;  ///< the register of the begin of group 0; its end comes next
   int frame;   ///< where the newest call began, and where the stack was
   int caller;  ///< the part that called
@@ -5249,15 +5374,16 @@ template <typename Text, typename Callouts> class machine {
 
 public:
   constexpr machine(const program &all, const Text &in, options asked,
-                    memory<iterator> &room)
-      : code(all), text(in), how(asked), slots(room), groups(all.count.nodes),
-        frame(groups + 2 * all.count.groups + 2), caller(frame + 1),
-        base(caller + 1), steps(0), here(in.from) {
+                    memory<reg, slots_at_first> &room, failures &known)
+      : code(all), text(in), how(asked), slots(room), dead_ends(known),
+        groups(all.count.nodes), frame(groups + 2 * all.count.groups + 2),
+        caller(frame + 1), base(caller + 1), steps(0), here(in.from) {
     slots.reserve(base);
   }
 
   /// Tries to match at a place. A failure leaves everything as it was.
   constexpr bool match_at(iterator start) {
+    dead_ends.begin();
     here = start;
     slots[groups].at = start;
     int where = code.count.nodes - 1;
@@ -5309,6 +5435,7 @@ private:
       if (last.what >= 0) {
         slots[last.what] = last;
       } else {
+        dead_ends.count_try();
         here = last.at;
         where = retry(~last.what, last.n);
       }
@@ -5416,6 +5543,9 @@ private:
       if (rounds == me.b) {
         return me.next;
       }
+      if (me.b == none && !may_go_on(i)) {
+        return failed;
+      }
       remember(i, rounds);
       if ((me.traits & lazy) != 0) {
         return me.next;
@@ -5438,6 +5568,42 @@ private:
       }
     }
     return begin_round(i, rounds);
+  }
+
+  /// Whether a loop may come to a match from here, with more rounds or without.
+  /// After a step back, a quick loop only asks what comes behind it. If there
+  /// turns out to be no match, that will be remembered.
+  constexpr bool may_go_on([[maybe_unused]] int i) {
+    if constexpr (Text::has_places) {
+      const bool is_kept = dead_ends.are_kept(i);
+      if (is_kept && dead_ends.has(i, text.place_of(here))) {
+        return false;
+      }
+      if (is_kept) {
+        remember(i, no_way_left);
+      }
+    }
+    return true;
+  }
+
+  /// Everything has been tried from here. Another time there can be more ways
+  /// to go on when a loop around this one has taken nothing yet in its round,
+  /// or needs more rounds.
+  constexpr int give_up(int i) {
+    bool were_all = true;
+    for (int k = part_around(code.nodes, i); k != code.count.nodes - 1;
+         k = part_around(code.nodes, k)) {
+      const node &me = code.nodes[k];
+      were_all =
+          were_all && (me.kind != part::loop ||
+                       (!(slots[k].at == here) && slots[k].n + 1 >= me.a));
+    }
+    if constexpr (Text::has_places) {
+      if (were_all) {
+        dead_ends.add(i, text.place_of(here));
+      }
+    }
+    return failed;
   }
 
   /// Whether a loop can go through all of its characters at once. If it may
@@ -5470,6 +5636,9 @@ private:
   constexpr int retry_loop(int i, number n) {
     const node &me = code.nodes[i];
     const bool is_lazy = (me.traits & lazy) != 0;
+    if (n == no_way_left) {
+      return give_up(i);
+    }
     if (!is_quick(me)) {
       if (is_lazy) {
         note(i, here, n);
@@ -5484,13 +5653,13 @@ private:
       if (n + 1 != me.b) {
         remember(i, n + 1);
       }
-      return me.next;
+    } else {
+      text.step_back(here);
+      if (n - 1 > me.a) {
+        remember(i, n - 1);
+      }
     }
-    text.step_back(here);
-    if (n - 1 > me.a) {
-      remember(i, n - 1);
-    }
-    return me.next;
+    return may_go_on(i) ? me.next : failed;
   }
 
   // Groups, looks and conditions
@@ -5750,8 +5919,9 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
                            bool searches,
                            group_state<typename Text::iterator> &whole,
                            group_state<typename Text::iterator> *groups) {
-  memory<typename Text::iterator> room;
-  machine<Text, Callouts> all(code, text, how, room);
+  memory<slot<typename Text::iterator>, slots_at_first> room;
+  failures known(code);
+  machine<Text, Callouts> all(code, text, how, room, known);
   auto start = text.from;
   bool found = all.match_at(start);
   while (!found && searches && start != text.end) {
@@ -5764,6 +5934,7 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
     }
   }
   room.release();
+  known.release();
   return found;
 }
 

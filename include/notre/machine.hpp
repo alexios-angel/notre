@@ -1,7 +1,7 @@
 #ifndef NOTRE__MACHINE__HPP
 #define NOTRE__MACHINE__HPP
 
-#include "memory.hpp"
+#include "failures.hpp"
 #include "sets.hpp"
 #include "state.hpp"
 #include "subject.hpp"
@@ -48,10 +48,14 @@ template <typename Text, typename Callouts> class machine {
   static constexpr int failed = (std::numeric_limits<int>::max)();
   static constexpr int matched = failed - 1;
 
+  /// Stands for the rounds of a loop that has tried everything from a place.
+  static constexpr number no_way_left = -1;
+
   const program &code;
   const Text &text;
   options how;
-  memory<iterator> &slots;
+  memory<reg, slots_at_first> &slots;
+  failures &dead_ends;
   int groups;  ///< the register of the begin of group 0; its end comes next
   int frame;   ///< where the newest call began, and where the stack was
   int caller;  ///< the part that called
@@ -61,15 +65,16 @@ template <typename Text, typename Callouts> class machine {
 
 public:
   constexpr machine(const program &all, const Text &in, options asked,
-                    memory<iterator> &room)
-      : code(all), text(in), how(asked), slots(room), groups(all.count.nodes),
-        frame(groups + 2 * all.count.groups + 2), caller(frame + 1),
-        base(caller + 1), steps(0), here(in.from) {
+                    memory<reg, slots_at_first> &room, failures &known)
+      : code(all), text(in), how(asked), slots(room), dead_ends(known),
+        groups(all.count.nodes), frame(groups + 2 * all.count.groups + 2),
+        caller(frame + 1), base(caller + 1), steps(0), here(in.from) {
     slots.reserve(base);
   }
 
   /// Tries to match at a place. A failure leaves everything as it was.
   constexpr bool match_at(iterator start) {
+    dead_ends.begin();
     here = start;
     slots[groups].at = start;
     int where = code.count.nodes - 1;
@@ -121,6 +126,7 @@ private:
       if (last.what >= 0) {
         slots[last.what] = last;
       } else {
+        dead_ends.count_try();
         here = last.at;
         where = retry(~last.what, last.n);
       }
@@ -228,6 +234,9 @@ private:
       if (rounds == me.b) {
         return me.next;
       }
+      if (me.b == none && !may_go_on(i)) {
+        return failed;
+      }
       remember(i, rounds);
       if ((me.traits & lazy) != 0) {
         return me.next;
@@ -250,6 +259,42 @@ private:
       }
     }
     return begin_round(i, rounds);
+  }
+
+  /// Whether a loop may come to a match from here, with more rounds or without.
+  /// After a step back, a quick loop only asks what comes behind it. If there
+  /// turns out to be no match, that will be remembered.
+  constexpr bool may_go_on([[maybe_unused]] int i) {
+    if constexpr (Text::has_places) {
+      const bool is_kept = dead_ends.are_kept(i);
+      if (is_kept && dead_ends.has(i, text.place_of(here))) {
+        return false;
+      }
+      if (is_kept) {
+        remember(i, no_way_left);
+      }
+    }
+    return true;
+  }
+
+  /// Everything has been tried from here. Another time there can be more ways
+  /// to go on when a loop around this one has taken nothing yet in its round,
+  /// or needs more rounds.
+  constexpr int give_up(int i) {
+    bool were_all = true;
+    for (int k = part_around(code.nodes, i); k != code.count.nodes - 1;
+         k = part_around(code.nodes, k)) {
+      const node &me = code.nodes[k];
+      were_all =
+          were_all && (me.kind != part::loop ||
+                       (!(slots[k].at == here) && slots[k].n + 1 >= me.a));
+    }
+    if constexpr (Text::has_places) {
+      if (were_all) {
+        dead_ends.add(i, text.place_of(here));
+      }
+    }
+    return failed;
   }
 
   /// Whether a loop can go through all of its characters at once. If it may
@@ -282,6 +327,9 @@ private:
   constexpr int retry_loop(int i, number n) {
     const node &me = code.nodes[i];
     const bool is_lazy = (me.traits & lazy) != 0;
+    if (n == no_way_left) {
+      return give_up(i);
+    }
     if (!is_quick(me)) {
       if (is_lazy) {
         note(i, here, n);
@@ -296,13 +344,13 @@ private:
       if (n + 1 != me.b) {
         remember(i, n + 1);
       }
-      return me.next;
+    } else {
+      text.step_back(here);
+      if (n - 1 > me.a) {
+        remember(i, n - 1);
+      }
     }
-    text.step_back(here);
-    if (n - 1 > me.a) {
-      remember(i, n - 1);
-    }
-    return me.next;
+    return may_go_on(i) ? me.next : failed;
   }
 
   // Groups, looks and conditions
@@ -562,8 +610,9 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
                            bool searches,
                            group_state<typename Text::iterator> &whole,
                            group_state<typename Text::iterator> *groups) {
-  memory<typename Text::iterator> room;
-  machine<Text, Callouts> all(code, text, how, room);
+  memory<slot<typename Text::iterator>, slots_at_first> room;
+  failures known(code);
+  machine<Text, Callouts> all(code, text, how, room, known);
   auto start = text.from;
   bool found = all.match_at(start);
   while (!found && searches && start != text.end) {
@@ -576,6 +625,7 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
     }
   }
   room.release();
+  known.release();
   return found;
 }
 

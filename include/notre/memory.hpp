@@ -7,7 +7,8 @@
 #include <cstddef>
 #endif
 
-// Where the machine keeps its registers, and its stack behind them.
+// Where the machine keeps its registers, with its stack behind them, and what
+// it remembers.
 
 namespace notre::detail {
 
@@ -19,7 +20,7 @@ template <typename It> struct slot {
   It at;
 };
 
-/// While compiling, C++17 can't get any more slots than the first ones.
+/// While compiling, C++17 can't get any more memory than the first elements.
 #if defined(__cpp_constexpr_dynamic_alloc)
 #define NOTRE_CONSTEXPR_NEW constexpr
 inline constexpr int slots_at_first = 64;
@@ -28,12 +29,12 @@ inline constexpr int slots_at_first = 64;
 inline constexpr int slots_at_first = 1024;
 #endif
 
-/// Slots that become more when they are needed. They have to be released at
+/// Elements that become more when they are needed. They have to be released at
 /// the end, because C++17 allows no destructor while compiling.
-template <typename It> class memory {
-  slot<It> first[slots_at_first]{};
-  slot<It> *all{first};
-  std::ptrdiff_t room{slots_at_first};
+template <typename T, int First> class memory {
+  T first[First]{};
+  T *all{first};
+  std::ptrdiff_t room{First};
 
 public:
   std::ptrdiff_t size{0};
@@ -42,21 +43,28 @@ public:
   memory(const memory &) = delete;
   memory &operator=(const memory &) = delete;
 
-  constexpr slot<It> &operator[](std::ptrdiff_t i) { return all[i]; }
-  constexpr const slot<It> &operator[](std::ptrdiff_t i) const {
-    return all[i];
-  }
+  constexpr T &operator[](std::ptrdiff_t i) { return all[i]; }
+  constexpr const T &operator[](std::ptrdiff_t i) const { return all[i]; }
 
-  constexpr void push(slot<It> one) {
+  constexpr void push(T one) {
     if (size == room) {
       grow();
     }
     all[size++] = one;
   }
 
-  constexpr slot<It> pop() { return all[--size]; }
+  constexpr T pop() { return all[--size]; }
 
-  /// Makes a number of empty slots.
+  /// Whether there may be so many elements.
+  constexpr bool can_have(std::ptrdiff_t count) const {
+#if defined(__cpp_constexpr_dynamic_alloc)
+    return count >= 0;
+#else
+    return count <= room || !is_constant_evaluated();
+#endif
+  }
+
+  /// Makes a number of elements. New ones are empty.
   constexpr void reserve(std::ptrdiff_t count) {
     while (room < count) {
       grow();
@@ -73,7 +81,7 @@ public:
 private:
   constexpr void grow() {
     room *= 2;
-    slot<It> *more = get_slots(room);
+    T *more = get(room);
     for (std::ptrdiff_t i = 0; i < size; ++i) {
       more[i] = all[i];
     }
@@ -81,11 +89,11 @@ private:
     all = more;
   }
 
-  static NOTRE_CONSTEXPR_NEW slot<It> *get_slots(std::ptrdiff_t count) {
-    return new slot<It>[static_cast<std::size_t>(count)] {};
+  static NOTRE_CONSTEXPR_NEW T *get(std::ptrdiff_t count) {
+    return new T[static_cast<std::size_t>(count)]{};
   }
 
-  static NOTRE_CONSTEXPR_NEW void give_back(slot<It> *slots) { delete[] slots; }
+  static NOTRE_CONSTEXPR_NEW void give_back(T *old) { delete[] old; }
 };
 
 } // namespace notre::detail

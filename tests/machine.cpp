@@ -193,3 +193,41 @@ CHECK_RUNNING(
 CHECK_RUNNING(look_for(U"^(\\((?1)*\\))$",
                        std::string(20000, '(') + std::string(20000, ')'))
                   .size > 0);
+
+// Loops inside of loops can share the same characters out in endless ways, so
+// after a while it is remembered from where they fail.
+#define A20 "aaaaaaaaaaaaaaaaaaaa"
+CHECK(look_for(U"(a+)*b", A20 A20 A20) == "");
+CHECK(look_for(U"(a|aa)+$", A20 A20 "b") == "");
+CHECK(look_for(U"(a|aa)+?$", A20 A20) == "0,40 39,40");
+CHECK(look_for(U"((a*)*)*b", A20 A20) == "");
+CHECK(look_for(U"(\\D{1,3})+?\\Z", A20 A20 "1a") == "41,42 41,42");
+CHECK(look_for(U"(?:a|b|ab){3,}c", A20 "bababab") == "");
+CHECK(look_for(U"(?=((?:a+)+)b|a)(?:a+)+$", A20 A20) == "0,40 -");
+CHECK(look_for(U"(?>(?:a+)+b|a)+$", A20 A20) == "0,40");
+CHECK(look_for(U"a*a*a*a*a*b", A20 A20) == "");
+CHECK(look_for(U"(?<=(a))(?:a+)+$|b", A20 A20 "b", {}, true, 30) == "40,41 -");
+// each start alone doesn't go back often
+CHECK(look_for(U"a*a*b", A20 "-" A20 "-" A20 "-" A20 "-" A20 "-" A20 "-" A20
+                             "-" A20 "-" A20 "-" A20 "-" A20 "-" A20) == "");
+
+// The first branch goes back so often that this has begun in the second one,
+// where a loop comes to the same place twice and fails only the first time:
+#define A12 "aaaaaaaaaaaa"
+#define THEN(pattern) U"(?:(?:a+)+!|a{12}" pattern U")"
+// a limit of the loop around it leaves more rounds
+CHECK(look_for(THEN(U"(?:x|xx){1,3}y"), A12 "xxxxxxy") == "0,19");
+CHECK(look_for(THEN(U"(?:(?:x|y)+?z?){1,2}!"), A12 "xyzx!") == "0,17");
+// there have been enough rounds
+CHECK(look_for(THEN(U"(?:x+){3,}y"), A12 "xxxy") == "0,16");
+// there can be another round, because this one has taken something
+CHECK(look_for(THEN(U"(?:bb|b)(?=(?:b?(?:x|y)*|c)*d)b"), A12 "bbcd") == "0,14");
+// a look at what comes before ends at another place
+CHECK(look_for(THEN(U"y(?:a(?<=ya{0,3}))+b"), A12 "yaaab") == "0,17");
+// a group or a condition has changed, or something else comes behind a call
+CHECK_RUNNING(look_for(THEN(U"(x|xx)x*(?:y|w)*\\1z"), A12 "xxyxxz") ==
+              "0,18 12,14");
+CHECK_RUNNING(look_for(THEN(U"(?:(x)|x)(?:y|w)*(?(1)a|b)"), A12 "xyb") ==
+              "0,15 -");
+CHECK_RUNNING(look_for(THEN(U"(?(DEFINE)((?:x|w)*))(?:(?1)z|x(?1)y)"),
+                       A12 "xxy") == "0,15 -");
