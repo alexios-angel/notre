@@ -122,25 +122,25 @@ if (matcher(input)) { ... }
 
 ## Debugging
 
-A malformed pattern is a hard compile error, and matching one regex
-against a string is a wall of template types — the two things that make
-a compile-time regex library hard to debug. `notre` answers both, all
-at compile time.
+**Why won't my pattern compile?** A pattern with a mistake is an error of
+the compiler. GCC 14, clang 17 and newer ones show where it is:
 
-**Why won't my pattern compile?** `notre::match<"...">` and friends
-turn a syntax error into a `static_assert`. These queries never
-hard-error and tell you *where* and *why*:
+```
+error: static assertion failed: notre: regex syntax error at position 5 (line 1, column 6)
+  a(b|c
+       ^ a ) is missing
+```
+
+Older compilers only name the place. With every compiler, these say what is
+wrong without being an error themselves:
 
 ```c++
 static_assert(notre::valid<"[a-z]+">);          // a bool, never an error
 
 constexpr auto e = notre::error_info<"a(b|c">();
-// e.kind (notre::error_kind::syntax / ::none), e.position, e.line, e.column
+// e.kind (notre::error_kind::syntax / ::none), e.position, e.line, e.column, e.reason
 
-constexpr auto why = notre::error_message<"a(b|c">();
-//   notre: regex syntax error at position 5 (line 1, column 6)
-//     a(b|c
-//          ^
+constexpr auto why = notre::error_message<"a(b|c">(); // the text from above
 ```
 
 `error_message()` renders into static storage, so you can
@@ -148,9 +148,8 @@ constexpr auto why = notre::error_message<"a(b|c">();
 `error_info()` **ignore any call arguments**, so you can debug a failing
 call by changing only the function name — `notre::match<P>(subject)`
 becomes `notre::error_message<P>(subject)` — without editing the
-arguments. Define `NOTRE_VERBOSE_ERRORS` and a failed `match<>()` also
-puts the position, line and column straight into the compiler's
-backtrace (`verbose_regex_error<5, 1, 6>`), no query needed.
+arguments. Define `NOTRE_VERBOSE_ERRORS`, and older compilers also show the
+line and column in their own message (`verbose_regex_error<5, 1, 6>`).
 
 **What did my pattern actually compile to?** The single most useful
 thing when a regex does not behave the way you read it is to see the
@@ -166,8 +165,7 @@ constexpr auto tree = notre::debug::dump_ast<"a(b|c)+\\d">();
 //         alternation
 //           character 'b'
 //           character 'c'
-//     set [...]
-//       range '0'-'9'
+//     \d (a digit)
 ```
 
 It labels greedy / lazy / possessive quantifiers, named and numbered
@@ -179,10 +177,7 @@ diagnostic instead.
 compile time — that is the whole design — so there is no separate
 tracing facility: call the matcher on a runtime string in an ordinary
 build and step through it in a debugger on exactly the input that
-misbehaves. For internal invariant checks during constant evaluation,
-define `NOTRE_DEBUG` to arm `NOTRE_CONSTEXPR_ASSERT`; a violated check
-stops constant evaluation with its message (and aborts at runtime),
-and compiles away entirely otherwise.
+misbehaves.
 
 All of the above work through the C++17 API too (pass `constexpr
 ctll::fixed_string` variables instead of string literals).

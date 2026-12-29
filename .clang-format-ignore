@@ -4,7 +4,4 @@ single-header/*
 tests/ctre/*
 
 # Older than this format. Each leaves the list when it is next rewritten.
-include/notre/assert.hpp
-include/notre/debug.hpp
-include/notre/diagnostics.hpp
 include/notre/utility.hpp

@@ -47,7 +47,8 @@ struct decoded {
 /// Reads the first character of a text of which so many units are left.
 template <typename CharT>
 constexpr decoded decode_utf8(const CharT *text, size_t left) noexcept {
-  const char32_t first = static_cast<unsigned char>(text[0]);
+  using unit_type = std::make_unsigned_t<CharT>;
+  const char32_t first = static_cast<unit_type>(text[0]);
   if (first < 0x80U) {
     return {first, 1};
   }
@@ -60,8 +61,8 @@ constexpr decoded decode_utf8(const CharT *text, size_t left) noexcept {
   }
   char32_t character = first & (0x7FU >> units);
   for (size_t i = 1; i < units; ++i) {
-    const char32_t unit = static_cast<unsigned char>(text[i]);
-    if ((unit & 0xC0U) != 0x80U) {
+    const char32_t unit = static_cast<unit_type>(text[i]);
+    if ((unit & ~0x3FU) != 0x80U) {
       return {0, 0};
     }
     character = (character << 6U) | (unit & 0x3FU);

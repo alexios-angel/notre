@@ -40,15 +40,6 @@ constexpr void set_has(set_item *items, std::integer_sequence<int, Is...>) {
   ((items[Is].has = find_has<P, Is>()), ...);
 }
 
-constexpr bool has_property(const set_item *items, int count) {
-  for (int i = 0; i < count; ++i) {
-    if (items[i].kind == item_kind::property) {
-      return true;
-    }
-  }
-  return false;
-}
-
 template <const auto &P> constexpr auto cut_to_size() {
   constexpr part_counts count = P.count;
   table<count.nodes, count.units, count.items, count.sets> result{};

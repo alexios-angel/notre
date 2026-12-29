@@ -7,6 +7,15 @@
 // What CTRE's parser gives, made by the reader of patterns. Programs that ask
 // ctll::parser for the types of a pattern go on as before.
 
+// How a template takes a pattern: as itself, or before C++20 as a variable.
+#if NOTRE_CNTTP_COMPILER_CHECK
+#define NOTRE_REGEX_INPUT_TYPE ctll::fixed_string
+#define NOTRE_REGEX_TEMPLATE_COPY_TYPE auto
+#else
+#define NOTRE_REGEX_INPUT_TYPE const auto &
+#define NOTRE_REGEX_TEMPLATE_COPY_TYPE const auto &
+#endif
+
 namespace notre {
 
 /// Tells ctll::parser to check the meaning of a pattern too, and not only its
@@ -28,18 +37,23 @@ struct pcre_context {
 
 namespace detail {
 
-template <const auto &P, int I> constexpr bool is_known_item() {
+template <const auto &P, int I> constexpr bool is_unknown_property() {
   if constexpr (P.items[I].kind == item_kind::property) {
     constexpr int name = static_cast<int>(P.items[I].low);
-    return !std::is_same_v<decltype(make_property_type<P, name>()), reject>;
+    return std::is_same_v<decltype(make_property_type<P, name>()), reject>;
   } else {
-    return true;
+    return false;
   }
 }
 
+/// The place of the first property that doesn't exist, or none.
 template <const auto &P, int... Is>
-constexpr bool knows_items(std::integer_sequence<int, Is...>) {
-  return (is_known_item<P, Is>() && ...);
+constexpr int find_unknown_property(std::integer_sequence<int, Is...>) {
+  int found = none;
+  static_cast<void>(((is_unknown_property<P, Is>() &&
+                      (found = static_cast<int>(P.items[Is].high), true)) ||
+                     ...));
+  return found;
 }
 
 /// The result of ctll::parser. Its types are made only when they are used.
@@ -49,18 +63,28 @@ template <const auto &P> struct parsed_types {
   using mode_list = ctll::list<>;
 };
 
-template <const auto &P, bool HasActions> constexpr bool is_correct_pattern() {
-  if constexpr (HasActions && P.problem == none) {
-    return knows_items<P>(std::make_integer_sequence<int, P.count.items>());
+/// The place of the first mistake, or none. Without actions, a pattern may name
+/// groups and properties that don't exist.
+template <const auto &P, bool HasActions> constexpr int find_problem() {
+  if constexpr (!HasActions && P.grammatical) {
+    return none;
+  } else if constexpr (P.problem == none &&
+                       has_property(P.items, P.count.items)) {
+    return find_unknown_property<P>(
+        std::make_integer_sequence<int, P.count.items>());
   } else {
-    return P.grammatical && !HasActions;
+    return P.problem;
   }
 }
 
 template <const auto &P, bool HasActions> struct parse_result {
-  static constexpr bool is_correct = is_correct_pattern<P, HasActions>();
+  static constexpr int problem = find_problem<P, HasActions>();
+  static constexpr bool is_correct = problem == none;
   static constexpr size_t position =
-      static_cast<size_t>(P.problem == none ? P.size : P.problem);
+      static_cast<size_t>(is_correct ? P.size : problem);
+  /// What is wrong at this position.
+  static constexpr const char *reason =
+      P.problem == none ? "there is no such property" : P.reason;
   using output_type = parsed_types<P>;
   static constexpr const auto &pattern = P;
 
@@ -72,12 +96,8 @@ template <const auto &P, bool HasActions> struct parse_result {
 
 namespace ctll {
 
-#if CTLL_CNTTP_COMPILER_CHECK
-template <ctll::fixed_string input, typename ActionSelector,
+template <NOTRE_REGEX_INPUT_TYPE input, typename ActionSelector,
           bool IgnoreUnknownActions>
-#else
-template <const auto &input, typename ActionSelector, bool IgnoreUnknownActions>
-#endif
 struct parser<notre::pcre, input, ActionSelector, IgnoreUnknownActions> {
   static constexpr auto pattern =
       notre::detail::read<static_cast<int>(input.size())>(
@@ -91,5 +111,14 @@ struct parser<notre::pcre, input, ActionSelector, IgnoreUnknownActions> {
 };
 
 } // namespace ctll
+
+namespace notre::detail {
+
+/// What the reader has found in a pattern.
+template <NOTRE_REGEX_INPUT_TYPE input>
+using outcome =
+    typename ctll::parser<pcre, input, pcre_actions>::template output<>;
+
+} // namespace notre::detail
 
 #endif

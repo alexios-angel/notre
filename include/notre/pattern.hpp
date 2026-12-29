@@ -97,7 +97,8 @@ enum class item_kind : unsigned char {
   range,    ///< the characters from low to high
   escape,   ///< \d and its like: low is the class
   posix,    ///< [:digit:] and its like: low is the class
-  property, ///< \p{...}: unit low begins its name, and has() knows it
+  property, ///< \p{...}: unit low begins its name, high is its place in the
+            ///< text, and has() knows it
   type      ///< a type that somebody wrote, and has() knows it
 };
 
@@ -109,6 +110,15 @@ struct set_item {
   char32_t high;
   bool (*has)(char32_t c, bool folds) = nullptr;
 };
+
+constexpr bool has_property(const set_item *items, int count) {
+  for (int i = 0; i < count; ++i) {
+    if (items[i].kind == item_kind::property) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /// A set of characters.
 struct char_set {

@@ -1,7 +1,7 @@
-// Diagnostics and constexpr-debugging tests. Compilation IS the test:
-// every claim is a static_assert, so a clean build is a passing suite.
+// What notre says about a pattern: what is wrong with it, and how it was read.
 #include "check.hpp"
-#include <notre.hpp>
+#include <notre-unicode.hpp>
+#include <string>
 #include <string_view>
 
 using namespace std::string_view_literals;
@@ -50,7 +50,7 @@ CHECK(notre::error_message<"[a-z]+">() == ""sv);
 CHECK(notre::error_message<"a(b|c">() ==
       "notre: regex syntax error at position 5 (line 1, column 6)\n"
       "  a(b|c\n"
-      "       ^"sv);
+      "       ^ a ) is missing"sv);
 
 // the queries ignore any arguments, so match<P>(args...) can be debugged
 // by swapping in error_message<P>(args...) / error_info<P>(args...)
@@ -129,7 +129,7 @@ CHECK(notre::error_message<bad>() ==
       std::string_view{
           "notre: regex syntax error at position 5 (line 1, column 6)\n"
           "  a(b|c\n"
-          "       ^"});
+          "       ^ a ) is missing"});
 
 static constexpr auto grp = ctll::fixed_string{"a(b|c)+"};
 CHECK(notre::debug::dump_ast<grp>().find("alternation") !=
@@ -137,3 +137,176 @@ CHECK(notre::debug::dump_ast<grp>().find("alternation") !=
 CHECK(notre::debug::dump_ast<grp>().find("<atom>") == std::string_view::npos);
 
 #endif
+
+// ---------------------------------------------------------------------------
+// For every version of C++. What a function writes while compiling, it has to
+// write while running, too.
+// ---------------------------------------------------------------------------
+
+template <void (*Write)(notre::detail::writer &)>
+std::string write_while_running() {
+  notre::detail::writer counter;
+  Write(counter);
+  std::string text(counter.size, '?');
+  notre::detail::writer out{&text[0]};
+  Write(out);
+  return text;
+}
+
+#define CHECK_TEXT(gives, write, ...)                                          \
+  static_assert(gives == std::string_view{__VA_ARGS__});                       \
+  CHECK_RUNNING(gives == std::string_view{__VA_ARGS__} &&                      \
+                write_while_running<write>() == std::string_view{__VA_ARGS__})
+#define CHECK_MESSAGE(pattern, ...)                                            \
+  CHECK_TEXT(notre::error_message<pattern>(),                                  \
+             notre::detail::write_problem_of<pattern>, __VA_ARGS__)
+#define CHECK_TREE(pattern, ...)                                               \
+  CHECK_TEXT(notre::debug::dump_ast<pattern>(),                                \
+             notre::detail::write_tree_of<pattern>, __VA_ARGS__)
+
+// a mistake that is only in the meaning has a place and a reason, too
+static constexpr ctll::fixed_string no_property = "a\\p{L}\\P{Klingon}b\\p{x}";
+CHECK(!notre::valid<no_property>);
+CHECK_MESSAGE(no_property,
+              "notre: regex syntax error at position 6 (line 1, column 7)\n"
+              "  a\\p{L}\\P{Klingon}b\\p{x}\n"
+              "        ^ there is no such property");
+static constexpr ctll::fixed_string no_group = "[^\\p{x}](?2)";
+CHECK(notre::error_info<no_group>().position == 8);
+CHECK(notre::error_info<no_group>().reason ==
+      std::string_view{"there is no such group"});
+static constexpr ctll::fixed_string in_set = "[^a\\p{x}]";
+CHECK(notre::error_info<in_set>().position == 3);
+
+// only the line of the mistake is there, and control characters are spaces
+static constexpr ctll::fixed_string in_lines = "ab\ncd\te\x1B)f\ngh";
+CHECK_MESSAGE(in_lines,
+              "notre: regex syntax error at position 8 (line 2, column 6)\n"
+              "  cd e )f\n"
+              "       ^ this ) has no (");
+
+// of a long line, only what is near the mistake
+#define TEN "0123456789"
+#define FIFTY TEN TEN TEN TEN TEN
+static constexpr ctll::fixed_string long_line = "abcd" FIFTY TEN ")" FIFTY;
+CHECK_MESSAGE(long_line,
+              "notre: regex syntax error at position 64 (line 1, column 65)\n"
+              "  " FIFTY TEN ")" TEN "0\n"
+              "  "
+              "                                                            "
+              "^ this ) has no (");
+
+// a character has one place in the line, however it was written
+static constexpr ctll::fixed_string in_bytes = "\xC3\xA9\xE2\x82\xAC)";
+CHECK_MESSAGE(in_bytes,
+              "notre: regex syntax error at position 5 (line 1, column 6)\n"
+              "  \xC3\xA9\xE2\x82\xAC)\n"
+              "    ^ this ) has no (");
+static constexpr ctll::fixed_string in_characters = U"\u00E9\u20AC)";
+CHECK_MESSAGE(in_characters,
+              "notre: regex syntax error at position 2 (line 1, column 3)\n"
+              "  \xC3\xA9\xE2\x82\xAC)\n"
+              "    ^ this ) has no (");
+static constexpr ctll::fixed_string in_latin = "\xE9\xE9)";
+CHECK_MESSAGE(in_latin,
+              "notre: regex syntax error at position 2 (line 1, column 3)\n"
+              "  \xC3\xA9\xC3\xA9)\n"
+              "    ^ this ) has no (");
+
+static constexpr ctll::fixed_string like_bytes = U"01234567\u00C3\u0180)";
+CHECK_MESSAGE(like_bytes,
+              "notre: regex syntax error at position 10 (line 1, column 11)\n"
+              "  01234567\xC3\x83\xC6\x80)\n"
+              "            ^ this ) has no (");
+
+// the tree of a pattern, with every kind of part
+static constexpr ctll::fixed_string nothing = "";
+CHECK_TREE(nothing, "empty\n");
+static constexpr ctll::fixed_string sets =
+    "^(?<y>[^-a-c\\d[:^alpha:]\\P{L}\\n]{2,}?)$";
+CHECK_TREE(sets, "sequence\n"
+                 "  anchor ^ (line begin)\n"
+                 "  capture #1 <y>\n"
+                 "    {2,} (at least 2) lazy\n"
+                 "      negated set [^...]\n"
+                 "        character '-'\n"
+                 "        range 'a'-'c'\n"
+                 "        \\d (a digit)\n"
+                 "        [:^alpha:]\n"
+                 "        \\P{L}\n"
+                 "        character '\\n'\n"
+                 "  anchor $ (line end)\n");
+static constexpr ctll::fixed_string branches = "(?:ab|c.|)++(?i)\\W\\N\\p{Lu}";
+CHECK_TREE(branches, "sequence\n"
+                     "  + (one or more) possessive\n"
+                     "    alternation\n"
+                     "      string \"ab\"\n"
+                     "      sequence\n"
+                     "        character 'c'\n"
+                     "        . (any character)\n"
+                     "      empty\n"
+                     "  mode switch (?i)\n"
+                     "  \\W (not a word character)\n"
+                     "  \\N (not a line end)\n"
+                     "  \\p{Lu}\n");
+static constexpr ctll::fixed_string references =
+    "(a)(?(1)b|cd*)(?(?=x)y)(?(<n>)z)(?<n>\\1\\k<n>(?1)(?&n))";
+CHECK_TREE(references, "sequence\n"
+                       "  capture #1\n"
+                       "    character 'a'\n"
+                       "  conditional on capture #1\n"
+                       "    if-matched:\n"
+                       "      character 'b'\n"
+                       "    else:\n"
+                       "      character 'c'\n"
+                       "      * (zero or more) greedy\n"
+                       "        character 'd'\n"
+                       "  conditional on a look\n"
+                       "    lookahead (?=...)\n"
+                       "      character 'x'\n"
+                       "    if-matched:\n"
+                       "      character 'y'\n"
+                       "  conditional on capture <n>\n"
+                       "    if-matched:\n"
+                       "      character 'z'\n"
+                       "  capture #2 <n>\n"
+                       "    back-reference \\1\n"
+                       "    back-reference \\k<n>\n"
+                       "    subroutine (?1)\n"
+                       "    subroutine (?&n)\n");
+static constexpr ctll::fixed_string anchors =
+    "\\A(?>a?|b{3})(?!c{1,2})(?<!d|ef)(?<=g)\\b\\B\\K(?C7)(?C'here')\\Z\\z"
+    "(?(DEFINE)(h))";
+CHECK_TREE(anchors, "sequence\n"
+                    "  anchor \\A (subject begin)\n"
+                    "  atomic group (?>...)\n"
+                    "    alternation\n"
+                    "      ? (optional) greedy\n"
+                    "        character 'a'\n"
+                    "      {3} (exactly 3) greedy\n"
+                    "        character 'b'\n"
+                    "  negative lookahead (?!...)\n"
+                    "    {1,2} greedy\n"
+                    "      character 'c'\n"
+                    "  negative lookbehind (?<!...)\n"
+                    "    alternation\n"
+                    "      character 'd'\n"
+                    "      string \"ef\"\n"
+                    "  lookbehind (?<=...)\n"
+                    "    character 'g'\n"
+                    "  word boundary \\b\n"
+                    "  not a word boundary \\B\n"
+                    "  match reset \\K\n"
+                    "  callout (?C7)\n"
+                    "  callout (?C'here')\n"
+                    "  anchor \\Z (subject end, before a final newline)\n"
+                    "  anchor \\z (subject end)\n"
+                    "  define (?(DEFINE)...)\n"
+                    "    capture #1\n"
+                    "      character 'h'\n");
+static constexpr ctll::fixed_string characters = U"\\t\\\\\"'\u00E9\u20AC[']";
+CHECK_TREE(characters, "sequence\n"
+                       "  string \"\\t\\\\\\\"'\\x{e9}\\x{20ac}\"\n"
+                       "  set [...]\n"
+                       "    character '\\''\n");
+CHECK_TREE(no_property, notre::error_message<no_property>());

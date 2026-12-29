@@ -35,6 +35,7 @@ constexpr bool find_class(char32_t letter, set_item &found) {
 
 /// Reads the name of a property, as in \p{Greek} or \pL.
 constexpr set_item read_property(cursor &in, parts &out, bool negative) {
+  const int begin = in.at - 2;
   const int first = out.count.units;
   if (in.take(U'{')) {
     negative ^= in.take(U'^');
@@ -50,7 +51,8 @@ constexpr set_item read_property(cursor &in, parts &out, bool negative) {
     in.fail("a property needs a name");
   }
   out.add_unit(U'\0');
-  return {item_kind::property, negative, static_cast<char32_t>(first), 0};
+  return {item_kind::property, negative, static_cast<char32_t>(first),
+          static_cast<char32_t>(begin)};
 }
 
 /// Whether [: has its :], so that it is more than a bracket. As in PCRE2, the

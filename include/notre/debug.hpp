@@ -1,23 +1,11 @@
-#ifndef NOTRE__DEBUG__HPP
-#define NOTRE__DEBUG__HPP
+#ifndef NOTRE_DEBUG_HPP
+#define NOTRE_DEBUG_HPP
 
 #include "diagnostics.hpp"
-#include "atoms.hpp"
-#include "atoms_characters.hpp"
-#include "atoms_unicode.hpp"
-#include "id.hpp"
-#ifndef NOTRE_IN_A_MODULE
-#include <cstddef>
-#include <string_view>
-#endif
 
-// Tools for debugging a regular expression at compile time.
+// Shows how notre has read a pattern, for when it doesn't match what it should:
 //
 //   notre::debug::dump_ast<"a(b|c)+\\d">()
-//
-// renders the COMPILED form of the pattern - the atom tree the matcher
-// actually walks, after desugaring, quantifier lowering, alternation
-// and subroutine resolution - as an indented, static-storage string:
 //
 //   sequence
 //     character 'a'
@@ -26,506 +14,314 @@
 //         alternation
 //           character 'b'
 //           character 'c'
-//     set [...]
-//       range '0'-'9'
-//
-// This is the regex analogue of a "show me what my pattern compiled to"
-// tool: the single most useful thing when a pattern does not behave the
-// way you read it. Matching itself already runs both at compile time
-// and at runtime (that is notre's whole design), so to step through the
-// matcher in a debugger you just call it on a runtime string in a normal
-// build - no separate tracing facility is needed. See NOTRE_DEBUG /
-// NOTRE_CONSTEXPR_ASSERT in assert.hpp for internal invariant checks.
+//     \d (a digit)
 
-namespace notre::debug {
-
+namespace notre {
 namespace detail {
 
-using notre::detail::diag_count;
-using notre::detail::diag_fill;
-using notre::detail::put_uint;
-
-// --- the parsed atom tree of a pattern
-
-template <NOTRE_PATTERN_COPY input> struct ast_of {
-	using probe = notre::detail::parse_probe<input>;
-	using type = decltype(ctll::front(typename probe::result::output_type::stack_type()));
-};
-
-// --- rendering primitives
-
-template <typename Sink> constexpr void indent(Sink & s, size_t n) noexcept {
-	for (size_t i = 0; i < n; ++i) { s.put(" "); }
+/// What the tree calls a part about which there is nothing more to say.
+constexpr std::string_view label_of(part kind) {
+  constexpr struct {
+    part kind;
+    std::string_view label;
+  } all[]{
+      {part::dot, ". (any character)"},
+      {part::either, "alternation"},
+      {part::atomic, "atomic group (?>...)"},
+      {part::subject_begin, "anchor \\A (subject begin)"},
+      {part::subject_end, "anchor \\z (subject end)"},
+      {part::last_line_end, "anchor \\Z (subject end, before a final newline)"},
+      {part::line_begin, "anchor ^ (line begin)"},
+      {part::line_end, "anchor $ (line end)"},
+      {part::define, "define (?(DEFINE)...)"},
+      {part::reset, "match reset \\K"}};
+  for (const auto &one : all) {
+    if (one.kind == kind) {
+      return one.label;
+    }
+  }
+  return {};
 }
 
-// one readable code point. `delim` is the surrounding quote character to
-// escape (' for character<>/ranges, " for string<>, 0 for bare names);
-// only that delimiter is escaped, so the output is never malformed and
-// never spuriously escapes the other quote.
-template <typename Sink> constexpr void put_cp(Sink & s, char32_t v, char delim = '\'') noexcept {
-	switch (v) {
-		case U'\n': s.put("\\n"); return;
-		case U'\t': s.put("\\t"); return;
-		case U'\r': s.put("\\r"); return;
-		case U'\f': s.put("\\f"); return;
-		case U'\v': s.put("\\v"); return;
-		case U'\0': s.put("\\0"); return;
-		case U'\\': s.put("\\\\"); return;
-		default: break;
-	}
-	if (delim != 0 && v == static_cast<char32_t>(static_cast<unsigned char>(delim))) {
-		const char d = delim;
-		s.put("\\");
-		s.put(std::string_view{&d, 1});
-		return;
-	}
-	if (v >= 0x20 && v < 0x7f) {
-		const char c = static_cast<char>(v);
-		s.put(std::string_view{&c, 1});
-		return;
-	}
-	// non-printable / non-ASCII: \xHH or \u{HHHH}
-	s.put(v < 0x100 ? std::string_view{"\\x"} : std::string_view{"\\u{"});
-	const int digits = v < 0x100 ? 2 : (v < 0x10000 ? 4 : 6);
-	for (int i = digits - 1; i >= 0; --i) {
-		const unsigned nib = (static_cast<unsigned>(v) >> (4 * i)) & 0xF;
-		const char hc = static_cast<char>(nib < 10 ? '0' + nib : 'a' + (nib - 10));
-		s.put(std::string_view{&hc, 1});
-	}
-	if (v >= 0x100) { s.put("}"); }
+/// Writes the parts of a pattern. Each has a line of its own, two spaces
+/// further to the right than the part around it.
+struct tree_writer {
+  writer &out;
+  program code;
+  int depth = 0;
+
+  constexpr void write() {
+    const int root = code.count.nodes - 1;
+    // A link that is less than 0 leads out of a part: ~i is the end of part i.
+    for (int i = root; i != ~root;) {
+      if (i >= 0) {
+        put_line(i);
+        depth += has_line(i) ? 1 : 0;
+        i = code.nodes[i].first;
+      } else {
+        depth -= has_line(~i) ? 1 : 0;
+        i = code.nodes[~i].next;
+      }
+    }
+  }
+
+private:
+  /// The first part inside, but not one of a kind that has no line. It is less
+  /// than 0 when there is none.
+  constexpr int first_but(part kind, int i) const {
+    const int first = code.nodes[i].first;
+    return first >= 0 && code.nodes[first].kind == kind ? code.nodes[first].next
+                                                        : first;
+  }
+
+  constexpr bool is_branch_of_test(const node &me) const {
+    return me.kind == part::branch && code.nodes[me.a].kind == part::test;
+  }
+
+  constexpr bool has_line(int i) const {
+    const node &me = code.nodes[i];
+    if (me.kind == part::back) {
+      return false;
+    }
+    if (me.kind == part::atomic) {
+      return me.traits != possessive; // The loop inside says so.
+    }
+    if ((me.kind == part::branch && !is_branch_of_test(me)) ||
+        (me.kind == part::group && me.a == 0)) {
+      const int first = first_but(part::back, i);
+      return first < 0 || code.nodes[first].next >= 0;
+    }
+    return true;
+  }
+
+  constexpr void put_spaces(int count) {
+    for (; count > 0; --count) {
+      out.put(' ');
+    }
+  }
+
+  constexpr void put_line(int i) {
+    if (has_line(i)) {
+      put_spaces(2 * depth);
+      put_part(i);
+      out.put('\n');
+    }
+  }
+
+  constexpr void put_part(int i) {
+    const node &me = code.nodes[i];
+    switch (me.kind) {
+    case part::text:
+      return put_text(me);
+    case part::one_of:
+      return put_set(code.sets[me.a]);
+    case part::loop:
+      return put_loop(me);
+    case part::branch:
+    case part::group:
+      return put_row(i);
+    case part::look:
+      return put_look((me.traits & behind) != 0, (me.traits & negative) != 0);
+    case part::word_edge:
+      return out.put(me.traits == negative ? "not a word boundary \\B"
+                                           : "word boundary \\b");
+    case part::again:
+    case part::call:
+    case part::test:
+      return put_reference(me);
+    case part::callout:
+      return me.b == none ? out.put_all("callout (?C", me.a, ")")
+                          : put_name("callout (?C'", me.b, "')");
+    case part::mode:
+      return out.put_all("mode switch (?", static_cast<char>(me.a), ")");
+    default:
+      return out.put(label_of(me.kind));
+    }
+  }
+
+  // Characters
+
+  /// Writes a character so that one can read it, also between such quotes.
+  constexpr void put_character(char32_t c, char quote) {
+    constexpr std::string_view letters = "ntrfv0\\";
+    constexpr char32_t characters[]{U'\n', U'\t', U'\r', U'\f',
+                                    U'\v', U'\0', U'\\'};
+    for (size_t i = 0; i < letters.size(); ++i) {
+      if (characters[i] == c) {
+        return out.put_all('\\', letters[i]);
+      }
+    }
+    if (c < U' ' || c > U'~') {
+      out.put("\\x{");
+      out.put(c, 16);
+      return out.put('}');
+    }
+    if (c == static_cast<char32_t>(quote)) {
+      out.put('\\');
+    }
+    out.put(static_cast<char>(c));
+  }
+
+  constexpr void put_text(const node &me) {
+    if (me.b == 0) {
+      return out.put("empty");
+    }
+    const char quote = me.b == 1 ? '\'' : '"';
+    out.put_all(me.b == 1 ? "character " : "string ", quote);
+    for (int i = 0; i < me.b; ++i) {
+      put_character(code.units[me.a + i], quote);
+    }
+    out.put(quote);
+  }
+
+  constexpr void put_set(const char_set &set) {
+    if (set.bare) {
+      set_item only = code.items[set.first];
+      only.negative = set.negative;
+      return put_item(only);
+    }
+    out.put(set.negative ? "negated set [^...]" : "set [...]");
+    for (int i = 0; i < set.count; ++i) {
+      out.put('\n');
+      put_spaces(2 * depth + 2);
+      put_item(code.items[set.first + i]);
+    }
+  }
+
+  constexpr void put_item(const set_item &item) {
+    if (item.kind == item_kind::escape) {
+      return put_escape(item.low, item.negative);
+    }
+    if (item.kind == item_kind::posix) {
+      const auto which = static_cast<char_class>(item.low);
+      return out.put_all(item.negative ? "[:^" : "[:", name_of_class(which),
+                         ":]");
+    }
+    if (item.kind == item_kind::property) {
+      return put_name(item.negative ? "\\P{" : "\\p{",
+                      static_cast<int>(item.low), "}");
+    }
+    if (item.negative) {
+      return out.put("\\N (not a line end)");
+    }
+    out.put(item.low == item.high ? "character '" : "range '");
+    put_character(item.low, '\'');
+    if (item.low != item.high) {
+      out.put("'-'");
+      put_character(item.high, '\'');
+    }
+    out.put('\'');
+  }
+
+  static constexpr std::string_view name_of_class(char_class which) {
+    for (const posix_class &one : posix_classes) {
+      if (one.which == which) {
+        return one.name;
+      }
+    }
+    return {};
+  }
+
+  /// Writes \d and its like, which are the first classes.
+  constexpr void put_escape(char32_t which, bool is_negative) {
+    constexpr std::string_view meanings[]{"digit", "word character", "space",
+                                          "horizontal space", "vertical space"};
+    out.put_all('\\', (is_negative ? "DWSHV" : "dwshv")[which],
+                is_negative ? " (not a " : " (a ", meanings[which], ")");
+  }
+
+  // Loops, groups, and what names them
+
+  constexpr void put_loop(const node &me) {
+    if (me.b == none && me.a < 2) {
+      out.put(me.a == 0 ? "* (zero or more)" : "+ (one or more)");
+    } else if (me.a == 0 && me.b == 1) {
+      out.put("? (optional)");
+    } else if (me.b == none) {
+      out.put_all("{", me.a, ",} (at least ", me.a, ")");
+    } else if (me.a == me.b) {
+      out.put_all("{", me.a, "} (exactly ", me.a, ")");
+    } else {
+      out.put_all("{", me.a, ",", me.b, "}");
+    }
+    out.put((me.traits & lazy) != 0         ? " lazy"
+            : (me.traits & possessive) != 0 ? " possessive"
+                                            : " greedy");
+  }
+
+  constexpr void put_row(int i) {
+    const node &me = code.nodes[i];
+    if (is_branch_of_test(me)) {
+      out.put(first_but(part::look, me.a) == i ? "if-matched:" : "else:");
+    } else if (me.kind == part::branch || me.a == 0) {
+      out.put(first_but(part::back, i) < 0 ? "empty" : "sequence");
+    } else {
+      out.put_all("capture #", me.a);
+      if (me.b != none) {
+        put_name(" <", me.b, ">");
+      }
+    }
+  }
+
+  constexpr void put_look(bool is_behind, bool is_negative) {
+    out.put_all(is_negative ? "negative " : "",
+                is_behind ? "lookbehind (?<" : "lookahead (?",
+                is_negative ? "!...)" : "=...)");
+  }
+
+  constexpr void put_name(std::string_view before, int name,
+                          std::string_view behind) {
+    out.put(before);
+    for (; code.units[name] != U'\0'; ++name) {
+      put_character(code.units[name], '\0');
+    }
+    out.put(behind);
+  }
+
+  /// Writes a part that names a group.
+  constexpr void put_reference(const node &me) {
+    const bool is_named = (me.traits & by_name) != 0;
+    const int name = is_named ? code.nodes[me.b].b : none;
+    if (me.kind == part::again) {
+      return is_named ? put_name("back-reference \\k<", name, ">")
+                      : out.put_all("back-reference \\", me.a);
+    }
+    if (me.kind == part::call) {
+      return is_named ? put_name("subroutine (?&", name, ")")
+                      : out.put_all("subroutine (?", me.a, ")");
+    }
+    if (me.a == none) {
+      return out.put("conditional on a look");
+    }
+    return is_named ? put_name("conditional on capture <", name, ">")
+                    : out.put_all("conditional on capture #", me.a);
+  }
+};
+
+template <NOTRE_REGEX_INPUT_TYPE input>
+constexpr void write_tree_of(writer &out) {
+  using found = outcome<input>;
+  if constexpr (found::is_correct) {
+    tree_writer{out, found::pattern.view()}.write();
+  } else {
+    write_problem_of<input>(out);
+  }
 }
-
-// a name captured as id<chars...>
-template <typename Sink, typename Name> constexpr void put_name(Sink & s, Name) noexcept;
-template <typename Sink, auto... Cs> constexpr void put_name(Sink & s, notre::id<Cs...>) noexcept {
-	(put_cp(s, static_cast<char32_t>(Cs), '\0'), ...); // bare name, no quote to escape
-}
-template <typename Sink, typename Name> constexpr void put_name(Sink & s, Name) noexcept {
-	s.put("?");
-}
-
-// --- the node renderer: one dispatch per atom kind
-
-template <typename Node> struct ast_node;
-
-// the free dispatch is named differently from the members' render() to
-// avoid unqualified-name collisions when a member calls it recursively
-template <typename Node, typename Sink> constexpr void emit(Sink & s, size_t ind) noexcept {
-	ast_node<Node>::render(s, ind);
-}
-template <typename Sink, typename... Cs> constexpr void render_children(Sink & s, size_t ind) noexcept {
-	(emit<Cs>(s, ind), ...);
-}
-
-// a labelled line: <indent><label>\n
-template <typename Sink> constexpr void line(Sink & s, size_t ind, std::string_view label) noexcept {
-	indent(s, ind);
-	s.put(label);
-	s.put("\n");
-}
-
-// the quantifier label for repeat<A,B,...>: b==0 means unbounded
-template <typename Sink> constexpr void quant_label(Sink & s, size_t a, size_t b) noexcept {
-	if (a == 0 && b == 0) {
-		s.put("* (zero or more)");
-	} else if (a == 1 && b == 0) {
-		s.put("+ (one or more)");
-	} else if (a == 0 && b == 1) {
-		s.put("? (optional)");
-	} else if (b == 0) {
-		s.put("{");
-		put_uint(s, a);
-		s.put(",} (at least ");
-		put_uint(s, a);
-		s.put(")");
-	} else if (a == b) {
-		s.put("{");
-		put_uint(s, a);
-		s.put("} (exactly ");
-		put_uint(s, a);
-		s.put(")");
-	} else {
-		s.put("{");
-		put_uint(s, a);
-		s.put(",");
-		put_uint(s, b);
-		s.put("}");
-	}
-}
-
-template <typename Sink> constexpr void render_repeat(Sink & s, size_t ind, size_t a, size_t b,
-                                                      std::string_view kind) noexcept {
-	indent(s, ind);
-	quant_label(s, a, b);
-	s.put(" ");
-	s.put(kind);
-	s.put("\n");
-}
-
-// fallback: an atom we do not have a specialization for
-template <typename Node> struct ast_node {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "<atom>");
-	}
-};
-
-// structural
-template <typename... Cs> struct ast_node<notre::sequence<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "sequence");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::select<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "alternation");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<ctll::list<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "list");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <> struct ast_node<notre::empty> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "empty");
-	}
-};
-template <> struct ast_node<notre::reject> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "reject");
-	}
-};
-template <> struct ast_node<notre::any> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, ". (any character)");
-	}
-};
-
-// literals
-template <auto V> struct ast_node<notre::character<V>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("character '");
-		put_cp(s, static_cast<char32_t>(V));
-		s.put("'\n");
-	}
-};
-template <auto... Str> struct ast_node<notre::string<Str...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("string \"");
-		(put_cp(s, static_cast<char32_t>(Str), '"'), ...);
-		s.put("\"\n");
-	}
-};
-
-// quantifiers (plus/star/optional are aliases of these)
-template <size_t A, size_t B, typename... Cs> struct ast_node<notre::repeat<A, B, Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		render_repeat(s, ind, A, B, "greedy");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <size_t A, size_t B, typename... Cs> struct ast_node<notre::lazy_repeat<A, B, Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		render_repeat(s, ind, A, B, "lazy");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <size_t A, size_t B, typename... Cs> struct ast_node<notre::possessive_repeat<A, B, Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		render_repeat(s, ind, A, B, "possessive");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-
-// captures and references
-template <size_t Idx, typename... Cs> struct ast_node<notre::capture<Idx, Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("capture #");
-		put_uint(s, Idx);
-		s.put("\n");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <size_t Idx, typename Name, typename... Cs> struct ast_node<notre::capture_with_name<Idx, Name, Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("capture #");
-		put_uint(s, Idx);
-		s.put(" <");
-		put_name(s, Name{});
-		s.put(">\n");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <size_t Idx> struct ast_node<notre::back_reference<Idx>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("back-reference \\");
-		put_uint(s, Idx);
-		s.put("\n");
-	}
-};
-template <typename Name> struct ast_node<notre::back_reference_with_name<Name>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("back-reference \\k<");
-		put_name(s, Name{});
-		s.put(">\n");
-	}
-};
-template <size_t Idx> struct ast_node<notre::subroutine_call<Idx>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("subroutine (?");
-		put_uint(s, Idx);
-		s.put(")\n");
-	}
-};
-template <typename Name> struct ast_node<notre::subroutine_call_with_name<Name>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("subroutine (?&");
-		put_name(s, Name{});
-		s.put(")\n");
-	}
-};
-template <size_t Idx, typename Yes, typename No> struct ast_node<notre::condition_capture<Idx, Yes, No>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("conditional on capture #");
-		put_uint(s, Idx);
-		s.put("\n");
-		line(s, ind + 2, "if-matched:");
-		emit<Yes>(s, ind + 4);
-		line(s, ind + 2, "else:");
-		emit<No>(s, ind + 4);
-	}
-};
-template <typename Name, typename Yes, typename No>
-struct ast_node<notre::condition_capture_with_name<Name, Yes, No>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("conditional on capture <");
-		put_name(s, Name{});
-		s.put(">\n");
-		line(s, ind + 2, "if-matched:");
-		emit<Yes>(s, ind + 4);
-		line(s, ind + 2, "else:");
-		emit<No>(s, ind + 4);
-	}
-};
-
-// groups and look-arounds
-template <typename... Cs> struct ast_node<notre::atomic_group<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "atomic group (?>...)");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::lookahead_positive<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "lookahead (?=...)");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::lookahead_negative<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "negative lookahead (?!...)");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::lookbehind_positive<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "lookbehind (?<=...)");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::lookbehind_negative<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "negative lookbehind (?<!...)");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::define_group<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "define (?(DEFINE)...)");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-
-// anchors and marks
-template <> struct ast_node<notre::assert_subject_begin> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "anchor \\A (subject begin)");
-	}
-};
-template <> struct ast_node<notre::assert_subject_end> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "anchor \\z (subject end)");
-	}
-};
-template <> struct ast_node<notre::assert_subject_end_line> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "anchor \\Z (subject end, before a final newline)");
-	}
-};
-template <> struct ast_node<notre::assert_line_begin> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "anchor ^ (line begin)");
-	}
-};
-template <> struct ast_node<notre::assert_line_end> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "anchor $ (line end)");
-	}
-};
-template <> struct ast_node<notre::match_point_reset> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "match reset \\K");
-	}
-};
-
-// \b and \B get a label instead of the character-set subtree below them
-template <> struct ast_node<notre::word_boundary> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "word boundary \\b");
-	}
-};
-template <> struct ast_node<notre::not_word_boundary> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "not a word boundary \\B");
-	}
-};
-template <typename... Cs> struct ast_node<notre::boundary<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "boundary");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::not_boundary<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "not-boundary");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-
-// character classes
-template <typename... Cs> struct ast_node<notre::set<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "set [...]");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::negative_set<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "negated set [^...]");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::negate<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "negate");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <auto A, auto B> struct ast_node<notre::char_range<A, B>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("range '");
-		put_cp(s, static_cast<char32_t>(A));
-		s.put("'-'");
-		put_cp(s, static_cast<char32_t>(B));
-		s.put("'\n");
-	}
-};
-template <auto... Cs> struct ast_node<notre::enumeration<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("one of '");
-		(put_cp(s, static_cast<char32_t>(Cs)), ...);
-		s.put("'\n");
-	}
-};
-
-// inline mode switches, e.g. (?i)
-template <typename T> struct ast_node<notre::mode_switch<T>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "mode switch");
-	}
-};
-
-// callouts (?C1) / (?C'name')
-template <size_t N> struct ast_node<notre::callout_numbered<N>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("callout (?C");
-		put_uint(s, N);
-		s.put(")\n");
-	}
-};
-template <typename Name> struct ast_node<notre::callout_named<Name>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("callout (?C'");
-		put_name(s, Name{});
-		s.put("')\n");
-	}
-};
-
-// unicode properties \p{...} (rendered generically; the property enum
-// values do not carry a constexpr-printable name here)
-template <typename T, T Type> struct ast_node<notre::binary_property<T, Type>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "unicode property \\p{...}");
-	}
-};
-template <typename T, T Type, auto Value> struct ast_node<notre::property<T, Type, Value>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "unicode property \\p{...=...}");
-	}
-};
-
-// --- storage: measure then fill
-
-template <NOTRE_PATTERN_COPY input> struct ast_storage {
-	using node = typename ast_of<input>::type;
-	static constexpr size_t measure() noexcept {
-		diag_count c{};
-		emit<node>(c, 0);
-		return c.at;
-	}
-	static constexpr size_t length = measure();
-	struct out_t {
-		char content[length + 1]{};
-	};
-	static constexpr out_t compute() noexcept {
-		out_t o{};
-		diag_fill s{o.content};
-		emit<node>(s, 0);
-		return o;
-	}
-	static constexpr out_t content = compute();
-	static constexpr std::string_view view{content.content, length};
-};
 
 } // namespace detail
 
-// the compiled atom tree of a pattern as an indented static string; for
-// a pattern that does not compile, the diagnostic from error_message()
-NOTRE_EXPORT template <NOTRE_PATTERN_INPUT pattern> constexpr std::string_view dump_ast() noexcept {
-	if constexpr (notre::detail::parse_probe<pattern>::ok) {
-		return detail::ast_storage<pattern>::view;
-	} else {
-		return notre::error_message<pattern>();
-	}
+namespace debug {
+
+/// Shows the parts of a pattern as a tree. For a pattern with a mistake it
+/// gives the text of error_message().
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE pattern>
+constexpr std::string_view dump_ast() noexcept {
+  const auto &text =
+      notre::detail::text_of<notre::detail::write_tree_of<pattern>>;
+  return {text.data(), text.size() - 1};
 }
 
-} // namespace notre::debug
+} // namespace debug
+} // namespace notre
 
 #endif

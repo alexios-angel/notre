@@ -1,233 +1,196 @@
-#ifndef NOTRE__DIAGNOSTICS__HPP
-#define NOTRE__DIAGNOSTICS__HPP
+#ifndef NOTRE_DIAGNOSTICS_HPP
+#define NOTRE_DIAGNOSTICS_HPP
 
 #include "pcre_parser.hpp"
 #include "source_position.hpp"
 #include "utility.hpp"
+
 #ifndef NOTRE_IN_A_MODULE
+#include <array>
 #include <cstddef>
 #include <string_view>
 #endif
 
-// Included as a leaf at the end of notre.hpp: it relies on ctll (parser,
-// list, fixed_string) already being available from the core headers,
-// exactly as the rest of this library's headers do, so it adds no new
-// edges to the amalgamated single-header include graph.
-
-// Queryable diagnostics for a regular expression that fails to compile.
+// Says what is wrong with a pattern. To match with such a pattern is an error
+// of the compiler, but these give a value or a text:
 //
-// notre::match<"...">() and friends turn a malformed pattern into a hard
-// static_assert. These queries never hard-error: they run the same CTLL
-// parse without the assert and report WHERE the pattern broke.
+//   notre::valid<"a(b|c">                // false
+//   notre::error_info<"a(b|c">().column  // 6
+//   notre::error_message<"a(b|c">()      // what follows
 //
-//   static_assert(notre::valid<"[a-z]+">);            // a bool, never an error
-//   constexpr auto e = notre::error_info<"a(b|c">();  // .position/.line/.column
-//   constexpr auto m = notre::error_message<"a(b|c">();
-//   //   notre: regex syntax error at position 5 (line 1, column 6)
-//   //     a(b|c
-//   //          ^
-//
-// error_message() renders into static storage, so it can be
-// static_assert-ed, printed at runtime, or shown in your own tooling.
-// Define NOTRE_VERBOSE_ERRORS to also surface the position, line and
-// column directly in the compiler's backtrace for a failed match<>().
+//   notre: regex syntax error at position 5 (line 1, column 6)
+//     a(b|c
+//          ^ a ) is missing
 
 namespace notre {
 
-#if NOTRE_CNTTP_COMPILER_CHECK
-#define NOTRE_PATTERN_INPUT ctll::fixed_string
-#define NOTRE_PATTERN_COPY auto
-#else
-// C++17: pass a constexpr ctll::fixed_string variable with linkage
-#define NOTRE_PATTERN_INPUT const auto &
-#define NOTRE_PATTERN_COPY const auto &
-#endif
-
-// a regex either compiles or has a syntax error at a position
+/// What can be wrong with a pattern.
 NOTRE_EXPORT enum class error_kind : unsigned char { none, syntax };
 
-NOTRE_EXPORT constexpr std::string_view to_string(error_kind k) noexcept {
-	return k == error_kind::none ? std::string_view{"none"} : std::string_view{"syntax error"};
+NOTRE_EXPORT constexpr std::string_view to_string(error_kind kind) noexcept {
+  return kind == error_kind::none ? "none" : "syntax error";
 }
 
+/// What is wrong with a pattern, and where. Lines and columns begin with 1.
 NOTRE_EXPORT struct error_info_t {
-	error_kind kind = error_kind::none;
-	size_t position = 0;
-	size_t line = 1;
-	size_t column = 1;
+  error_kind kind = error_kind::none;
+  size_t position = 0;
+  size_t line = 1;
+  size_t column = 1;
+  std::string_view reason{};
 
-	constexpr bool ok() const noexcept {
-		return kind == error_kind::none;
-	}
+  constexpr bool ok() const noexcept { return kind == error_kind::none; }
 };
 
 namespace detail {
 
-// run the CTLL parse of a pattern WITHOUT the hard static_assert that
-// regex_builder carries, so the outcome can be queried
-template <NOTRE_PATTERN_COPY input> struct parse_probe {
-	static constexpr auto _input = input;
-	using result = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
-	static constexpr bool ok = result::is_correct;
-	// where the parse stopped: end of pattern when correct, else the
-	// rejecting position
-	static constexpr size_t position = result::is_correct ? _input.size() : result::position;
+/// Writes text to a place, or only counts its characters when there is none.
+struct writer {
+  char *to = nullptr;
+  size_t size = 0;
+
+  constexpr void put(char c) {
+    if (to != nullptr) {
+      to[size] = c;
+    }
+    ++size;
+  }
+
+  constexpr void put(std::string_view text) {
+    for (const char c : text) {
+      put(c);
+    }
+  }
+
+  constexpr void put(size_t number, size_t base = 10) {
+    size_t unit = 1;
+    while (number / unit >= base) {
+      unit *= base;
+    }
+    for (; unit != 0; unit /= base) {
+      put("0123456789abcdef"[number / unit % base]);
+    }
+  }
+
+  constexpr void put(int number) { put(static_cast<size_t>(number)); }
+
+  /// Writes characters, texts and numbers, one behind the other.
+  template <typename... Ts> constexpr void put_all(const Ts &...all) {
+    (put(all), ...);
+  }
+
+  /// Writes a character in UTF-8.
+  constexpr void put_encoded(char32_t c) {
+    char units[4]{};
+    const char *end = ctll::detail::encode_utf8(c, units);
+    put(std::string_view(units, static_cast<size_t>(end - units)));
+  }
 };
 
-// the pattern's code units as bytes in static storage. In the default
-// (byte) build a UTF-8 pattern is preserved verbatim, so a multi-byte
-// character reproduces exactly and composes to one glyph; with
-// NOTRE_STRING_IS_UTF8 the input is decoded and each code point is
-// truncated to one byte here. render_snippet accounts for both when it
-// places the caret.
-template <NOTRE_PATTERN_COPY input> struct pattern_bytes {
-	static constexpr size_t length = input.size();
-	struct out_t {
-		char content[length + 1]{};
-	};
-	static constexpr out_t make() noexcept {
-		out_t o{};
-		for (size_t i = 0; i < length; ++i) { o.content[i] = static_cast<char>(input[i]); }
-		return o;
-	}
-	static constexpr out_t content = make();
-	static constexpr std::string_view view{content.content, length};
-};
-
-// two sinks driving the size pass and the fill pass of the renderer
-struct diag_count {
-	size_t at = 0;
-	constexpr void put(std::string_view s) noexcept {
-		at += s.size();
-	}
-};
-struct diag_fill {
-	char * out;
-	size_t at = 0;
-	constexpr void put(std::string_view s) noexcept {
-		for (const char c : s) { out[at++] = c; }
-	}
-};
-
-template <typename Sink> constexpr void put_uint(Sink & s, size_t v) noexcept {
-	char buf[20]{};
-	size_t n = 0;
-	do {
-		buf[n++] = static_cast<char>('0' + v % 10);
-		v /= 10;
-	} while (v > 0);
-	for (size_t i = 0; i < n / 2; ++i) {
-		const char t = buf[i];
-		buf[i] = buf[n - 1 - i];
-		buf[n - 1 - i] = t;
-	}
-	s.put(std::string_view{buf, n});
+template <void (*Write)(writer &)> constexpr auto make_text() {
+  constexpr size_t size = [] {
+    writer out;
+    Write(out);
+    return out.size;
+  }();
+  std::array<char, size + 1> text{};
+  writer out{text.data()};
+  Write(out);
+  return text;
 }
 
-inline constexpr size_t snippet_width = 72;
-inline constexpr size_t snippet_caret_max = 60;
+/// What a function writes, as a part of the program.
+template <void (*Write)(writer &)>
+inline constexpr auto text_of = make_text<Write>();
 
-// the pattern line around pos, windowed so the caret is always visible
-template <typename Sink>
-constexpr void render_snippet(Sink & s, std::string_view text, size_t pos) noexcept {
-	if (pos > text.size()) { pos = text.size(); }
-	size_t ls = pos;
-	while (ls > 0 && text[ls - 1] != '\n') { --ls; }
-	size_t le = pos;
-	while (le < text.size() && text[le] != '\n') { ++le; }
-	size_t ws = ls;
-	if (pos - ws > snippet_caret_max) { ws = pos - snippet_caret_max; }
-	size_t we = le;
-	if (we - ws > snippet_width) { we = ws + snippet_width; }
-	s.put("\n  ");
-	for (size_t i = ws; i < we; ++i) {
-		const char c = text[i];
-		s.put((c == '\t' || c == '\r') ? std::string_view{" "} : text.substr(i, 1));
-	}
-	s.put("\n  ");
-	for (size_t i = ws; i < pos; ++i) {
-#ifndef NOTRE_STRING_IS_UTF8
-		// byte mode: the snippet holds raw UTF-8, so a multi-byte code
-		// point renders as one glyph - count one caret cell per lead byte
-		// (skip 10xxxxxx continuation bytes) so the caret lands under it
-		if ((static_cast<unsigned char>(text[i]) & 0xC0) == 0x80) { continue; }
-#endif
-		s.put(" ");
-	}
-	s.put("^");
+/// Whether each unit of a text is a byte of UTF-8, and not a character.
+constexpr bool has_utf8_units(std::u32string_view text) {
+  while (!text.empty()) {
+    const size_t units =
+        ctll::detail::decode_utf8(text.data(), text.size()).units;
+    if (units == 0) {
+      return false;
+    }
+    text.remove_prefix(units);
+  }
+  return true;
 }
 
-template <NOTRE_PATTERN_COPY input, typename Sink> constexpr void render_error(Sink & s) noexcept {
-	using probe = parse_probe<input>;
-	if (probe::ok) { return; }
-	const std::string_view text = pattern_bytes<input>::view;
-	const source_position at = locate(text, probe::position);
-	s.put("notre: regex syntax error at position ");
-	put_uint(s, probe::position);
-	s.put(" (line ");
-	put_uint(s, at.line);
-	s.put(", column ");
-	put_uint(s, at.column);
-	s.put(")");
-	render_snippet(s, text, probe::position);
+/// Shows the line of a mistake, and what is wrong below its place. Of a long
+/// line it shows only what is near.
+constexpr void write_place(writer &out, std::u32string_view text, size_t place,
+                           std::string_view reason) {
+  const bool in_utf8 = has_utf8_units(text);
+  // Only the first unit of a character has a width.
+  const auto width = [in_utf8](char32_t unit) {
+    return in_utf8 && (unit & 0xC0U) == 0x80U ? 0 : 1;
+  };
+  int before = 0;
+  size_t i = place;
+  for (; i > 0 && text[i - 1] != U'\n' && before < 60; --i) {
+    before += width(text[i - 1]);
+  }
+  out.put("\n  ");
+  for (int shown = 0; i < text.size() && text[i] != U'\n'; ++i) {
+    shown += width(text[i]);
+    if (shown > 72) {
+      break;
+    }
+    const char32_t unit = text[i] < U' ' ? U' ' : text[i];
+    if (in_utf8) {
+      out.put(static_cast<char>(unit));
+    } else {
+      out.put_encoded(unit);
+    }
+  }
+  out.put("\n  ");
+  for (; before > 0; --before) {
+    out.put(' ');
+  }
+  out.put_all("^ ", reason);
 }
 
-template <NOTRE_PATTERN_COPY input> struct message_storage {
-	static constexpr size_t measure() noexcept {
-		diag_count c{};
-		render_error<input>(c);
-		return c.at;
-	}
-	static constexpr size_t length = measure();
-	struct out_t {
-		char content[length + 1]{};
-	};
-	static constexpr out_t compute() noexcept {
-		out_t o{};
-		diag_fill s{o.content};
-		render_error<input>(s);
-		return o;
-	}
-	static constexpr out_t content = compute();
-	static constexpr std::string_view view{content.content, length};
-};
+constexpr void write_problem(writer &out, std::u32string_view text,
+                             size_t place, std::string_view reason) {
+  const source_position at = find_position(text, place);
+  out.put_all("notre: regex syntax error at position ", at.offset, " (line ",
+              at.line, ", column ", at.column, ")");
+  write_place(out, text, at.offset, reason);
+}
+
+template <NOTRE_REGEX_INPUT_TYPE input>
+constexpr void write_problem_of(writer &out) {
+  using found = outcome<input>;
+  if constexpr (!found::is_correct) {
+    write_problem(out, input, found::position, found::reason);
+  }
+}
 
 } // namespace detail
 
-// does the pattern compile? (a bool, never a compile error - the
-// counterpart to match<>() which hard-errors on a bad pattern)
-NOTRE_EXPORT template <NOTRE_PATTERN_INPUT pattern> constexpr bool valid = detail::parse_probe<pattern>::ok;
+/// Whether a pattern has no mistake.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE pattern>
+constexpr bool valid = detail::outcome<pattern>::is_correct;
 
-// what failed and where: kind, byte offset, line and column
-// (kind == error_kind::none when the pattern is valid). Any arguments
-// are ignored - these queries are about the PATTERN, not a subject - so
-// you can debug a failing match by swapping match<P>(args...) for
-// error_info<P>(args...) / error_message<P>(args...) without touching
-// the call.
-NOTRE_EXPORT template <NOTRE_PATTERN_INPUT pattern, typename... Subject>
+/// Gives the first mistake of a pattern. It ignores its arguments, so a call of
+/// match() can become one of this by a change of the name.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE pattern, typename... Subject>
 constexpr error_info_t error_info(const Subject &...) noexcept {
-	using probe = detail::parse_probe<pattern>;
-	error_info_t e{};
-	if (!probe::ok) {
-		e.kind = error_kind::syntax;
-		const source_position at = locate(detail::pattern_bytes<pattern>::view, probe::position);
-		e.position = probe::position;
-		e.line = at.line;
-		e.column = at.column;
-	}
-	return e;
+  using found = detail::outcome<pattern>;
+  if constexpr (found::is_correct) {
+    return {};
+  } else {
+    const source_position at = detail::find_position(pattern, found::position);
+    return {error_kind::syntax, at.offset, at.line, at.column, found::reason};
+  }
 }
 
-// the rendered diagnostic - position, line/column, and the pattern with
-// a caret - as a static string ("" when the pattern is valid). Any
-// arguments are ignored (see error_info above).
-NOTRE_EXPORT template <NOTRE_PATTERN_INPUT pattern, typename... Subject>
+/// Shows the first mistake of a pattern as a text, which is empty when there is
+/// none. It ignores its arguments, too.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE pattern, typename... Subject>
 constexpr std::string_view error_message(const Subject &...) noexcept {
-	if constexpr (detail::parse_probe<pattern>::ok) {
-		return std::string_view{};
-	} else {
-		return detail::message_storage<pattern>::view;
-	}
+  const auto &text = detail::text_of<detail::write_problem_of<pattern>>;
+  return {text.data(), text.size() - 1};
 }
 
 } // namespace notre

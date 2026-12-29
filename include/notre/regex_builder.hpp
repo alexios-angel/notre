@@ -1,22 +1,10 @@
 #ifndef NOTRE__REGEX_BUILDER__HPP
 #define NOTRE__REGEX_BUILDER__HPP
 
-#include "pcre_parser.hpp"
-#include "source_position.hpp"
-#include "utility.hpp"
+#include "diagnostics.hpp"
 
 // Turns the text of a pattern into a type. When the text has a mistake, the
 // compiler says so, and where.
-
-// How a pattern is given to a template: as itself, or before C++20 as a
-// variable.
-#if NOTRE_CNTTP_COMPILER_CHECK
-#define NOTRE_REGEX_INPUT_TYPE ctll::fixed_string
-#define NOTRE_REGEX_TEMPLATE_COPY_TYPE auto
-#else
-#define NOTRE_REGEX_INPUT_TYPE const auto &
-#define NOTRE_REGEX_TEMPLATE_COPY_TYPE const auto &
-#endif
 
 namespace notre {
 
@@ -44,17 +32,24 @@ struct verbose_regex_error {
 /// Reads a pattern. The type of what is read is `type`.
 template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct regex_builder {
   static constexpr auto _input = input;
-  using result =
-      typename ctll::parser<pcre, _input,
-                            pcre_actions>::template output<pcre_context<>>;
+  using result = detail::outcome<_input>;
 
   /// The place of a mistake.
   static constexpr size_t n =
       result::is_correct ? ~static_cast<size_t>(0) : result::position;
   static constexpr bool syntax_ok = result::is_correct;
 
-  // The place comes first, for clang goes no further than the first assertion
-  // that fails.
+#if __clang_major__ >= 17 || __GNUC__ >= 14 || __cpp_static_assert >= 202306L
+  // Before C++26, such a message is an extension of GCC and clang.
+#ifdef __GNUC__
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wc++26-extensions"
+#endif
+  static_assert(syntax_ok, error_message<input>());
+#ifdef __GNUC__
+#pragma GCC diagnostic pop
+#endif
+#else
 #ifdef NOTRE_VERBOSE_ERRORS
   static_assert(syntax_ok ||
                 verbose_regex_error<
@@ -68,6 +63,7 @@ template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct regex_builder {
                 "notre::error_message<pattern>() shows it in the pattern, and "
                 "with NOTRE_VERBOSE_ERRORS its line and column are shown "
                 "here.");
+#endif
 
   using type =
       ctll::conditional<syntax_ok, detail::parsed<result::pattern>, reject>;
