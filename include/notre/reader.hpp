@@ -320,7 +320,7 @@ private:
   constexpr void begin_named(char32_t last) {
     const int place = in.at;
     const int name = read_name(in, out, last);
-    if (out.find_group(name) != no_group) {
+    if (out.find_name(name).number != 0) {
       in.object("another group has this name", in.at - place);
     }
     out.begin(part::group, out.count.groups + 1, name);
@@ -435,7 +435,7 @@ template <int Size> struct workshop {
   constexpr builder begin(bool fills) {
     const parts arrays{result.nodes, result.units,  result.items,
                        result.sets,  result.groups, {}};
-    return {arrays, open,  references, names, 0,     0, 0,
+    return {arrays, open,  references, names, 0,     Size + 8, 0,
             0,      false, false,      fills, false, 0};
   }
 

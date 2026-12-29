@@ -49,8 +49,8 @@ struct reference {
 
 /// The name of a group.
 struct known_name {
-  int text; ///< the unit where it begins
-  int number;
+  int text;   ///< the unit where it begins
+  int number; ///< of the group, or 0 when there is no name here
 };
 
 /// Whether a part only asks something about its place, so that it makes no
@@ -97,9 +97,9 @@ struct open_group {
 struct builder : parts {
   open_group *open;
   reference *references;
-  known_name *names;
+  known_name *names; ///< see find_name()
   int reference_count;
-  int name_count;
+  int most_names;
   int depth;
   int looks;            ///< how many of the open groups are looks
   bool goes_back;       ///< the pattern looks at what comes before
@@ -224,8 +224,8 @@ struct builder : parts {
     if (kind == part::group && a > count.groups) {
       count.groups = a;
     }
-    if (kind == part::group && b != none) {
-      names[name_count++] = {b, a};
+    if (kind == part::group && b != none && find_name(b).number == 0) {
+      find_name(b) = {b, a};
     }
     begin_branch();
   }
@@ -284,7 +284,7 @@ struct builder : parts {
     for (int i = 0; i < reference_count; ++i) {
       node &who = nodes[references[i].node];
       if (who.b != none) {
-        who.a = find_group(who.b);
+        who.a = find_name(who.b).number;
         who.traits |= by_name;
       }
       if (!has_group(who.a)) {
@@ -295,14 +295,20 @@ struct builder : parts {
     return none;
   }
 
-  /// The number of the first group with a name, or no_group.
-  constexpr int find_group(int name) const {
-    for (int i = 0; i < name_count; ++i) {
-      if (is_same_name(units + names[i].text, units + name)) {
-        return names[i].number;
+  /// The entry of a name, which is empty when no group has it yet. Its place
+  /// comes from the letters, so that not all names have to be compared.
+  constexpr known_name &find_name(int name) {
+    unsigned place = 0;
+    for (const char32_t *at = units + name; *at != U'\0'; ++at) {
+      place = place * 31 + *at;
+    }
+    const auto size = static_cast<unsigned>(most_names);
+    for (place %= size; names[place].number != 0; place = (place + 1) % size) {
+      if (is_same_name(units + names[place].text, units + name)) {
+        break;
       }
     }
-    return no_group;
+    return names[place];
   }
 
 private:

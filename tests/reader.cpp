@@ -96,6 +96,32 @@ CHECK(mistake_in(U"a\\K*") == 3);
 CHECK(mistake_in(U"a(?C1)*") == 6);
 CHECK(mistake_in(U"(?:^)*(\\b)?(?:a|$)+(?=b)*()*a*") == notre::detail::none);
 
+// A name isn't compared with all others: the compiler would give up long
+// before the last of these.
+template <int Count> constexpr int mistake_in_names(int last) {
+  char32_t text[Count * 10]{};
+  for (int i = 0; i < Count; ++i) {
+    const int number = i + 1 < Count ? 1000 + i : last;
+    const auto digit = [number](int unit) {
+      return static_cast<char32_t>('0' + number / unit % 10);
+    };
+    const char32_t group[]{U'(',       U'?',      U'<',     U'n', digit(1000),
+                           digit(100), digit(10), digit(1), U'>', U')'};
+    for (int k = 0; k < 10; ++k) {
+      text[i * 10 + k] = group[k];
+    }
+  }
+  return notre::detail::read<Count * 10>(text, Count * 10).problem;
+}
+
+CHECK(mistake_in_names<1000>(2000) == notre::detail::none);
+CHECK(mistake_in_names<1000>(1500) == 999 * 10 + 3);
+
+// a and F want the same place in the list of names for a text of this size
+CHECK(mistake_in(U"(?<a>x)(?<F>y)\\k<F>") == notre::detail::none);
+CHECK(mistake_in(U"(?<a>x)(?<F>y)\\k<b>") == 14);
+MATCHES("(?<a>x)(?<F>y)\\k<F>", "xyy"sv);
+
 // what looks like these mistakes, but is right
 CHECK(mistake_in(U"[a-a][^]a][:x][[:x][a:]") == notre::detail::none);
 CHECK(mistake_in(U"a{0,0}b{1,1}\\x{10FFFF}") == notre::detail::none);
