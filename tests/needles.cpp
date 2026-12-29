@@ -82,6 +82,15 @@ constexpr needle_text needles_of(const char32_t (&what)[N]) {
   return all;
 }
 
+CHECK(frequency_of(U' ') > frequency_of(U'e'));
+CHECK(frequency_of(U'e') > frequency_of(U'w'));
+CHECK(frequency_of(U'w') > frequency_of(U'#'));
+CHECK(frequency_of(U'\n') > frequency_of(U'#'));
+CHECK(frequency_of(U'#') > frequency_of(U'\x01'));
+CHECK(frequencies().of({case_bit, 'a', 'b'}) ==
+      frequency_of(U'a') + frequency_of(U'b') + frequency_of(U'A') +
+          frequency_of(U'B'));
+
 // The rarest characters. One of them is enough when texts seldom have it.
 CHECK(needles_of(U"Twain") == "T0w1");
 CHECK(needles_of(U"[a-z]shing") == "g5s1");
@@ -89,6 +98,21 @@ CHECK(needles_of(U"[a-q][^u-z]{13}x") == "x14");
 CHECK(needles_of(U"[0-9]+") == "0-90");
 CHECK(needles_of(U"(?i)Zebra") == "~z0~b2");
 CHECK(needles_of(U"\\bq(?=x)[ab]") == "q0");
+
+// What the tests of these needles have to do: the simpler, the faster.
+template <std::size_t N>
+constexpr test_kind kind_for(const char32_t (&what)[N]) {
+  const auto pattern = read<static_cast<int>(N) - 1>(what);
+  const program code = pattern.view();
+  part_plan plans[4 * N + 8]{};
+  planner{code, plans, 0, false}.make();
+  return kind_of(needle_chooser{code, plans, 0}.choose());
+}
+
+CHECK(kind_for(U"Twain") == test_kind::byte);
+CHECK(kind_for(U"(?i)Zebra") == test_kind::letter);
+CHECK(kind_for(U"[0-9]+") == test_kind::range);
+CHECK(kind_for(U"(?i)[v-x]") == test_kind::letters);
 
 // The letters of a word come together more often than by chance.
 CHECK(needles_of(U"the") == "h1t0e2");

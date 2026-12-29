@@ -8,8 +8,13 @@ using namespace notre::test_literals;
 #else
 
 template <ctll::fixed_string input> constexpr bool test() {
-  constexpr auto _input = input;
-  return ctll::parser<notre::pcre, _input>::template correct_with<>;
+  if (notre::is_constant_evaluated()) {
+    constexpr auto _input = input;
+    return ctll::parser<notre::pcre, _input>::template correct_with<>;
+  }
+  // When the test runs, the pattern is read once more.
+  constexpr int size = static_cast<int>(input.size());
+  return notre::detail::read<size>(input.begin()).grammatical;
 }
 
 #define NOTRE_TEST(pattern) test<pattern>()

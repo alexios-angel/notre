@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include "parts.hpp"
 #include <notre.hpp>
 #include <notre/table.hpp>
 #include <type_traits>
@@ -15,58 +16,65 @@ struct odd_digits {
   }
 };
 
-template <typename RE>
-inline constexpr bool stays =
-    std::is_same_v<detail::ast<detail::pattern_of<RE>::read>, RE>;
+/// Whether a type becomes the same type again. When the test runs, it reads the
+/// type once more and has to find the same parts.
+template <typename RE> constexpr bool stays() {
+  using pattern = detail::pattern_of<RE>;
+  return std::is_same_v<detail::ast<pattern::read>, RE> &&
+         are_same(detail::read_type<RE>().view(), pattern::read.view());
+}
 
 using a = character<'a'>;
 using b = character<'b'>;
 using name = id<'n', 'o'>;
 
-CHECK(stays<empty>);
-CHECK(stays<a>);
-CHECK(stays<character<U'\u2026'>>);
-CHECK(stays<string<'a', 'b', 'c'>>);
-CHECK(stays<sequence<any, a, any>>);
-CHECK(stays<notre::select<a, string<'b', 'c'>, empty>>);
+CHECK(stays<empty>());
+CHECK(stays<a>());
+CHECK(stays<character<U'\u2026'>>());
+CHECK(stays<string<'a', 'b', 'c'>>());
+CHECK(stays<sequence<any, a, any>>());
+CHECK(stays<notre::select<a, string<'b', 'c'>, empty>>());
 
-CHECK(stays<star<a>>);
-CHECK(stays<sequence<repeat<2, 5, a>, b>>);
-CHECK(stays<lazy_plus<string<'a', 'b'>>>);
-CHECK(stays<possessive_repeat<0, 3, notre::select<a, b>>>);
+CHECK(stays<star<a>>());
+CHECK(stays<sequence<repeat<2, 5, a>, b>>());
+CHECK(stays<lazy_plus<string<'a', 'b'>>>());
+CHECK(stays<possessive_repeat<0, 3, notre::select<a, b>>>());
 
-CHECK(stays<set<a, char_range<'0', '9'>>>);
-CHECK(stays<negative_set<a, b>>);
+CHECK(stays<set<a, char_range<'0', '9'>>>());
+CHECK(stays<negative_set<a, b>>());
 
-CHECK(stays<sequence<capture<1, a>, back_reference<1>>>);
-CHECK(stays<sequence<capture<1, a>, subroutine_call<1>>>);
+CHECK(stays<sequence<capture<1, a>, back_reference<1>>>());
+CHECK(stays<sequence<capture<1, a>, subroutine_call<1>>>());
 CHECK(stays<sequence<notre::select<capture<1, a>, capture<1, b>>,
-                     back_reference<1>>>);
-CHECK(stays<
-      sequence<capture_with_name<1, name, a>, back_reference_with_name<name>>>);
-CHECK(stays<sequence<a, optional<subroutine_call<0>>, b>>);
-CHECK(stays<condition_call<0, a, sequence<b, subroutine_call<0>>>>);
-CHECK(stays<sequence<capture<1, condition_call<1, a, b>>, subroutine_call<1>>>);
+                     back_reference<1>>>());
+CHECK(stays<sequence<capture_with_name<1, name, a>,
+                     back_reference_with_name<name>>>());
+CHECK(stays<sequence<a, optional<subroutine_call<0>>, b>>());
+CHECK(stays<condition_call<0, a, sequence<b, subroutine_call<0>>>>());
+CHECK(
+    stays<sequence<capture<1, condition_call<1, a, b>>, subroutine_call<1>>>());
 CHECK(stays<sequence<define_group<capture_with_name<1, name, a>>,
-                     subroutine_call_with_name<name>>>);
-CHECK(stays<sequence<optional<capture<1, a>>, condition_capture<1, a, b>>>);
+                     subroutine_call_with_name<name>>>());
+CHECK(stays<sequence<optional<capture<1, a>>, condition_capture<1, a, b>>>());
 CHECK(stays<sequence<optional<capture_with_name<1, name, a>>,
-                     condition_capture_with_name<name, a, b>>>);
+                     condition_capture_with_name<name, a, b>>>());
 
-CHECK(stays<sequence<a, atomic_group<star<a>>, b>>);
-CHECK(stays<sequence<lookahead_positive<a>, lookahead_negative<b>, any>>);
-CHECK(stays<sequence<lookbehind_positive<string<'b', 'a'>, any>, a>>);
-CHECK(stays<sequence<lookbehind_negative<a, lookahead_positive<b, any>>, a>>);
+CHECK(stays<sequence<a, atomic_group<star<a>>, b>>());
+CHECK(stays<sequence<lookahead_positive<a>, lookahead_negative<b>, any>>());
+CHECK(stays<sequence<lookbehind_positive<string<'b', 'a'>, any>, a>>());
+CHECK(stays<sequence<lookbehind_negative<a, lookahead_positive<b, any>>, a>>());
 
-CHECK(stays<sequence<assert_subject_begin, assert_line_begin, word_boundary>>);
-CHECK(stays<sequence<assert_subject_end, assert_line_end, not_word_boundary>>);
-CHECK(stays<sequence<assert_subject_end_line, match_point_reset, a>>);
-CHECK(stays<sequence<assert_search_begin, a>>);
-CHECK(stays<sequence<mode_switch<pcre::mode_case_insensitive>, a>>);
-CHECK(stays<sequence<mode_switch<pcre::mode_case_sensitive>, a>>);
+CHECK(
+    stays<sequence<assert_subject_begin, assert_line_begin, word_boundary>>());
+CHECK(
+    stays<sequence<assert_subject_end, assert_line_end, not_word_boundary>>());
+CHECK(stays<sequence<assert_subject_end_line, match_point_reset, a>>());
+CHECK(stays<sequence<assert_search_begin, a>>());
+CHECK(stays<sequence<mode_switch<pcre::mode_case_insensitive>, a>>());
+CHECK(stays<sequence<mode_switch<pcre::mode_case_sensitive>, a>>());
 CHECK(stays<sequence<mode_switch<pcre::mode_not_singleline>, any,
-                     mode_switch<pcre::mode_not_multiline>>>);
-CHECK(stays<sequence<callout_numbered<7>, a, callout_named<name>>>);
+                     mode_switch<pcre::mode_not_multiline>>>());
+CHECK(stays<sequence<callout_numbered<7>, a, callout_named<name>>>());
 
 // groups that aren't there
 CHECK(detail::read_type<back_reference<1>>().problem == 0);

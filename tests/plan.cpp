@@ -1,7 +1,9 @@
 #include "check.hpp"
 #include <cstddef>
+#include <notre/matching.hpp>
 #include <notre/plan.hpp>
 #include <notre/reader.hpp>
+#include <notre/searching.hpp>
 
 // How patterns are matched when they run. A plan with more ways than a pattern
 // needs still leads to the right answers, only slowly, so no other test would
@@ -59,3 +61,163 @@ CHECK(way_of(U"(a)(?(1)b|c)") == way::unknown);
 CHECK(way_of(U"a\\Kb") == way::unknown);
 CHECK(way_of(U"(\\1a|b)+") == way::unknown);
 CHECK(way_of(U"(a(?1)?b)") == way::unknown);
+
+// Where a match can begin
+
+/// A pattern with the plan for a search.
+template <int Size> struct planned {
+  reading<Size> code;
+  part_plan plans[2 * Size + 8];
+
+  constexpr int whole() const { return code.count.nodes - 1; }
+  constexpr int first() const { return code.nodes[whole()].first; }
+  constexpr route path() const { return {code.nodes, plans}; }
+};
+
+template <std::size_t N>
+constexpr auto plan_for(const char32_t (&what)[N], unsigned char mode = 0) {
+  constexpr int size = static_cast<int>(N) - 1;
+  planned<size> all{read<size>(what), {}};
+  const program code = all.code.view();
+  planner{code, all.plans, mode, false}.make();
+  return all;
+}
+
+/// Whether there is only one place to try.
+template <std::size_t N>
+constexpr bool has_one_start(const char32_t (&what)[N],
+                             unsigned char mode = 0) {
+  const auto all = plan_for(what, mode);
+  const program code = all.code.view();
+  return start_finder{code, all.plans, mode}.is_at_begin(all.first());
+}
+
+CHECK(has_one_start(U"^abc"));
+CHECK(has_one_start(U"(?>\\Aabc|(\\Gd)ef)"));
+CHECK(!has_one_start(U"^abc|def"));
+CHECK(!has_one_start(U"(?m)^abc"));
+CHECK(!has_one_start(U"^abc", lines));
+CHECK(!has_one_start(U"abc$"));
+
+/// Whether a match begins with all characters of one kind that are there. When
+/// it fails behind them, it is no use to begin at a later one.
+template <std::size_t N>
+constexpr bool begins_with_run(const char32_t (&what)[N]) {
+  const auto all = plan_for(what);
+  const program code = all.code.view();
+  return start_finder{code, all.plans, 0}.leading_run() != none;
+}
+
+CHECK(begins_with_run(U"[a-z]+ing"));
+CHECK(begins_with_run(U"(?i)(a*)b"));
+CHECK(!begins_with_run(U"[a-z]{2,8}x"));
+CHECK(!begins_with_run(U"(?:ab)+c"));
+CHECK(!begins_with_run(U"(\\w+)=\\1"));
+CHECK(!begins_with_run(U"a"));
+
+/// Whether a pattern has a part of this kind.
+template <std::size_t N>
+constexpr bool has_part_in(const char32_t (&what)[N], part kind) {
+  return has_part(read<static_cast<int>(N) - 1>(what).view(), kind);
+}
+
+CHECK(has_part_in(U"(a\\b)", part::word_edge));
+CHECK(!has_part_in(U"(a$)", part::word_edge));
+
+/// Whether a ^ matches in the middle of a subject.
+template <std::size_t N>
+constexpr bool has_lines(const char32_t (&what)[N], unsigned char mode = 0) {
+  return has_line_begin(read<static_cast<int>(N) - 1>(what).view(), mode);
+}
+
+CHECK(has_lines(U"a(?m)^b"));
+CHECK(has_lines(U"^b", lines));
+CHECK(!has_lines(U"^b"));
+CHECK(!has_lines(U"(?-m)^b", lines));
+CHECK(!has_lines(U"b$", lines));
+
+// The way through a pattern
+
+/// How many parts from the first one on have only one way through them.
+template <std::size_t N> constexpr int steps_of(const char32_t (&what)[N]) {
+  const auto all = plan_for(what);
+  return all.path().count_steps(all.first());
+}
+
+CHECK(steps_of(U"a[bc]d") == 3);
+CHECK(steps_of(U"a(?:b|bc)cd") == 1);
+CHECK(steps_of(U"(?:b|bc)cd") == 0);
+
+/// Whether these steps go through the whole pattern.
+template <std::size_t N>
+constexpr bool has_only_steps(const char32_t (&what)[N]) {
+  const auto all = plan_for(what);
+  return all.path().behind_steps(all.first()) == marked(all.whole());
+}
+
+CHECK(has_only_steps(U"a[bc]+d"));
+CHECK(!has_only_steps(U"a(?:b|bc)cd"));
+
+/// How many characters to look for before a step, so that the next ones don't
+/// have to.
+template <std::size_t N>
+constexpr int room_before(const char32_t (&what)[N], int step = 0) {
+  const auto all = plan_for(what);
+  return all.path().room_for(all.first(), step, false);
+}
+
+CHECK(room_before(U"ab[cd]e*f") == 3);
+CHECK(room_before(U"ab[cd]e+f") == 4);
+CHECK(room_before(U"ab[cd]e*f", 1) == 0); // the first step has looked
+CHECK(room_before(U"ab[cd]e*f", 3) == 1);
+CHECK(room_before(U"(?:ab)+c") == 0);
+CHECK(room_before(U"a(?:b|bc)cd") == 1);
+
+/// Whether the first branch in a loop can take many characters at once.
+template <std::size_t N> constexpr bool takes_many(const char32_t (&what)[N]) {
+  const auto all = plan_for(what);
+  const node *nodes = all.code.nodes;
+  return all.path().takes_many(nodes[nodes[all.first()].first].first);
+}
+
+CHECK(takes_many(U"(?:[a-z]|\\d\\d)*"));
+CHECK(!takes_many(U"(?:\\d\\d|[a-z])*"));
+CHECK(!takes_many(U"(?:[a-z]|\\d\\d){2,}"));
+
+/// Whether a pattern has a group that could have to be changed back.
+template <std::size_t N> constexpr bool has_groups(const char32_t (&what)[N]) {
+  const auto all = plan_for(what);
+  return all.path().has_groups(all.whole());
+}
+
+CHECK(has_groups(U"(?:a|(b))c"));
+CHECK(!has_groups(U"(?:a|b)c"));
+
+// The characters of a class
+
+constexpr int size_of(char_class which) {
+  int count = 0;
+  for (std::uint64_t word : characters_of(which).bytes.words) {
+    for (; word != 0; word &= word - 1) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+CHECK(size_of(char_class::digit) == 10);
+CHECK(size_of(char_class::word) == 63);
+CHECK(size_of(char_class::space) == 6);
+CHECK(size_of(char_class::horizontal) == 3); // without the wider spaces
+CHECK(size_of(char_class::vertical) == 5);
+CHECK(size_of(char_class::alnum) == 62);
+CHECK(size_of(char_class::alpha) == 52);
+CHECK(size_of(char_class::ascii) == 128);
+CHECK(size_of(char_class::blank) == 2);
+CHECK(size_of(char_class::cntrl) == 33);
+CHECK(size_of(char_class::graph) == 94);
+CHECK(size_of(char_class::lower) == 26);
+CHECK(size_of(char_class::print) == 95);
+CHECK(size_of(char_class::punct) == 32);
+CHECK(size_of(char_class::upper) == 26);
+CHECK(size_of(char_class::xdigit) == 22);

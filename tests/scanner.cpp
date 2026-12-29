@@ -14,6 +14,24 @@ static_assert(notre::detail::is_row_of_bytes<std::string::const_iterator,
                                              std::string::const_iterator>());
 #endif
 
+static_assert(notre::detail::is_row_of_bytes<const char *, const char *>());
+static_assert(
+    !notre::detail::is_row_of_bytes<const wchar_t *, const wchar_t *>());
+
+/// A text is cut into packs of the largest size that fits. The last one may
+/// begin within the one before.
+constexpr int begin_of_pack(std::u32string_view text, int pack) {
+  const notre::detail::packed_text all{text.data(),
+                                       static_cast<int>(text.size()), false};
+  return pack < all.pack_count() ? all.get(pack).offset : -1;
+}
+
+CHECK(begin_of_pack(U"abc", 0) == 0);
+CHECK(begin_of_pack(U"abc", 1) == 1);
+CHECK(begin_of_pack(U"abc", 2) == -1);
+CHECK(begin_of_pack(U"abcd", 1) == -1);
+CHECK(begin_of_pack(U"abcdefghi", 1) == 1);
+
 // When the test runs, letters are compared several at once, and long rows are
 // gone through by fours. The end of a subject can be anywhere in between.
 
