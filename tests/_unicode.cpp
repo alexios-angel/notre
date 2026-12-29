@@ -156,8 +156,8 @@ CHECK(m1);
 CHECK(m1.end() - m1.begin() == 8);
 CHECK(*m1.begin() == U'a');
 CHECK(m1.size() == 8);
-CHECK(m1.data() == m1.begin());
-CHECK(m1.to_view().data() == m1.begin());
+CHECK(m1.data() == &*m1.begin());
+CHECK(m1.to_view().data() == &*m1.begin());
 CHECK(m1.to_view().length() == 8);
 #endif
 CHECK(NOTRE_SYNTAX(U"a+"));
