@@ -114,8 +114,9 @@ template <int Count> constexpr int mistake_in_names(int last) {
   return notre::detail::read<Count * 10>(text, Count * 10).problem;
 }
 
-CHECK(mistake_in_names<1000>(2000) == notre::detail::none);
-CHECK(mistake_in_names<1000>(1500) == 999 * 10 + 3);
+// Only while compiling: a stack of 1 MB, as in Windows, has no room for this.
+static_assert(mistake_in_names<1000>(2000) == notre::detail::none);
+static_assert(mistake_in_names<1000>(1500) == 999 * 10 + 3);
 
 // a and F want the same place in the list of names for a text of this size
 CHECK(mistake_in(U"(?<a>x)(?<F>y)\\k<F>") == notre::detail::none);

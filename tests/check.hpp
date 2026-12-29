@@ -46,7 +46,7 @@ struct statement {
 /// A text of these units. In u8"\xC4" they would be characters for MSVC.
 #if __cpp_char8_t
 template <int... Units>
-inline constexpr char8_t units[sizeof...(Units) + 1]{
+inline constexpr char8_t utf8_units[sizeof...(Units) + 1]{
     static_cast<char8_t>(Units)...};
 #endif
 

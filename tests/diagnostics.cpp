@@ -153,8 +153,17 @@ std::string write_while_running() {
   return text;
 }
 
+/// As ==, which MSVC 14.29 works out wrongly for bytes from 0x80 on.
+constexpr bool is_same_text(std::string_view one, std::string_view other) {
+  while (!one.empty() && !other.empty() && one[0] == other[0]) {
+    one.remove_prefix(1);
+    other.remove_prefix(1);
+  }
+  return one.empty() && other.empty();
+}
+
 #define CHECK_TEXT(gives, write, ...)                                          \
-  static_assert(gives == std::string_view{__VA_ARGS__});                       \
+  static_assert(is_same_text(gives, __VA_ARGS__));                             \
   CHECK_RUNNING(gives == std::string_view{__VA_ARGS__} &&                      \
                 write_while_running<write>() == std::string_view{__VA_ARGS__})
 #define CHECK_MESSAGE(pattern, ...)                                            \

@@ -52,17 +52,18 @@ constexpr bool ends_at(size_t place, const CharT (&encoded)[N]) {
 #if __cpp_char8_t
 CHECK(ctll::fixed_string(u8"a\u0416").correct());
 // No character begins with one of these.
-CHECK(ends_at(1, units<'a', 0x80, 0x80, 0x80, 0x80>));
-CHECK(ends_at(1, units<'a', 0xBF, 0x80, 0x80, 0x80>));
-CHECK(ends_at(1, units<'a', 0xF8, 0x90, 0x80, 0x80>));
-CHECK(ends_at(1, units<'a', 0xFF, 0x90, 0x80, 0x80>));
-CHECK(ends_at(1, units<'a', 0xD0>)); // the rest is missing
-CHECK(ends_at(1, units<'a', 0xE1, 0x80>));
-CHECK(ends_at(1, units<'a', 0xF1, 0x80, 0x80>));
-CHECK(ends_at(1, units<'a', 0xD0, 'z'>)); // another character comes in between
-CHECK(ends_at(1, units<'a', 0xE1, 'z', 'z'>));
-CHECK(ends_at(1, units<'a', 0xE1, 0x80, 'z'>));
-CHECK(ends_at(1, units<'a', 0xF1, 0x80, 0x80, 'z'>));
+CHECK(ends_at(1, utf8_units<'a', 0x80, 0x80, 0x80, 0x80>));
+CHECK(ends_at(1, utf8_units<'a', 0xBF, 0x80, 0x80, 0x80>));
+CHECK(ends_at(1, utf8_units<'a', 0xF8, 0x90, 0x80, 0x80>));
+CHECK(ends_at(1, utf8_units<'a', 0xFF, 0x90, 0x80, 0x80>));
+CHECK(ends_at(1, utf8_units<'a', 0xD0>)); // the rest is missing
+CHECK(ends_at(1, utf8_units<'a', 0xE1, 0x80>));
+CHECK(ends_at(1, utf8_units<'a', 0xF1, 0x80, 0x80>));
+CHECK(ends_at(
+    1, utf8_units<'a', 0xD0, 'z'>)); // another character comes in between
+CHECK(ends_at(1, utf8_units<'a', 0xE1, 'z', 'z'>));
+CHECK(ends_at(1, utf8_units<'a', 0xE1, 0x80, 'z'>));
+CHECK(ends_at(1, utf8_units<'a', 0xF1, 0x80, 0x80, 'z'>));
 // These are only the first two units.
 CHECK(!ctll::fixed_string<2>(ctll::construct_from_pointer, u8"a\u0416")
            .correct());

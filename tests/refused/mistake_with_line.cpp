@@ -1,4 +1,4 @@
-// verbose_regex_error<8,.* 2,.* 6>|position 8 [(]line 2, column 6[)]
+// verbose_regex_error<8,.*2,.*6>|position 8 [(]line 2, column 6[)]
 #define NOTRE_VERBOSE_ERRORS
 #include <notre.hpp>
 
