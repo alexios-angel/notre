@@ -388,7 +388,7 @@ int main() {
 
 ## Examples
 
-Runnable versions of these (and more) live in the [`examples/`](examples/) directory — each is a self-contained program, built with `make` in that directory.
+Runnable versions of these (and more) live in the [`examples/`](examples/) directory — each is a self-contained program.
 
 ### Extracting a number from input
 
@@ -505,7 +505,7 @@ notre is header-only; the minimum viable integration is copying one file.
 
 ### Single header
 
-Copy `single-header/notre.hpp` (or `single-header/notre-unicode.hpp` together with `single-header/unicode-db.hpp` for Unicode support) into your project. These files can be regenerated from `include/` with `make single-header` (requires Python with the [quom](https://pypi.org/project/quom/) tool).
+Copy `single-header/notre.hpp` (or `single-header/notre-unicode.hpp` together with `single-header/unicode-db.hpp` for Unicode support) into your project. `tools/single_header.py` makes these files from `include/`.
 
 ### CMake
 
@@ -553,11 +553,12 @@ A `conanfile.py` recipe is included in the repository root.
 
 ## Running tests (for developers)
 
-Run `make` in the root of the project to build and run the test suite (add `CXX_STANDARD=17` for C++17 mode). Alternatively, configure with CMake and build the `notre-test` target:
+`cmake --workflow --preset debug` builds the tests and the examples with sanitizers and runs them. `./check` does the same as CI: it also looks at the format and at the generated files. For another compiler or C++17:
 
 ```bash
-cmake -B build -DNOTRE_BUILD_TESTS=ON
-cmake --build build --target notre-test
+cmake -B build -DNOTRE_BUILD_TESTS=ON -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_CXX_STANDARD=17 -DNOTRE_CXX_STANDARD=17
+cmake --build build
+ctest --test-dir build
 ```
 
 ## License
