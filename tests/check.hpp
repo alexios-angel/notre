@@ -43,4 +43,11 @@ struct statement {
   static constexpr auto PATTERN_NAME(__LINE__) = ctll::fixed_string(pattern);  \
   CHECK(!notre::re<PATTERN_NAME(__LINE__)>().match(subject))
 
+/// A text of these units. In u8"\xC4" they would be characters for MSVC.
+#if __cpp_char8_t
+template <int... Units>
+inline constexpr char8_t units[sizeof...(Units) + 1]{
+    static_cast<char8_t>(Units)...};
+#endif
+
 #endif

@@ -28,18 +28,18 @@ SAME("\u07FF\u0800\uFFFF\U00010000\U0010FFFF"); // where a length begins or ends
 
 // Units with which no character begins, that don't belong to the one before
 // them, or that are missing at the end
-CHECK(same(u8"\xC2\x80z", U"\x80z"));
-CHECK(same(u8"\x80z", U"\uFFFDz"));
-CHECK(same(u8"\xFFz", U"\uFFFDz"));
-CHECK(same(u8"\xC4\xFFz", U"\uFFFDz"));
-CHECK(same(u8"\xE1\xFF\x80z", U"\uFFFDz"));
-CHECK(same(u8"\xE1\x80\xFFz", U"\uFFFDz"));
-CHECK(same(u8"\xF1\xFF\x80\x80z", U"\uFFFDz"));
-CHECK(same(u8"\xF1\x80\xFF\x80z", U"\uFFFDz"));
-CHECK(same(u8"\xF1\x80\x80\xFFz", U"\uFFFDz"));
-CHECK(same(u8"a\xC4", U"a\uFFFD"));
-CHECK(same(u8"a\xE1\x80", U"a\uFFFD"));
-CHECK(same(u8"a\xF1\x80\x80", U"a\uFFFD"));
+CHECK(same(units<0xC2, 0x80, 'z'>, U"\x80z"));
+CHECK(same(units<0x80, 'z'>, U"\uFFFDz"));
+CHECK(same(units<0xFF, 'z'>, U"\uFFFDz"));
+CHECK(same(units<0xC4, 0xFF, 'z'>, U"\uFFFDz"));
+CHECK(same(units<0xE1, 0xFF, 0x80, 'z'>, U"\uFFFDz"));
+CHECK(same(units<0xE1, 0x80, 0xFF, 'z'>, U"\uFFFDz"));
+CHECK(same(units<0xF1, 0xFF, 0x80, 0x80, 'z'>, U"\uFFFDz"));
+CHECK(same(units<0xF1, 0x80, 0xFF, 0x80, 'z'>, U"\uFFFDz"));
+CHECK(same(units<0xF1, 0x80, 0x80, 0xFF, 'z'>, U"\uFFFDz"));
+CHECK(same(units<'a', 0xC4>, U"a\uFFFD"));
+CHECK(same(units<'a', 0xE1, 0x80>, U"a\uFFFD"));
+CHECK(same(units<'a', 0xF1, 0x80, 0x80>, U"a\uFFFD"));
 
 constexpr bool goes_back() {
   const notre::utf8_range text(u8"Гa😀ᦉ");

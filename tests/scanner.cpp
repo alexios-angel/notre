@@ -84,8 +84,8 @@ CHECK_RUNNING(sum_of_rows<"[a-z]{0,7}">("-") == 42);
 CHECK_RUNNING(sum_of_rows<"[a-z]{3,}">("-") == 42);
 
 // an either in a loop takes a whole row at once
-CHECK(notre::match<"\"(?:[^\"\\\\]|\\\\.)*\"">(R"("a \"b\" c\\")"));
-CHECK(!notre::match<"\"(?:[^\"\\\\]|\\\\.)*\"">(R"("a \"b\" c\")"));
+CHECK(notre::match<"'(?:[^'\\\\]|\\\\.)*'">("'a \\'b\\' c\\\\'"));
+CHECK(!notre::match<"'(?:[^'\\\\]|\\\\.)*'">("'a \\'b\\' c\\'"));
 CHECK(notre::search<"(?:[ab]|cd)+">("cabcdba.").size() == 6);
 CHECK(!notre::search<"^(?:[ab]|cd)+">("cab"));
 CHECK(notre::search<"(?:[ab]|cd)+?">("xabcd").size() == 1);
