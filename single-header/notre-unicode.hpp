@@ -10642,12 +10642,12 @@ struct NOTRE_PER_PROCESSOR needle_set {
         put((2 * tests) + i, one.bits);
       }
     }
-    int longest = 0;
+    int largest = 0;
     for (int i = 0; i < Size; ++i) {
-      longest = longest > plan.offsets[i] ? longest : plan.offsets[i];
+      largest = largest > plan.offsets[i] ? largest : plan.offsets[i];
       put(offsets + i, plan.offsets[i]);
     }
-    put(offsets + Size, longest);
+    put(offsets + Size, largest);
   }
 
 private:
@@ -10708,10 +10708,11 @@ private:
       if (const std::uint32_t found = look_at(text + at); found != 0) {
         return at + first_of(found);
       }
-      if (const std::uint32_t found =
-              Width == 16 ? look_at(text + at + second) : 0;
-          found != 0) {
-        return at + second + first_of(found);
+      if constexpr (Width == 16) {
+        const std::uint32_t found = look_at(text + at + second);
+        if (found != 0) {
+          return at + second + first_of(found);
+        }
       }
       at += step;
     } while (at < last);
