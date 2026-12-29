@@ -2,6 +2,7 @@
 #define NOTRE__PLACE__HPP
 
 #include "sets.hpp"
+#include "state.hpp"
 #include "subject.hpp"
 
 // What the machine can ask about the characters at a place of a subject.
@@ -30,8 +31,7 @@ template <typename Text> struct place {
   }
 
   /// Whether a part that is one character is the next one.
-  constexpr bool fits(int i) const {
-    const node &me = code.nodes[i];
+  constexpr bool fits(const node &me) const {
     const char32_t c = code_of(*here);
     switch (me.kind) {
     case part::dot:
@@ -45,10 +45,13 @@ template <typename Text> struct place {
 
   /// Goes behind the text of a part, if that is here.
   constexpr bool take_text(const node &me) {
-    const bool any_case = has_mode(me, folds, keeps_case);
     for (int i = me.a; i < me.a + me.b; ++i) {
-      if (here == text.end ||
-          !is_same(code_of(*here), code.units[i], any_case)) {
+      if (here == text.end) {
+        return false;
+      }
+      const char32_t c = code_of(*here);
+      if (c != code.units[i] && !(has_mode(me, folds, keeps_case) &&
+                                  c == other_case(code.units[i]))) {
         return false;
       }
       ++here;
@@ -56,17 +59,18 @@ template <typename Text> struct place {
     return true;
   }
 
-  /// Goes behind the same text as that between two places, if that is here.
-  constexpr bool take_again(const node &me, iterator from, iterator last) {
+  /// Goes behind the text that a group has matched, if that is here again.
+  constexpr bool take_again(const node &me, group_state<iterator> group) {
     const bool any_case = has_mode(me, folds, keeps_case);
-    for (; from != last; ++from) {
-      if (here == text.end ||
-          !is_same(code_of(*here), code_of(*from), any_case)) {
-        return false;
+    bool is_here = group.is_set != 0;
+    for (; is_here && group.begin != group.end; ++group.begin) {
+      is_here = here != text.end &&
+                is_same(code_of(*here), code_of(*group.begin), any_case);
+      if (is_here) {
+        ++here;
       }
-      ++here;
     }
-    return true;
+    return is_here;
   }
 
   constexpr bool is_last_line_end() const {

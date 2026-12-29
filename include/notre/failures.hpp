@@ -23,10 +23,11 @@ class failures {
 
   const program &code;
   memory<std::uint64_t, 64> bits;
-  int loops{0}; ///< how many the pattern has, or 0 if nothing is remembered
   int tries{0};
 
 public:
+  int loops{0}; ///< how many the pattern has, or 0 if nothing is remembered
+
   constexpr explicit failures(const program &all) : code(all) {}
   constexpr void release() { bits.release(); }
 

@@ -62,8 +62,12 @@ constexpr bool is_in_item(const set_item &item, char32_t c, bool folds) {
 constexpr bool is_in_set(const program &code, int me, char32_t c, bool folds) {
   const char_set &set = code.sets[me];
   bool found = false;
-  for (int i = 0; i < set.count && !found; ++i) {
-    found = is_in_item(code.items[set.first + i], c, folds);
+  for (int i = set.first; i < set.first + set.count && !found; ++i) {
+    const set_item &item = code.items[i];
+    // Most items are ranges, and calls take long while compiling.
+    found = item.kind == item_kind::range && !folds && !item.negative
+                ? c >= item.low && c <= item.high
+                : is_in_item(item, c, folds);
   }
   return found != set.negative;
 }

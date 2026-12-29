@@ -4,7 +4,6 @@
 #include "failures.hpp"
 #include "place.hpp"
 #include "registers.hpp"
-#include "state.hpp"
 
 #ifndef NOTRE_IN_A_MODULE
 #include <climits>
@@ -49,34 +48,27 @@ template <typename Text, typename Callouts> class machine : place<Text> {
   /// Stands for the rounds of a loop that has tried everything from a place.
   static constexpr number no_way_left = -1;
 
+  const node *nodes;
   registers<iterator> &slots;
   failures &dead_ends;
-  int groups; ///< the register of the begin of group 0; its end comes next
-  int frame;  ///< where the newest call began, and where the stack was
-  int caller; ///< the part that called
   number steps;
 
 public:
   constexpr machine(const program &all, const Text &in, options asked,
-                    registers<iterator> &room, failures &known)
-      : place<Text>{all, in, asked, in.from}, slots(room), dead_ends(known),
-        groups(all.count.nodes), frame(groups + 2 * all.count.groups + 2),
-        caller(frame + 1), steps(0) {}
-
-  /// How many registers a pattern needs: one for each part, two for each group
-  /// and the whole match, and two for calls.
-  static constexpr int count_registers(const program &all) {
-    return all.count.nodes + 2 * all.count.groups + 4;
-  }
+                    registers<iterator> &all_slots, failures &known)
+      : place<Text>{all, in, asked, in.from}, nodes(all.nodes),
+        slots(all_slots), dead_ends(known), steps(0) {}
 
   /// Tries to match at a place. A failure leaves everything as it was.
   constexpr bool match_at(iterator start) {
     dead_ends.begin();
     here = start;
-    slots[groups].at = start;
+    slots[slots.groups].at = start;
     int where = code.count.nodes - 1;
-    while (where != matched && where != failed) {
-      count_step();
+    while (where < matched) {
+      if (++steps > NOTRE_MAX_CONSTEXPR_STEPS && is_constant_evaluated()) {
+        error_by_notre_this_match_takes_too_many_steps();
+      }
       where = where >= 0 ? enter(where) : leave(~where);
       if (where == failed) {
         where = go_back();
@@ -85,21 +77,9 @@ public:
     return where == matched;
   }
 
-  /// What a group has matched. The whole match has the number 0.
-  constexpr group_state<iterator> find_group(int which) const {
-    const reg &end = slots[groups + 2 * which + 1];
-    return {slots[groups + 2 * which].at, end.at, end.n};
-  }
-
 private:
-  constexpr void count_step() {
-    if (is_constant_evaluated() && ++steps > NOTRE_MAX_CONSTEXPR_STEPS) {
-      error_by_notre_this_match_takes_too_many_steps();
-    }
-  }
-
   /// Remembers that a part has another way to go on from here.
-  constexpr void remember(int me, number n = 0) { slots.remember(me, here, n); }
+  constexpr void remember(int i, number n) { slots.push({~i, n, here}); }
 
   /// Goes back to the newest other way that doesn't fail at once.
   constexpr int go_back() {
@@ -121,19 +101,18 @@ private:
   // ~the part whose end is reached, or failed.
 
   constexpr int enter(int i) {
-    const node &me = code.nodes[i];
+    const node &me = nodes[i];
     switch (me.kind) {
+    case part::text:
+      return this->take_text(me) ? me.next : failed;
     case part::loop:
       return is_quick(me) ? run_through(i) : begin_round(i, 0);
     case part::either:
-      return me.first;
-    case part::branch:
-      if (me.next >= 0 && code.nodes[me.a].kind == part::either) {
-        remember(i);
-      }
+      return enter_branch(me.first);
+    case part::branch: // a test has chosen it
       return me.first;
     case part::group:
-      slots.note(i, here, 0);
+      slots.note({i, 0, here});
       return me.first;
     case part::atomic:
     case part::look:
@@ -149,13 +128,22 @@ private:
     }
   }
 
+  /// Enters a branch of an either. The next one is the other way.
+  constexpr int enter_branch(int i) {
+    const node &me = nodes[i];
+    if (me.next >= 0) {
+      remember(i, 0);
+    }
+    return me.first;
+  }
+
   constexpr int leave(int i) {
-    const node &me = code.nodes[i];
+    const node &me = nodes[i];
     switch (me.kind) {
     case part::loop:
       return end_round(i);
     case part::branch:
-      return code.nodes[me.a].next;
+      return nodes[me.a].next;
     case part::group:
       return leave_group(i);
     case part::atomic:
@@ -170,10 +158,12 @@ private:
 
   /// Takes the other way that a part has remembered.
   constexpr int retry(int i, number n) {
-    const node &me = code.nodes[i];
+    const node &me = nodes[i];
     switch (me.kind) {
     case part::loop:
       return retry_loop(i, n);
+    case part::branch:
+      return enter_branch(me.next);
     case part::look:
       return (me.traits & negative) != 0 ? me.next : refuse(me);
     case part::back:
@@ -191,12 +181,12 @@ private:
 
   /// Begins another round, or goes on behind the loop.
   constexpr int begin_round(int i, number rounds) {
-    const node &me = code.nodes[i];
+    const node &me = nodes[i];
     if (rounds >= me.a) {
       if (rounds == me.b) {
         return me.next;
       }
-      if (me.b == none && !may_go_on(i)) {
+      if (me.b == none && dead_ends.loops != 0 && !may_go_on(i)) {
         return failed;
       }
       remember(i, rounds);
@@ -204,13 +194,13 @@ private:
         return me.next;
       }
     }
-    slots.note(i, here, rounds);
+    slots.note({i, rounds, here});
     return me.first;
   }
 
   /// An empty round ends a loop without a limit, or it would never end.
   constexpr int end_round(int i) {
-    const node &me = code.nodes[i];
+    const node &me = nodes[i];
     const number rounds = slots[i].n + 1;
     if (here == slots[i].at) {
       if ((me.traits & filled) != 0) {
@@ -244,9 +234,9 @@ private:
   /// or needs more rounds.
   constexpr int give_up(int i) {
     bool were_all = true;
-    for (int k = part_around(code.nodes, i); k != code.count.nodes - 1;
-         k = part_around(code.nodes, k)) {
-      const node &me = code.nodes[k];
+    for (int k = part_around(nodes, i); k != code.count.nodes - 1;
+         k = part_around(nodes, k)) {
+      const node &me = nodes[k];
       were_all =
           were_all && (me.kind != part::loop ||
                        (!(slots[k].at == here) && slots[k].n + 1 >= me.a));
@@ -268,11 +258,11 @@ private:
 
   /// Goes through the characters of a quick loop.
   constexpr int run_through(int i) {
-    const node &me = code.nodes[i];
+    const node &me = nodes[i];
     const bool is_lazy = (me.traits & lazy) != 0;
     const number most = is_lazy ? me.a : me.b;
     number count = 0;
-    while (count != most && here != text.end && fits(me.first)) {
+    while (count != most && here != text.end && fits(nodes[me.first])) {
       ++here;
       ++count;
     }
@@ -287,19 +277,19 @@ private:
   }
 
   constexpr int retry_loop(int i, number n) {
-    const node &me = code.nodes[i];
+    const node &me = nodes[i];
     const bool is_lazy = (me.traits & lazy) != 0;
     if (n == no_way_left) {
       return give_up(i);
     }
     if (!is_quick(me)) {
       if (is_lazy) {
-        slots.note(i, here, n);
+        slots.note({i, n, here});
       }
       return is_lazy ? me.first : me.next;
     }
     if (is_lazy) {
-      if (here == text.end || !fits(me.first)) {
+      if (here == text.end || !fits(nodes[me.first])) {
         return failed;
       }
       ++here;
@@ -312,21 +302,20 @@ private:
         remember(i, n - 1);
       }
     }
-    return may_go_on(i) ? me.next : failed;
+    return dead_ends.loops == 0 || may_go_on(i) ? me.next : failed;
   }
 
   // Groups, looks and conditions
 
   constexpr int leave_group(int i) {
-    const node &me = code.nodes[i];
-    if (slots[frame].n != 0 && target(slots[caller].n) == i) {
-      return end_call(i);
+    const node &me = nodes[i];
+    if (slots.ends_call(i)) {
+      return nodes[slots.end_call(i)].next;
     }
     if (me.a == 0) {
       return finish();
     }
-    slots.note(groups + 2 * me.a, slots[i].at, 1);
-    slots.note(groups + 2 * me.a + 1, here, 1);
+    slots.note({slots.groups + me.a, 1, slots[i].at, here});
     return me.next;
   }
 
@@ -334,27 +323,29 @@ private:
     if (how.to_end && here != text.end) {
       return failed;
     }
-    if (how.not_empty && here == slots[groups].at && here == text.from) {
+    reg &whole = slots[slots.groups];
+    if (how.not_empty && here == whole.at && here == text.from) {
       return failed;
     }
-    slots[groups + 1] = {groups + 1, 1, here};
+    whole.end = here;
+    whole.n = 1;
     return matched;
   }
 
   /// Enters a part that keeps only the first way through it.
   constexpr int enter_once(int i) {
-    const node &me = code.nodes[i];
-    slots.note(i, here, 0);
+    const node &me = nodes[i];
+    slots.note({i, 0, here});
     slots[i].n = slots.size;
     if (me.kind == part::look &&
         (me.a != none || (me.traits & negative) != 0)) {
-      remember(i);
+      remember(i, 0);
     }
     return me.first;
   }
 
   constexpr int leave_look(int i) {
-    const node &me = code.nodes[i];
+    const node &me = nodes[i];
     const reg began = slots[i];
     if ((me.traits & behind) != 0 && here != began.at) {
       return failed;
@@ -375,20 +366,17 @@ private:
 
   /// A look has decided against its test, so the second branch is next.
   constexpr int refuse(const node &look) const {
-    return look.a == none ? failed : code.nodes[look.next].next;
+    return look.a == none ? failed : nodes[look.next].next;
   }
 
   constexpr int enter_test(const node &me) const {
-    return me.a == none || is_set(me.a) ? me.first : code.nodes[me.first].next;
-  }
-
-  constexpr bool is_set(int group) const {
-    return slots[groups + 2 * group + 1].n != 0;
+    return me.a == none || slots.group(me.a).is_set != 0 ? me.first
+                                                         : nodes[me.first].next;
   }
 
   /// Goes back as far as the content of a look at what comes before is long.
   constexpr int go_behind(int i) {
-    const node &me = code.nodes[i];
+    const node &me = nodes[i];
     number count = 0;
     while (count != me.b && here != text.begin) {
       text.step_back(here);
@@ -403,75 +391,30 @@ private:
     return me.next;
   }
 
-  // Calls. What the group changes is saved, and comes back at its end.
-
-  /// The group that a call enters.
-  constexpr int target(number call) const { return code.nodes[call].b; }
-
   constexpr int enter_call(int i) {
-    const int to = target(i);
-    if (is_endless(to)) {
+    const int group = nodes[i].b;
+    if (slots.is_endless(group, here)) {
       return failed;
     }
-    const number height = slots.size;
-    slots.save(frame);
-    slots.save(caller);
-    for (int k = first_inside(code.nodes, to); k <= to; ++k) {
-      slots.save(k);
-    }
-    for (int k = groups + 2; k < frame; ++k) {
-      slots.save(k);
-    }
-    slots[frame] = {frame, height + 1, here};
-    slots[caller] = {caller, i, here};
-    return to;
-  }
-
-  constexpr int end_call(int to) {
-    const auto call = slots[caller].n;
-    const number first = slots[frame].n - 1;
-    const number count =
-        2 + (to - first_inside(code.nodes, to) + 1) + 2 * code.count.groups;
-    for (number k = first; k < first + count; ++k) {
-      const reg old = slots[k];
-      slots.note(old.what, old.at, old.n);
-    }
-    return code.nodes[call].next;
-  }
-
-  /// Whether the newest call of a group began here too. Then it would only
-  /// call itself again and again.
-  constexpr bool is_endless(int to) const {
-    reg newest = slots[frame];
-    number call = slots[caller].n;
-    while (newest.n != 0) {
-      if (target(call) == to) {
-        return newest.at == here;
-      }
-      call = slots[newest.n].n;
-      newest = slots[newest.n - 1];
-    }
-    return false;
+    slots.begin_call(i, here);
+    return group;
   }
 
   // Parts without anything inside
 
   /// Whether a part matches here. Goes behind what it has matched.
   constexpr bool passes(int i) {
-    const node &me = code.nodes[i];
+    const node &me = nodes[i];
     switch (me.kind) {
     case part::dot:
     case part::one_of:
-      if (here == text.end || !fits(i)) {
+      if (here == text.end || !fits(me)) {
         return false;
       }
       ++here;
       return true;
-    case part::text:
-      return this->take_text(me);
     case part::again:
-      return is_set(me.a) && this->take_again(me, slots[groups + 2 * me.a].at,
-                                              slots[groups + 2 * me.a + 1].at);
+      return this->take_again(me, slots.group(me.a));
     case part::word_edge:
       return this->is_word_edge(me);
     case part::subject_begin:
@@ -485,10 +428,10 @@ private:
     case part::line_end:
       return this->is_line_end(me);
     case part::reset:
-      slots.note(groups, here, 0);
+      slots.note({slots.groups, 0, here});
       return true;
     case part::callout:
-      return Callouts::proceed(i, text, here, slots[groups].at);
+      return Callouts::proceed(i, text, here, slots.group(0).begin);
     default:
       return true;
     }
@@ -502,22 +445,21 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
                            bool searches,
                            group_state<typename Text::iterator> &whole,
                            group_state<typename Text::iterator> *groups) {
-  using walker = machine<Text, Callouts>;
-  registers<typename Text::iterator> room(walker::count_registers(code));
+  registers<typename Text::iterator> slots(code);
   failures known(code);
-  walker all(code, text, how, room, known);
+  machine<Text, Callouts> all(code, text, how, slots, known);
   auto start = text.from;
   bool found = all.match_at(start);
   while (!found && searches && start != text.end) {
     found = all.match_at(++start);
   }
   if (found) {
-    whole = all.find_group(0);
+    whole = slots.group(0);
     for (int i = 0; i < code.count.groups; ++i) {
-      groups[i] = all.find_group(i + 1);
+      groups[i] = slots.group(i + 1);
     }
   }
-  room.release();
+  slots.release();
   known.release();
   return found;
 }
