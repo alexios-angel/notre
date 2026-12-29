@@ -6958,11 +6958,15 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
 #include <initializer_list>
 #include <iosfwd>
 #include <optional>
-#include <string>
 #include <string_view>
-#include <tuple>
 #include <type_traits>
 #include <utility>
+// Compilers need a quarter of all their time for this library to read <string>.
+// Only somebody who asks for a std::string needs it, and has it. The others
+// have a declaration, which GCC and clang bring with <iosfwd>.
+#if !defined(__GLIBCXX__) && !defined(_LIBCPP_VERSION)
+#include <string>
+#endif
 #if __has_include(<charconv>)
 #include <charconv>
 #endif
@@ -7062,7 +7066,8 @@ public:
   }
 
   /// A copy of the text.
-  constexpr std::basic_string<char_type> to_string() const noexcept {
+  constexpr std::basic_string<char_type>
+  to_string() const noexcept { // needs #include <string>
     if (all.is_set == 0) {
       return {};
     }
@@ -7119,8 +7124,11 @@ public:
   operator std::optional<std::basic_string_view<char_type>>() const noexcept {
     return to_optional_view();
   }
-  constexpr explicit
-  operator std::optional<std::basic_string<char_type>>() const noexcept {
+  // A template, because compilers look into the type of every other conversion,
+  // even where nobody wants a std::string.
+  template <typename String, typename = std::enable_if_t<std::is_same_v<
+                                 String, std::basic_string<char_type>>>>
+  constexpr explicit operator std::optional<String>() const noexcept {
     return to_optional_string();
   }
 
@@ -7156,6 +7164,21 @@ template <size_t... Ids> constexpr int find_largest() {
   ((largest = Ids > largest ? Ids : largest), ...);
   return static_cast<int>(largest);
 }
+
+/// A type, and its place in a list.
+template <size_t I, typename T> struct placed {
+  using type = T;
+};
+template <typename Places, typename... Ts> struct placed_types;
+template <size_t... Is, typename... Ts>
+struct placed_types<std::index_sequence<Is...>, Ts...> : placed<Is, Ts>... {};
+
+/// Finds the type with number I. There is std::tuple_element for that, but the
+/// header <tuple> has much more than that to read.
+template <size_t I, typename T> placed<I, T> find_type(placed<I, T>);
+template <size_t I, typename... Ts>
+using type_at = typename decltype(find_type<I>(
+    placed_types<std::index_sequence_for<Ts...>, Ts...>()))::type;
 
 } // namespace detail
 
@@ -7277,8 +7300,7 @@ private:
     static_assert(I < count(),
                   "notre: the pattern has no group with this number or name");
     if constexpr (I < count()) {
-      using group =
-          std::tuple_element_t<I, std::tuple<captured_content<0>, Captures...>>;
+      using group = detail::type_at<I, captured_content<0>, Captures...>;
       using result = typename group::template storage<Iterator>;
       if constexpr (I == 0) {
         return result(*this);

@@ -17,6 +17,8 @@
 // These come with CTRE's header, but not with notre's.
 #include <iterator>
 #include <limits>
+#include <string>
+#include <tuple>
 
 #define CTRE_CNTTP_COMPILER_CHECK NOTRE_CNTTP_COMPILER_CHECK
 #define CTRE_REGEX_INPUT_TYPE NOTRE_REGEX_INPUT_TYPE

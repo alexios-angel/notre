@@ -388,7 +388,7 @@ A result and each group in it have the same members:
 |---|---|
 | `if (result)` | whether there is a match, or the group took part in it |
 | `to_view()` | the text, as a `std::string_view` into yours |
-| `to_string()` | a copy of the text |
+| `to_string()` | a copy of the text. This one needs `#include <string>` |
 | `to_number<int>()` | the number that it says, or 0. `to_number<int>(16)` reads hexadecimal digits |
 | `to_optional_view()`, `to_optional_string()`, `to_optional_number<int>()` | the same as a `std::optional`, which is empty if the group took no part |
 | `size()`, `data()`, `begin()`, `end()` | what you expect |
@@ -739,6 +739,9 @@ callouts, `(?P<name>...)`, `(?'name'...)`, `\k<name>`, `\o{101}`, `\cA`, `{,3}`,
 backslash because there is no doubt, as in `[a-]` or `a{`.
 
 **More help:** messages with the place of a mistake, `valid`, `error_message`, `error_info` and `dump_ast`.
+
+**A lighter header.** `notre.hpp` doesn't bring `<string>` and `<tuple>` with it, which take compilers a quarter of the
+time for the whole library. Include them yourself where you use them, `to_string()` too. `compat/ctre.hpp` still has them.
 
 ### How it works
 
