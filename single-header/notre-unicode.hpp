@@ -493,9 +493,10 @@ constexpr auto remove_item(T, list<Ts...>) noexcept {
 
 // How many steps a match may take while the compiler does it. Compilers have
 // limits of their own, but their messages don't say which pattern it was. Clang
-// would stop after about 20,000 steps, unless -fconstexpr-steps allows more.
+// and MSVC would stop after about 20,000 steps, unless -fconstexpr-steps or
+// /constexpr:steps allows more.
 #ifndef NOTRE_MAX_CONSTEXPR_STEPS
-#ifdef __clang__
+#if defined(__clang__) || defined(_MSC_VER)
 #define NOTRE_MAX_CONSTEXPR_STEPS 15000
 #else
 #define NOTRE_MAX_CONSTEXPR_STEPS 50000

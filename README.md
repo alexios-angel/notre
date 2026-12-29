@@ -675,9 +675,9 @@ What notre doesn't read is an error while compiling, because the pattern uses
 
 - The compiler has to know the pattern. If your users type it in, take PCRE2 or RE2.
 - Each pattern becomes code, one or two kB of it on average.
-- While compiling, a match may take 50,000 steps, or 15,000 with clang, which counts them itself. That is enough
-  for texts of some hundred to some thousand characters. Define `NOTRE_MAX_CONSTEXPR_STEPS` if you need more, and
-  tell your compiler, too (`-fconstexpr-steps`, `-fconstexpr-ops-limit`).
+- While compiling, a match may take 50,000 steps, or 15,000 with clang and MSVC, whose own limits are lower. That
+  is enough for texts of some hundred to some thousand characters. Define `NOTRE_MAX_CONSTEXPR_STEPS` if you need
+  more, and tell your compiler, too (`-fconstexpr-steps`, `-fconstexpr-ops-limit`, `/constexpr:steps`).
 - Most patterns need no memory from the heap. Loops whose rounds have to be remembered do, once a match gets long.
   If there is none left, the program ends.
 - Some matches take longer than linear time, as in every library that has back-references: with back-references,
