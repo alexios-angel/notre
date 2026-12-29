@@ -260,8 +260,8 @@ class regex_results : public detail::captured_text<Iterator> {
 public:
   constexpr regex_results() noexcept = default;
   constexpr regex_results(not_matched_tag_t) noexcept {}
-  constexpr regex_results(const whole &match, const group_list &groups) noexcept
-      : whole(match), inside(groups) {}
+  constexpr regex_results(const whole &text, const group_list &groups) noexcept
+      : whole(text), inside(groups) {}
 
   /// How many groups there are, with the whole match.
   static constexpr size_t count() noexcept { return sizeof...(Captures) + 1; }

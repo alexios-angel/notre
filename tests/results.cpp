@@ -76,8 +76,8 @@ CHECK(finds_name("bxy"));
 constexpr bool finds_numbers(std::string_view text) {
   using namespace notre;
   using type = sequence<capture<3, character<'a'>>, capture<1, character<'b'>>>;
-  const auto match = regular_expression<type>::match(text);
-  return match.count() == 3 && match.get<3>() == "a" && match.get<1>() == "b";
+  const auto found = regular_expression<type>::match(text);
+  return found.count() == 3 && found.get<3>() == "a" && found.get<1>() == "b";
 }
 
 CHECK(finds_numbers("ab"));

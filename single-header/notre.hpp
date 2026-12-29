@@ -222,6 +222,12 @@ Software.
 #ifndef NOTRE__HPP
 #define NOTRE__HPP
 
+// A global name of the user may be the same as one inside of a function here.
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4459)
+#endif
+
 #ifndef NOTRE_DEBUG_HPP
 #define NOTRE_DEBUG_HPP
 
@@ -6423,13 +6429,17 @@ private:
   /// If there turns out to be no match, that will be remembered. A quick loop
   /// with a limit only asks what comes behind it, for from another place it may
   /// have more rounds.
-  constexpr bool may_go_on(int i) {
-    const bool is_kept = Text::has_places && dead_ends.are_kept(i);
-    if (is_kept && !is_dead_end(i)) {
-      remember(i, no_way_left);
-      return true;
+  constexpr bool may_go_on([[maybe_unused]] int i) {
+    if constexpr (Text::has_places) {
+      const bool is_kept = dead_ends.are_kept(i);
+      if (is_kept && is_dead_end(i)) {
+        return false;
+      }
+      if (is_kept) {
+        remember(i, no_way_left);
+      }
     }
-    return !is_kept;
+    return true;
   }
 
   /// Everything has been tried from here. Another time there can be more ways
@@ -6466,8 +6476,9 @@ private:
   constexpr bool is_dead_end([[maybe_unused]] int i) const {
     if constexpr (Text::has_places) {
       return dead_ends.has(i, text.place_of(here));
+    } else {
+      return false;
     }
-    return false;
   }
 
   /// Goes through the characters of a quick loop, up to a place from which
@@ -6943,8 +6954,8 @@ class regex_results : public detail::captured_text<Iterator> {
 public:
   constexpr regex_results() noexcept = default;
   constexpr regex_results(not_matched_tag_t) noexcept {}
-  constexpr regex_results(const whole &match, const group_list &groups) noexcept
-      : whole(match), inside(groups) {}
+  constexpr regex_results(const whole &text, const group_list &groups) noexcept
+      : whole(text), inside(groups) {}
 
   /// How many groups there are, with the whole match.
   static constexpr size_t count() noexcept { return sizeof...(Captures) + 1; }
@@ -10149,8 +10160,10 @@ template <goal What, typename RE, typename Modifier, typename ResultIterator,
           typename It, typename End>
 constexpr auto find_next(It begin, It from, End end,
                          [[maybe_unused]] bool is_behind_empty) {
-  if (What == goal::starts_with && from == end) {
-    return return_type<ResultIterator, RE>();
+  if constexpr (What == goal::starts_with) {
+    if (from == end) {
+      return return_type<ResultIterator, RE>();
+    }
   }
   constexpr unsigned char mode = get_mode(flags(Modifier()));
   constexpr part_plan plan =
@@ -11073,6 +11086,10 @@ operator>>(regular_expression<A>, regular_expression<B>) noexcept {
 
 } // namespace notre
 
+#endif
+
+#ifdef _MSC_VER
+#pragma warning(pop)
 #endif
 
 #endif

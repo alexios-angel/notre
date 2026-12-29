@@ -171,8 +171,10 @@ template <goal What, typename RE, typename Modifier, typename ResultIterator,
           typename It, typename End>
 constexpr auto find_next(It begin, It from, End end,
                          [[maybe_unused]] bool is_behind_empty) {
-  if (What == goal::starts_with && from == end) {
-    return return_type<ResultIterator, RE>();
+  if constexpr (What == goal::starts_with) {
+    if (from == end) {
+      return return_type<ResultIterator, RE>();
+    }
   }
   constexpr unsigned char mode = get_mode(flags(Modifier()));
   constexpr part_plan plan =
