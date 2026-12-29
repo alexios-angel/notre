@@ -50,6 +50,16 @@ CHECK(count_places(notre::search_all<letters>(std::string_view("aab"))) == 3);
 CHECK(count_places(notre::search_all<letters>(std::string_view(""))) == 1);
 CHECK(count_places(notre::split<comma>(std::string_view(",a,"))) == 3);
 
+// The match of *i++ stays, although the iterator that had it is gone.
+constexpr bool keeps_match() {
+  const auto all = notre::search_all<pattern>(std::string_view("12,34"));
+  auto i = all.begin();
+  const auto &match = *i++;
+  return match.to_view() == "12" && (*i).to_view() == "34";
+}
+
+CHECK(keeps_match());
+
 static constexpr std::string_view lines[]{"x", "12", "y", "34"};
 
 // Many subjects in a range, which can be constant.
@@ -68,6 +78,15 @@ constexpr int count_numbers() {
 }
 
 CHECK(count_numbers() == 2);
+
+constexpr bool keeps_number() {
+  const auto numbers = all_lines{} | notre::match<pattern>;
+  auto i = numbers.begin();
+  const auto &match = *i++;
+  return match.to_view() == "12" && (*i).to_view() == "34";
+}
+
+CHECK(keeps_number());
 
 int add_first_digits(const std::vector<std::string> &texts) {
   int sum = 0;

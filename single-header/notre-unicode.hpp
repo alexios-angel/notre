@@ -10324,7 +10324,9 @@ struct search_state {
                                                       is_behind_empty);
   }
 
-  constexpr reference operator*() const noexcept { return current_match; }
+  constexpr reference operator*() const & noexcept { return current_match; }
+  /// In *it++ the iterator is gone before the match is used.
+  constexpr value_type operator*() const && noexcept { return current_match; }
 
   constexpr BeginIterator position() const noexcept { return current; }
 
@@ -10501,6 +10503,12 @@ template <typename Range, typename RE> struct multi_subject_range {
   using first_type = decltype(std::declval<const Range &>().begin());
   using last_type = decltype(std::declval<const Range &>().end());
 
+  using subject = decltype(*std::declval<first_type &>());
+  static_assert(std::is_reference_v<subject> ||
+                    std::is_trivially_destructible_v<subject>,
+                "notre: this range makes its subjects anew, so they are gone "
+                "before anybody can look at a match in them");
+
   /// Goes to the next subject that has a match.
   struct iterator : detail::iterator_operators<iterator, end_iterator> {
     using value_type = decltype(RE::exec(*std::declval<first_type &>()));
@@ -10526,7 +10534,11 @@ template <typename Range, typename RE> struct multi_subject_range {
       return {};
     }
 
-    constexpr reference operator*() const noexcept { return current_result; }
+    constexpr reference operator*() const & noexcept { return current_result; }
+    /// In *it++ the iterator is gone before the match is used.
+    constexpr value_type operator*() const && noexcept {
+      return current_result;
+    }
     constexpr pointer operator->() const noexcept { return &current_result; }
 
     constexpr NOTRE_FORCE_INLINE iterator &operator++() noexcept {

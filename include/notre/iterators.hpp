@@ -100,7 +100,9 @@ struct search_state {
                                                       is_behind_empty);
   }
 
-  constexpr reference operator*() const noexcept { return current_match; }
+  constexpr reference operator*() const & noexcept { return current_match; }
+  /// In *it++ the iterator is gone before the match is used.
+  constexpr value_type operator*() const && noexcept { return current_match; }
 
   constexpr BeginIterator position() const noexcept { return current; }
 
