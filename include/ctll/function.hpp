@@ -37,8 +37,7 @@
 
 #if !(defined(__cpp_constexpr_dynamic_alloc) &&                                \
       __cpp_constexpr_dynamic_alloc >= 201907L)
-#error                                                                         \
-    "ctll::function requires C++20 (constexpr dynamic allocation)"
+#error "ctll::function requires C++20 (constexpr dynamic allocation)"
 #endif
 
 namespace ctll {
@@ -125,8 +124,7 @@ public:
   template <typename F, typename = std::enable_if_t<is_viable_callable<F>>>
   constexpr function(F &&f) : target(make_target(std::forward<F>(f))) {}
 
-  constexpr function(const function &other)
-      : target(copy_of(other)) {}
+  constexpr function(const function &other) : target(copy_of(other)) {}
 
   constexpr function(function &&other) noexcept
       : target(std::exchange(other.target, nullptr)) {}

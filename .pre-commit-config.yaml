@@ -3,8 +3,8 @@
 #   pre-commit install
 #
 # They check that single-header/ is up to date, and each commit against the style of the Linux
-# kernel: the Python that it adds, and its message. The message also has to name the AI model that helped to write it. For a commit that was
-# made without one: SKIP=ai-coauthor git commit.
+# kernel: the Python that it adds, and its message. The message also has to name the AI model that
+# helped to write it. For a commit that was made without one: SKIP=ai-coauthor git commit.
 default_install_hook_types: [pre-commit, commit-msg]
 repos:
   - repo: https://github.com/alexios-angel/kernel-style-hooks
