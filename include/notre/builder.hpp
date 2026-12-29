@@ -269,16 +269,13 @@ struct builder : parts {
     const open_group group = open[--depth];
     mode = group.mode;
     looks -= group.kind == part::look ? 1 : 0;
-    row inside = join(group.branches, group.done);
-    if (group.bars > 0 && group.kind != part::test) {
-      const int either = enclose(inside, part::either);
-      set_around(either);
-      inside = {either, either};
-    }
+    row inside = get_inside(group);
     if (group.kind == part::branch) {
-      const int empty =
-          inside.first == none ? make(part::text, count.units, 0) : none;
-      add(inside.first == none ? row{empty, empty} : inside);
+      if (inside.first == none) {
+        const int empty = make(part::text, count.units, 0);
+        inside = {empty, empty};
+      }
+      add(inside);
       newest = group.a != none ? group.b : newest;
       return none;
     }
@@ -286,10 +283,7 @@ struct builder : parts {
     if (group.kind == part::group) {
       add_group(me);
     } else if (group.kind == part::test) {
-      set_around(me);
-      if (group.a != none || group.b != none) {
-        references[reference_count++] = {me, group.at};
-      }
+      add_test(group, me);
     }
     if (depth == 0) {
       return me;
@@ -351,6 +345,25 @@ struct builder : parts {
   }
 
 private:
+  /// What a group has inside: a row, or a choice between branches.
+  constexpr row get_inside(const open_group &group) {
+    const row inside = join(group.branches, group.done);
+    if (group.bars == 0 || group.kind == part::test) {
+      return inside;
+    }
+    const int either = enclose(inside, part::either);
+    set_around(either);
+    return {either, either};
+  }
+
+  /// Keeps in mind that a test may ask for a group, which can come later.
+  constexpr void add_test(const open_group &group, int me) {
+    set_around(me);
+    if (group.a != none || group.b != none) {
+      references[reference_count++] = {me, group.at};
+    }
+  }
+
   static constexpr bool is_character(const node &one) {
     return one.kind == part::dot || one.kind == part::one_of ||
            (one.kind == part::text && one.b == 1);

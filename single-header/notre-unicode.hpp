@@ -1797,16 +1797,13 @@ struct builder : parts {
     const open_group group = open[--depth];
     mode = group.mode;
     looks -= group.kind == part::look ? 1 : 0;
-    row inside = join(group.branches, group.done);
-    if (group.bars > 0 && group.kind != part::test) {
-      const int either = enclose(inside, part::either);
-      set_around(either);
-      inside = {either, either};
-    }
+    row inside = get_inside(group);
     if (group.kind == part::branch) {
-      const int empty =
-          inside.first == none ? make(part::text, count.units, 0) : none;
-      add(inside.first == none ? row{empty, empty} : inside);
+      if (inside.first == none) {
+        const int empty = make(part::text, count.units, 0);
+        inside = {empty, empty};
+      }
+      add(inside);
       newest = group.a != none ? group.b : newest;
       return none;
     }
@@ -1814,10 +1811,7 @@ struct builder : parts {
     if (group.kind == part::group) {
       add_group(me);
     } else if (group.kind == part::test) {
-      set_around(me);
-      if (group.a != none || group.b != none) {
-        references[reference_count++] = {me, group.at};
-      }
+      add_test(group, me);
     }
     if (depth == 0) {
       return me;
@@ -1879,6 +1873,25 @@ struct builder : parts {
   }
 
 private:
+  /// What a group has inside: a row, or a choice between branches.
+  constexpr row get_inside(const open_group &group) {
+    const row inside = join(group.branches, group.done);
+    if (group.bars == 0 || group.kind == part::test) {
+      return inside;
+    }
+    const int either = enclose(inside, part::either);
+    set_around(either);
+    return {either, either};
+  }
+
+  /// Keeps in mind that a test may ask for a group, which can come later.
+  constexpr void add_test(const open_group &group, int me) {
+    set_around(me);
+    if (group.a != none || group.b != none) {
+      references[reference_count++] = {me, group.at};
+    }
+  }
+
   static constexpr bool is_character(const node &one) {
     return one.kind == part::dot || one.kind == part::one_of ||
            (one.kind == part::text && one.b == 1);
@@ -3212,6 +3225,16 @@ constexpr char32_t read_hex_code(cursor &in, char32_t letter) {
   return static_cast<char32_t>(code);
 }
 
+/// Reads the key behind \c and gives what it is together with Ctrl.
+constexpr char32_t read_control(cursor &in) {
+  const char32_t key = in.peek();
+  if (key < 0x20 || key > 0x7E) {
+    in.fail("\\c needs a printable character behind it");
+  }
+  ++in.at;
+  return (key >= U'a' && key <= U'z' ? key - 0x20 : key) ^ 0x40U;
+}
+
 /// Reads the rest of an escape that stands for one character. The letter
 /// behind the backslash has been read.
 constexpr char32_t read_code(cursor &in, char32_t letter) {
@@ -3228,14 +3251,8 @@ constexpr char32_t read_code(cursor &in, char32_t letter) {
     return U'\r';
   case U't':
     return U'\t';
-  case U'c': {
-    const char32_t key = in.peek();
-    if (key < 0x20 || key > 0x7E) {
-      in.fail("\\c needs a printable character behind it");
-    }
-    ++in.at;
-    return (key >= U'a' && key <= U'z' ? key - 0x20 : key) ^ 0x40U;
-  }
+  case U'c':
+    return read_control(in);
   case U'o':
     in.need(U'{', "\\o needs a number in braces");
     return read_braced_code(in, 8);
@@ -3551,27 +3568,37 @@ protected:
     const int number = read_group_number();
     if (number != none) {
       in.need(U')', "the number has to end here");
-      return begin_test(number, none);
+      begin_test(number, none);
+    } else if (in.take(U'<')) {
+      read_quoted_condition(U'>');
+    } else if (in.take(U'\'')) {
+      read_quoted_condition(U'\'');
+    } else if (in.take_word("R&")) {
+      begin_test(none, read_name(in, out, U')'), in_call | by_name);
+    } else {
+      read_word_condition();
     }
-    const char32_t quote = in.peek();
-    if (quote == U'<' || quote == U'\'') {
-      ++in.at;
-      const int name = read_name(in, out, quote == U'<' ? U'>' : quote);
-      in.need(U')', "the condition has to end here");
-      return begin_test(none, name);
-    }
-    if (in.take_word("R&")) {
-      return begin_test(none, read_name(in, out, U')'), in_call | by_name);
-    }
+  }
+
+  constexpr void read_quoted_condition(char32_t end) {
+    const int name = read_name(in, out, end);
+    in.need(U')', "the condition has to end here");
+    begin_test(none, name);
+  }
+
+  /// Reads DEFINE, R, R1 or the name of a group.
+  constexpr void read_word_condition() {
     cursor call = in;
     const int name = read_name(in, out, U')');
     if (is_same_name(out.units + name, U"DEFINE")) {
-      return out.begin(part::define);
+      out.begin(part::define);
+      return;
     }
     if (call.take(U'R')) {
       const int called = read_number(call);
       if (call.take(U')')) {
-        return begin_test(called == none ? 0 : called, name, in_call);
+        begin_test(called == none ? 0 : called, name, in_call);
+        return;
       }
     }
     begin_test(none, name);
@@ -5514,6 +5541,7 @@ struct callout_key {
   }
 };
 
+/// What a pattern calls at (?C'name') or (?C1), for notre::with_callouts.
 CTLL_EXPORT template <callout_key Key, auto Function> struct callout {
   static constexpr callout_key key = Key;
 
@@ -6721,19 +6749,17 @@ private:
       }
       return is_lazy ? me.first : me.next;
     }
-    if (is_lazy) {
-      if (here == text.end || !fits(nodes[me.first])) {
-        return failed;
-      }
-      ++here;
-      if (n + 1 != me.b) {
-        remember(i, n + 1);
-      }
-    } else {
+    if (!is_lazy) {
       text.step_back(here);
-      if (n - 1 > me.a) {
-        remember(i, n - 1);
-      }
+      --n;
+    } else if (here != text.end && fits(nodes[me.first])) {
+      ++here;
+      ++n;
+    } else {
+      return failed;
+    }
+    if (n != (is_lazy ? me.b : me.a)) {
+      remember(i, n);
     }
     return dead_ends.loops == 0 || may_go_on(i) ? me.next : failed;
   }

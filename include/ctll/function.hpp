@@ -42,6 +42,8 @@
 
 namespace ctll {
 
+/// Holds anything that can be called with some arguments, as std::function
+/// does, but while compiling, too.
 CTLL_EXPORT template <typename> class function;
 
 CTLL_EXPORT template <typename R, typename... Args> class function<R(Args...)> {

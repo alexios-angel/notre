@@ -31,6 +31,7 @@
 
 namespace ctll {
 
+/// Keys and their values, in which a constexpr function can look things up.
 CTLL_EXPORT template <typename Key, typename Value, size_t Size> struct map {
   using key_type = Key;
   using mapped_type = Value;
@@ -109,11 +110,9 @@ CTLL_EXPORT template <typename Key, typename Value, size_t Size> struct map {
 
   // registration-table validation, e.g. static_assert(m.has_unique_keys())
   constexpr bool has_unique_keys() const noexcept {
-    for (const_iterator a = begin(); a != end(); ++a) {
-      for (const_iterator b = a + 1; b != end(); ++b) {
-        if (a->first == b->first) {
-          return false;
-        }
+    for (const_iterator it = begin(); it != end(); ++it) {
+      if (find(it->first) != it) {
+        return false;
       }
     }
     return true;

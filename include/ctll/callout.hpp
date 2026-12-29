@@ -59,6 +59,7 @@ struct callout_key {
   }
 };
 
+/// What a pattern calls at (?C'name') or (?C1), for notre::with_callouts.
 CTLL_EXPORT template <callout_key Key, auto Function> struct callout {
   static constexpr callout_key key = Key;
 

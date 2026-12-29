@@ -153,6 +153,16 @@ constexpr char32_t read_hex_code(cursor &in, char32_t letter) {
   return static_cast<char32_t>(code);
 }
 
+/// Reads the key behind \c and gives what it is together with Ctrl.
+constexpr char32_t read_control(cursor &in) {
+  const char32_t key = in.peek();
+  if (key < 0x20 || key > 0x7E) {
+    in.fail("\\c needs a printable character behind it");
+  }
+  ++in.at;
+  return (key >= U'a' && key <= U'z' ? key - 0x20 : key) ^ 0x40U;
+}
+
 /// Reads the rest of an escape that stands for one character. The letter
 /// behind the backslash has been read.
 constexpr char32_t read_code(cursor &in, char32_t letter) {
@@ -169,14 +179,8 @@ constexpr char32_t read_code(cursor &in, char32_t letter) {
     return U'\r';
   case U't':
     return U'\t';
-  case U'c': {
-    const char32_t key = in.peek();
-    if (key < 0x20 || key > 0x7E) {
-      in.fail("\\c needs a printable character behind it");
-    }
-    ++in.at;
-    return (key >= U'a' && key <= U'z' ? key - 0x20 : key) ^ 0x40U;
-  }
+  case U'c':
+    return read_control(in);
   case U'o':
     in.need(U'{', "\\o needs a number in braces");
     return read_braced_code(in, 8);

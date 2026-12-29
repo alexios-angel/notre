@@ -235,27 +235,37 @@ protected:
     const int number = read_group_number();
     if (number != none) {
       in.need(U')', "the number has to end here");
-      return begin_test(number, none);
+      begin_test(number, none);
+    } else if (in.take(U'<')) {
+      read_quoted_condition(U'>');
+    } else if (in.take(U'\'')) {
+      read_quoted_condition(U'\'');
+    } else if (in.take_word("R&")) {
+      begin_test(none, read_name(in, out, U')'), in_call | by_name);
+    } else {
+      read_word_condition();
     }
-    const char32_t quote = in.peek();
-    if (quote == U'<' || quote == U'\'') {
-      ++in.at;
-      const int name = read_name(in, out, quote == U'<' ? U'>' : quote);
-      in.need(U')', "the condition has to end here");
-      return begin_test(none, name);
-    }
-    if (in.take_word("R&")) {
-      return begin_test(none, read_name(in, out, U')'), in_call | by_name);
-    }
+  }
+
+  constexpr void read_quoted_condition(char32_t end) {
+    const int name = read_name(in, out, end);
+    in.need(U')', "the condition has to end here");
+    begin_test(none, name);
+  }
+
+  /// Reads DEFINE, R, R1 or the name of a group.
+  constexpr void read_word_condition() {
     cursor call = in;
     const int name = read_name(in, out, U')');
     if (is_same_name(out.units + name, U"DEFINE")) {
-      return out.begin(part::define);
+      out.begin(part::define);
+      return;
     }
     if (call.take(U'R')) {
       const int called = read_number(call);
       if (call.take(U')')) {
-        return begin_test(called == none ? 0 : called, name, in_call);
+        begin_test(called == none ? 0 : called, name, in_call);
+        return;
       }
     }
     begin_test(none, name);

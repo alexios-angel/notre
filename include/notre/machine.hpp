@@ -306,19 +306,17 @@ private:
       }
       return is_lazy ? me.first : me.next;
     }
-    if (is_lazy) {
-      if (here == text.end || !fits(nodes[me.first])) {
-        return failed;
-      }
-      ++here;
-      if (n + 1 != me.b) {
-        remember(i, n + 1);
-      }
-    } else {
+    if (!is_lazy) {
       text.step_back(here);
-      if (n - 1 > me.a) {
-        remember(i, n - 1);
-      }
+      --n;
+    } else if (here != text.end && fits(nodes[me.first])) {
+      ++here;
+      ++n;
+    } else {
+      return failed;
+    }
+    if (n != (is_lazy ? me.b : me.a)) {
+      remember(i, n);
     }
     return dead_ends.loops == 0 || may_go_on(i) ? me.next : failed;
   }
