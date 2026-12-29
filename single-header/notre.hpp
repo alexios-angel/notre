@@ -1344,13 +1344,16 @@ constexpr bool is_constant_evaluated() noexcept {
 #define NOTRE_FLATTEN __attribute__((flatten))
 #endif
 
-// A function that is only there to become a part of a NOTRE_FLATTEN one. GCC
-// would work on each of them again wherever it puts it, so it has to put all
-// of them together at once.
+// Functions that are parts of a whole. GCC would work on each part again
+// wherever it puts it, so it has to put all of them together at once. Other
+// compilers put the whole into its caller, too, so that no name with the whole
+// pattern in it is left in the object file.
 #if defined(__GNUC__) && !defined(__clang__)
 #define NOTRE_PART inline
+#define NOTRE_WHOLE NOTRE_FLATTEN
 #else
 #define NOTRE_PART NOTRE_FORCE_INLINE
+#define NOTRE_WHOLE NOTRE_FORCE_INLINE
 #endif
 
 #endif
@@ -7933,7 +7936,7 @@ struct compiled {
   }
 
   /// Matches where the state is. Moves it behind the match.
-  NOTRE_FLATTEN bool match(spot &at) const {
+  NOTRE_WHOLE bool match(spot &at) const {
     if constexpr (plans.at[root].how == way::first) {
       return step<root>(at);
     } else {
@@ -8356,7 +8359,6 @@ constexpr byte_range cover(const byte_set &set) {
 struct needle_test {
   byte_range range;
   unsigned char offset; ///< from where the needle begins
-  int chance;           ///< that a place has it, in a million
 };
 
 inline constexpr int most_needles = 8;
@@ -8381,7 +8383,8 @@ struct tracer {
   int choices = 1; ///< how many ways there are up to here
   int length = 0;
   bool is_open = true;
-  needle_test at[16]{};
+  byte_range at[16]{};
+  int chances[16]{}; ///< that a place has them, in a million
 
   constexpr void follow_row(int i) {
     for (; i >= 0 && is_open; i = code.nodes[i].next) {
@@ -8449,8 +8452,8 @@ private:
 
   constexpr void add(const byte_range &range) {
     if (is_open) {
-      at[length] = {range, static_cast<unsigned char>(length),
-                    frequency_table.chance_of(range)};
+      at[length] = range;
+      chances[length] = frequency_table.chance_of(range);
       ++length;
       is_open = length < 16;
     }
@@ -8516,13 +8519,15 @@ private:
 
   /// Takes the rarest characters. When there are too few, one is there twice.
   static constexpr void take_best(tracer &from, needle_test *tests) {
+    int best = 0;
     for (int i = 0; i < most_tests; ++i) {
-      int best = 0;
-      for (int k = 1; k < from.length; ++k) {
-        best = from.at[k].chance < from.at[best].chance ? k : best;
+      for (int k = 0; k < from.length; ++k) {
+        best = from.chances[k] < from.chances[best] ? k : best;
       }
-      tests[i] = from.at[best];
-      from.at[best].chance = i + 1 < from.length ? 1000000 : tests[i].chance;
+      tests[i] = {from.at[best], static_cast<unsigned char>(best)};
+      if (i + 1 < from.length) {
+        from.chances[best] = 1000000;
+      }
     }
   }
 
@@ -8534,9 +8539,11 @@ private:
     for (int i = 0; i < all.count; ++i) {
       int chance = 1000000;
       for (int k = 0; k < size; ++k) {
-        chance = k > 0 && all.tests[i][k].offset == all.tests[i][k - 1].offset
-                     ? chance
-                     : chance / 1000 * (all.tests[i][k].chance / 1000);
+        const needle_test &one = all.tests[i][k];
+        const bool is_new = k == 0 || one.offset != all.tests[i][k - 1].offset;
+        const int same =
+            is_new ? frequency_table.chance_of(one.range) : 1000000;
+        chance = chance / 1000 * (same / 1000);
       }
       cost += 1000 * size + chance * 16 / 1000 * 60;
     }
@@ -8554,8 +8561,7 @@ private:
 #endif
 
 // Looks for needles in a text at run time, in a block of 16 places at once
-// where the compiler has a way to say that. Patterns whose needles are alike in
-// number and kind share this code.
+// where the compiler has a way to say that.
 
 namespace notre::detail {
 
@@ -8566,6 +8572,12 @@ using block = unsigned char __attribute__((vector_size(16)));
 NOTRE_FORCE_INLINE block load(const unsigned char *from) {
   block all;
   __builtin_memcpy(&all, from, sizeof(all));
+  return all;
+}
+
+NOTRE_FORCE_INLINE block spread(int byte) {
+  block all;
+  __builtin_memset(&all, byte, sizeof(all));
   return all;
 }
 
@@ -8589,6 +8601,8 @@ using block = unsigned char;
 
 NOTRE_FORCE_INLINE block load(const unsigned char *from) { return *from; }
 
+NOTRE_FORCE_INLINE block spread(int byte) { return static_cast<block>(byte); }
+
 NOTRE_FORCE_INLINE int first_of(bool found) { return found ? 0 : 1; }
 #endif
 
@@ -8597,75 +8611,6 @@ enum class test_kind {
   byte,   ///< each one is for one byte
   letter, ///< or for a letter in both cases
   range   ///< or for a range
-};
-
-/// Needles that are ready to be compared with blocks.
-template <int Count, int Size, test_kind Kind> struct needle_set {
-  struct alignas(block_size) spread {
-    unsigned char bytes[block_size];
-
-    constexpr void fill(int byte) {
-      for (unsigned char &one : bytes) {
-        one = static_cast<unsigned char>(byte);
-      }
-    }
-  };
-
-  struct test {
-    spread bits;
-    spread low;
-    spread span;
-    std::ptrdiff_t offset;
-  };
-
-  test tests[Count * Size];
-  std::ptrdiff_t longest; ///< the largest offset
-
-  constexpr explicit needle_set(const needle_plan &plan) : tests{}, longest{} {
-    for (int i = 0; i < Count * Size; ++i) {
-      const needle_test &one = plan.tests[i / Size][i % Size];
-      tests[i].bits.fill(one.range.bits);
-      tests[i].low.fill(one.range.low);
-      tests[i].span.fill(one.range.high - one.range.low);
-      tests[i].offset = one.offset;
-      longest = longest > one.offset ? longest : one.offset;
-    }
-  }
-
-  /// Says at which places of a block a needle begins.
-  NOTRE_FORCE_INLINE int first_in(const unsigned char *from) const {
-    return first_in(from, std::make_integer_sequence<int, Count>(),
-                    std::make_integer_sequence<int, Size>());
-  }
-
-private:
-  template <int... Needles, int... Tests>
-  NOTRE_FORCE_INLINE int
-  first_in(const unsigned char *from, std::integer_sequence<int, Needles...>,
-           std::integer_sequence<int, Tests...> each) const {
-    return first_of((has_needle<Needles * Size>(from, each) | ...));
-  }
-
-  template <int First, int... Tests>
-  NOTRE_FORCE_INLINE auto
-  has_needle(const unsigned char *from,
-             std::integer_sequence<int, Tests...>) const {
-    return (passes(from, tests[First + Tests]) & ...);
-  }
-
-  NOTRE_FORCE_INLINE static auto passes(const unsigned char *from,
-                                        const test &one) {
-    const block here = load(from + one.offset);
-    if constexpr (Kind == test_kind::byte) {
-      return here == load(one.low.bytes);
-    } else if constexpr (Kind == test_kind::letter) {
-      return (here | load(one.bits.bytes)) == load(one.low.bytes);
-    } else {
-      const auto moved = static_cast<block>((here | load(one.bits.bytes)) -
-                                            load(one.low.bytes));
-      return moved <= load(one.span.bytes);
-    }
-  }
 };
 
 constexpr test_kind kind_of(const needle_plan &plan) {
@@ -8681,30 +8626,108 @@ constexpr test_kind kind_of(const needle_plan &plan) {
   return kind;
 }
 
-/// Finds the first place where a needle may begin, or the end. Behind the end
-/// it sees only NUL, so a needle may be too long for the place.
-template <typename Needles>
-NOTRE_NEVER_INLINE const unsigned char *find_needle(const unsigned char *from,
-                                                    const unsigned char *end,
-                                                    const Needles &needles) {
-  for (; end - from >= block_size + needles.longest; from += block_size) {
-    const int first = needles.first_in(from);
-    if (first < block_size) {
-      return from + first;
+/// The needles of a plan without the rest of it. They are so small that a call
+/// can have them in registers: a table for each pattern would need a name with
+/// the whole pattern in it, and object files are full of such names.
+template <int Count, int Size, test_kind Kind> struct needle_set {
+  needle_test tests[Count * Size];
+  int longest; ///< the largest offset
+
+  constexpr explicit needle_set(const needle_plan &plan) : tests{}, longest{} {
+    for (int i = 0; i < Count * Size; ++i) {
+      tests[i] = plan.tests[i / Size][i % Size];
+      longest = longest > tests[i].offset ? longest : tests[i].offset;
     }
   }
-  unsigned char rest[4 * 16]{};
-  const std::ptrdiff_t left = end - from;
-  for (std::ptrdiff_t i = 0; i < left; ++i) {
-    rest[i] = from[i];
-  }
-  for (std::ptrdiff_t at = 0; at < left; at += block_size) {
-    const int first = needles.first_in(rest + at);
-    if (first < block_size) {
-      return from + at + first;
+};
+
+/// A test for all places of a block.
+template <test_kind Kind> struct block_test {
+  block bits;
+  block low;
+  block span;
+  std::ptrdiff_t offset;
+
+  NOTRE_FORCE_INLINE explicit block_test(const needle_test &one)
+      : bits(spread(one.range.bits)), low(spread(one.range.low)),
+        span(spread(one.range.high - one.range.low)), offset(one.offset) {}
+
+  NOTRE_FORCE_INLINE auto passes(const unsigned char *from) const {
+    const block here = load(from + offset);
+    if constexpr (Kind == test_kind::byte) {
+      return here == low;
+    } else if constexpr (Kind == test_kind::letter) {
+      return (here | bits) == low;
+    } else {
+      return static_cast<block>((here | bits) - low) <= span;
     }
   }
-  return end;
+};
+
+/// Finds needles in a text.
+template <int Count, int Size, test_kind Kind> class needle_finder {
+  using each_needle = std::make_integer_sequence<int, Count>;
+  using each_test = std::make_integer_sequence<int, Size>;
+
+  block_test<Kind> tests[Count * Size];
+  std::ptrdiff_t longest;
+
+public:
+  template <int... Is>
+  NOTRE_FORCE_INLINE needle_finder(const needle_set<Count, Size, Kind> &needles,
+                                   std::integer_sequence<int, Is...>)
+      : tests{block_test<Kind>(needles.tests[Is])...},
+        longest(needles.longest) {}
+
+  /// The first place where a needle may begin, or the end. Behind the end this
+  /// sees only NUL, so a needle may be too long for the place.
+  NOTRE_FORCE_INLINE const unsigned char *find(const unsigned char *from,
+                                               const unsigned char *end) const {
+    for (; end - from >= block_size + longest; from += block_size) {
+      const int first = first_in(from, each_needle());
+      if (first < block_size) {
+        return from + first;
+      }
+    }
+    unsigned char rest[4 * 16]{};
+    const std::ptrdiff_t left = end - from;
+    for (std::ptrdiff_t i = 0; i < left; ++i) {
+      rest[i] = from[i];
+    }
+    for (std::ptrdiff_t at = 0; at < left; at += block_size) {
+      const int first = first_in(rest + at, each_needle());
+      if (first < block_size) {
+        return from + at + first;
+      }
+    }
+    return end;
+  }
+
+private:
+  template <int... Needles>
+  NOTRE_FORCE_INLINE int
+  first_in(const unsigned char *from,
+           std::integer_sequence<int, Needles...>) const {
+    return first_of((has_needle<Needles * Size>(from, each_test()) | ...));
+  }
+
+  template <int First, int... Tests>
+  NOTRE_FORCE_INLINE auto
+  has_needle(const unsigned char *from,
+             std::integer_sequence<int, Tests...>) const {
+    return (tests[First + Tests].passes(from) & ...);
+  }
+};
+
+/// Finds the first place where a needle may begin, or the end of the text.
+/// Patterns whose needles are alike in number and kind share this code.
+template <int Count, int Size, test_kind Kind>
+NOTRE_NEVER_INLINE const unsigned char *
+find_needle(const unsigned char *from, const unsigned char *end,
+            needle_set<Count, Size, Kind> needles) {
+  return needle_finder<Count, Size, Kind>(
+             needles, std::make_integer_sequence<int, Count * Size>())
+      .find(from, end);
 }
 
 } // namespace notre::detail
@@ -8814,7 +8837,7 @@ template <const auto &T, unsigned char Mode, typename Text> struct searcher {
 
   /// Looks for the first match. It begins at start and ends where the state
   /// is.
-  NOTRE_FLATTEN bool search(spot &at, iterator &start) const {
+  NOTRE_WHOLE bool search(spot &at, iterator &start) const {
     const Text &text = pattern.simple.text;
     start = text.from;
     if constexpr (starts.is_at_begin(T.nodes[root].first)) {
@@ -8839,7 +8862,7 @@ private:
     return pattern.match(at);
   }
 
-  bool search_everywhere(spot &at, iterator &start) const {
+  NOTRE_PART bool search_everywhere(spot &at, iterator &start) const {
     while (!matches(at, start)) {
       if (start == pattern.simple.text.end) {
         return false;
@@ -8849,9 +8872,9 @@ private:
     return true;
   }
 
-  bool search_from_needles(spot &at, iterator &start) const {
-    static constexpr needle_set<needles.count, needles.size, kind_of(needles)>
-        wanted{needles};
+  NOTRE_PART bool search_from_needles(spot &at, iterator &start) const {
+    constexpr needle_set<needles.count, needles.size, kind_of(needles)> wanted{
+        needles};
     const Text &text = pattern.simple.text;
     const auto *end =
         reinterpret_cast<const unsigned char *>(&*start) + (text.end - start);

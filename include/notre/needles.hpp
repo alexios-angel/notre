@@ -87,7 +87,6 @@ constexpr byte_range cover(const byte_set &set) {
 struct needle_test {
   byte_range range;
   unsigned char offset; ///< from where the needle begins
-  int chance;           ///< that a place has it, in a million
 };
 
 inline constexpr int most_needles = 8;
@@ -112,7 +111,8 @@ struct tracer {
   int choices = 1; ///< how many ways there are up to here
   int length = 0;
   bool is_open = true;
-  needle_test at[16]{};
+  byte_range at[16]{};
+  int chances[16]{}; ///< that a place has them, in a million
 
   constexpr void follow_row(int i) {
     for (; i >= 0 && is_open; i = code.nodes[i].next) {
@@ -180,8 +180,8 @@ private:
 
   constexpr void add(const byte_range &range) {
     if (is_open) {
-      at[length] = {range, static_cast<unsigned char>(length),
-                    frequency_table.chance_of(range)};
+      at[length] = range;
+      chances[length] = frequency_table.chance_of(range);
       ++length;
       is_open = length < 16;
     }
@@ -247,13 +247,15 @@ private:
 
   /// Takes the rarest characters. When there are too few, one is there twice.
   static constexpr void take_best(tracer &from, needle_test *tests) {
+    int best = 0;
     for (int i = 0; i < most_tests; ++i) {
-      int best = 0;
-      for (int k = 1; k < from.length; ++k) {
-        best = from.at[k].chance < from.at[best].chance ? k : best;
+      for (int k = 0; k < from.length; ++k) {
+        best = from.chances[k] < from.chances[best] ? k : best;
       }
-      tests[i] = from.at[best];
-      from.at[best].chance = i + 1 < from.length ? 1000000 : tests[i].chance;
+      tests[i] = {from.at[best], static_cast<unsigned char>(best)};
+      if (i + 1 < from.length) {
+        from.chances[best] = 1000000;
+      }
     }
   }
 
@@ -265,9 +267,11 @@ private:
     for (int i = 0; i < all.count; ++i) {
       int chance = 1000000;
       for (int k = 0; k < size; ++k) {
-        chance = k > 0 && all.tests[i][k].offset == all.tests[i][k - 1].offset
-                     ? chance
-                     : chance / 1000 * (all.tests[i][k].chance / 1000);
+        const needle_test &one = all.tests[i][k];
+        const bool is_new = k == 0 || one.offset != all.tests[i][k - 1].offset;
+        const int same =
+            is_new ? frequency_table.chance_of(one.range) : 1000000;
+        chance = chance / 1000 * (same / 1000);
       }
       cost += 1000 * size + chance * 16 / 1000 * 60;
     }

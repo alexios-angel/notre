@@ -59,13 +59,16 @@ constexpr bool is_constant_evaluated() noexcept {
 #define NOTRE_FLATTEN __attribute__((flatten))
 #endif
 
-// A function that is only there to become a part of a NOTRE_FLATTEN one. GCC
-// would work on each of them again wherever it puts it, so it has to put all
-// of them together at once.
+// Functions that are parts of a whole. GCC would work on each part again
+// wherever it puts it, so it has to put all of them together at once. Other
+// compilers put the whole into its caller, too, so that no name with the whole
+// pattern in it is left in the object file.
 #if defined(__GNUC__) && !defined(__clang__)
 #define NOTRE_PART inline
+#define NOTRE_WHOLE NOTRE_FLATTEN
 #else
 #define NOTRE_PART NOTRE_FORCE_INLINE
+#define NOTRE_WHOLE NOTRE_FORCE_INLINE
 #endif
 
 #endif

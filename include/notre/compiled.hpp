@@ -37,7 +37,7 @@ struct compiled {
   }
 
   /// Matches where the state is. Moves it behind the match.
-  NOTRE_FLATTEN bool match(spot &at) const {
+  NOTRE_WHOLE bool match(spot &at) const {
     if constexpr (plans.at[root].how == way::first) {
       return step<root>(at);
     } else {

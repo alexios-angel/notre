@@ -107,7 +107,7 @@ template <const auto &T, unsigned char Mode, typename Text> struct searcher {
 
   /// Looks for the first match. It begins at start and ends where the state
   /// is.
-  NOTRE_FLATTEN bool search(spot &at, iterator &start) const {
+  NOTRE_WHOLE bool search(spot &at, iterator &start) const {
     const Text &text = pattern.simple.text;
     start = text.from;
     if constexpr (starts.is_at_begin(T.nodes[root].first)) {
@@ -132,7 +132,7 @@ private:
     return pattern.match(at);
   }
 
-  bool search_everywhere(spot &at, iterator &start) const {
+  NOTRE_PART bool search_everywhere(spot &at, iterator &start) const {
     while (!matches(at, start)) {
       if (start == pattern.simple.text.end) {
         return false;
@@ -142,9 +142,9 @@ private:
     return true;
   }
 
-  bool search_from_needles(spot &at, iterator &start) const {
-    static constexpr needle_set<needles.count, needles.size, kind_of(needles)>
-        wanted{needles};
+  NOTRE_PART bool search_from_needles(spot &at, iterator &start) const {
+    constexpr needle_set<needles.count, needles.size, kind_of(needles)> wanted{
+        needles};
     const Text &text = pattern.simple.text;
     const auto *end =
         reinterpret_cast<const unsigned char *>(&*start) + (text.end - start);

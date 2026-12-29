@@ -119,8 +119,7 @@ constexpr needle_plan some_needles(int count, int size, test_kind kind,
     all.tests[i / size][i % size] = {
         {kind == test_kind::byte ? static_cast<unsigned char>(0) : case_bit,
          low, static_cast<unsigned char>(low + (is_range ? i % 3 : 0))},
-        static_cast<unsigned char>(next(seed) % 16),
-        0};
+        static_cast<unsigned char>(next(seed) % 16)};
   }
   return all;
 }
