@@ -5,7 +5,8 @@
   pattern as a test. Right is what PCRE2 says when `.` matches line ends too and `$` only the very
   end.
 - notre stays compatible with CTRE 3.11.0, from which it was made: the same names, options and
-  syntax, and the same answers wherever CTRE's are right.
+  syntax, and the same answers wherever CTRE's are right. `compat/` has its header and namespace, and
+  `tests/ctre/` its own tests. Never change those.
 - The credit to CTRE and its author stays in `NOTICE`, in the README and in `conanfile.py`.
 - No pattern may take all of a computer's time or memory while it compiles. The work has to grow
   with the length of a pattern, never with a power of it.

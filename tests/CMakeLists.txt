@@ -5,10 +5,8 @@ endif()
 add_library(notre-test-main STATIC main.cpp)
 target_compile_features(notre-test-main PUBLIC cxx_std_17)
 
-# add_program(NAME SOURCE LIBRARIES...): a program that ctest runs.
-function(add_program name source)
-  add_executable(${name} ${source})
-  target_link_libraries(${name} PRIVATE notre ${ARGN})
+# set_warnings(TARGET): what the code of a test may not cause.
+function(set_warnings name)
   if(MSVC)
     target_compile_options(${name} PRIVATE /utf-8 /W4 $<$<BOOL:${NOTRE_STRICT}>:/WX>)
   else()
@@ -18,6 +16,13 @@ function(add_program name source)
   if(CMAKE_CXX_COMPILER_ID STREQUAL GNU AND CMAKE_CXX_STANDARD EQUAL 17)
     target_compile_definitions(${name} PRIVATE NOTRE_ENABLE_LITERALS)
   endif()
+endfunction()
+
+# add_program(NAME SOURCE LIBRARIES...): a program that ctest runs.
+function(add_program name source)
+  add_executable(${name} ${source})
+  target_link_libraries(${name} PRIVATE notre ${ARGN})
+  set_warnings(${name})
   add_test(NAME ${name} COMMAND ${name})
   set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 77)
 endfunction()
@@ -37,3 +42,9 @@ foreach(source IN LISTS sources)
   get_filename_component(name ${source} NAME_WE)
   add_program(example-${name} ${source})
 endforeach()
+
+# CTRE's own tests, as they are there. They only have to compile.
+file(GLOB sources CONFIGURE_DEPENDS ctre/*.cpp)
+add_library(tests-of-ctre OBJECT ${sources})
+target_link_libraries(tests-of-ctre PRIVATE notre::ctre)
+set_warnings(tests-of-ctre)

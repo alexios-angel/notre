@@ -1,6 +1,7 @@
 # Written by others, or by a program.
 include/unicode-db/*
 single-header/*
+tests/ctre/*
 
 # Older than this format. Each leaves the list when it is next rewritten.
 include/ctll/fixed_string.hpp

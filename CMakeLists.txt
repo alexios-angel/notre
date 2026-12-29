@@ -34,6 +34,15 @@ else()
 endif()
 add_library(notre::notre ALIAS notre)
 
+# For a program that was written for CTRE: <ctre.hpp>, made of notre.
+add_library(ctre INTERFACE)
+target_link_libraries(ctre INTERFACE notre)
+target_include_directories(ctre INTERFACE $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/compat>
+                                          $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/notre/compat>)
+install(TARGETS ctre EXPORT notre-targets)
+install(DIRECTORY compat/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/notre/compat)
+add_library(notre::ctre ALIAS ctre)
+
 if(NOTRE_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
