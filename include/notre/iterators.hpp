@@ -92,8 +92,9 @@ struct search_state {
   constexpr NOTRE_FORCE_INLINE search_state(BeginIterator begin,
                                             EndIterator last) noexcept
       : orig_begin{begin}, current{begin}, end{last},
-        current_match{RE::template exec_with_result_iterator<ResultIterator>(
-            begin, last)} {}
+        current_match{
+            RE::template exec_with_result_iterator<ResultIterator>(begin, last),
+        } {}
 
   constexpr NOTRE_FORCE_INLINE void find_next(bool is_behind_empty) noexcept {
     current_match = RE::template next<ResultIterator>(orig_begin, current, end,

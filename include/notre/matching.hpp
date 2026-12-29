@@ -12,10 +12,10 @@ namespace notre {
 namespace detail {
 
 /// What a call looks for.
-enum class goal {
+enum class goal : unsigned char {
   match,       ///< whether the pattern matches the whole subject
   starts_with, ///< a match that begins where the search begins
-  search       ///< the first match from there on
+  search,      ///< the first match from there on
 };
 
 /// Whether a ^ also matches behind the ends of lines.
@@ -86,8 +86,11 @@ constexpr Result make_result(const group_state<It> &whole,
   } else {
     group_list<ResultIterator, Groups> all{};
     for (int i = 0; i < Groups; ++i) {
-      all.groups[i] = {inside.groups[i].begin, inside.groups[i].end,
-                       inside.groups[i].is_set};
+      all.groups[i] = {
+          inside.groups[i].begin,
+          inside.groups[i].end,
+          inside.groups[i].is_set,
+      };
     }
     return Result(captured_text<ResultIterator>({whole.begin, whole.end, 1}),
                   all);
@@ -141,8 +144,11 @@ constexpr auto find_with_machine(const subject<It, End> &text,
   using result = return_type<ResultIterator, RE>;
   group_state<It> whole{};
   group_list<It, pattern::table.count.groups> groups{};
-  const options how{get_mode(flags(Modifier())), What == goal::match,
-                    not_empty};
+  const options how{
+      get_mode(flags(Modifier())),
+      What == goal::match,
+      not_empty,
+  };
   if (run_machine<caller>(pattern::table.view(), text, how,
                           What == goal::search, whole, groups.groups)) {
     return make_result<ResultIterator, result>(whole, groups);

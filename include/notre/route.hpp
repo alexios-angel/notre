@@ -87,7 +87,7 @@ struct route {
   /// loop around it would come back to it for each.
   constexpr bool takes_many(int branch) const {
     const int either = nodes[branch].a;
-    const int loop = ~nodes[either].next;
+    const int loop = marked(nodes[either].next);
     return plans[branch].is_single && nodes[either].first == branch &&
            loop >= 0 && nodes[loop].kind == part::loop &&
            nodes[loop].first == either && nodes[loop].a <= 1 &&

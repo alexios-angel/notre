@@ -69,13 +69,13 @@ constexpr auto pop_front_and_push_front(T item, list<As...> l) {
 
 // match any term
 struct anything {
-  constexpr inline anything() noexcept {}
+  constexpr anything() noexcept {}
   template <auto V> constexpr anything(term<V>) noexcept;
 };
 
 // match range of term A-B
 template <auto A, decltype(A) B> struct range {
-  constexpr inline range() noexcept {}
+  constexpr range() noexcept {}
   // template <auto V> constexpr range(term<V>) noexcept requires (A <= V) && (V
   // <= B);
   template <auto V, typename = std::enable_if_t<(A <= V) && (V <= B)>>
@@ -90,7 +90,7 @@ template <auto V, auto... Set> struct contains {
 
 // match terms defined in set
 template <auto... Def> struct set {
-  constexpr inline set() noexcept {}
+  constexpr set() noexcept {}
 #ifdef __EDG__
   template <auto V, typename = std::enable_if_t<contains<V, Def...>::value>>
   constexpr set(term<V>) noexcept;
@@ -102,7 +102,7 @@ template <auto... Def> struct set {
 
 // match terms not defined in set
 template <auto... Def> struct neg_set {
-  constexpr inline neg_set() noexcept {}
+  constexpr neg_set() noexcept {}
 
 #ifdef __EDG__
   template <auto V, typename = std::enable_if_t<!contains<V, Def...>::value>>

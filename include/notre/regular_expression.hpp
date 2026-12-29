@@ -180,7 +180,8 @@ struct regular_expression {
   template <typename Range>
   static constexpr NOTRE_FORCE_INLINE auto multi_exec(Range &&range) noexcept {
     return multi_subject_range<Range, regular_expression>{
-        std::forward<Range>(range)};
+        std::forward<Range>(range),
+    };
   }
 
   // Every pattern can do what the functions with these names do, whatever its

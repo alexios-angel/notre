@@ -37,7 +37,7 @@ NOTRE_EXPORT struct error_info_t {
   size_t position = 0;
   size_t line = 1;
   size_t column = 1;
-  std::string_view reason{};
+  std::string_view reason;
 
   constexpr bool ok() const noexcept { return kind == error_kind::none; }
 };

@@ -54,17 +54,25 @@ struct next_set {
     for (std::uint64_t &word : bytes.words) {
       word = ~word;
     }
-    others = others == share::nothing ? share::all
-             : others == share::all   ? share::nothing
-                                      : share::some;
+    if (others != share::some) {
+      others = others == share::nothing ? share::all : share::nothing;
+    }
   }
 };
 
 /// Every character, and the end of the subject.
-inline constexpr next_set anything{{{~std::uint64_t{0}, ~std::uint64_t{0},
-                                     ~std::uint64_t{0}, ~std::uint64_t{0}}},
-                                   share::all,
-                                   true};
+inline constexpr next_set anything{
+    {
+        {
+            ~std::uint64_t{0},
+            ~std::uint64_t{0},
+            ~std::uint64_t{0},
+            ~std::uint64_t{0},
+        },
+    },
+    share::all,
+    true,
+};
 
 inline constexpr next_set only_the_end{{}, share::nothing, true};
 

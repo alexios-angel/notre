@@ -63,8 +63,9 @@ private:
     case part::group:
       return group_of(me);
     case part::again:
-      return {anything, anything, {},    any_length,
-              false,    true,     false, way::only};
+      return {
+          anything, anything, {}, any_length, false, true, false, way::only,
+      };
     case part::define:
     case part::mode:
     case part::reset:
@@ -167,11 +168,11 @@ private:
     } else if (me.next >= 0) {
       my.behind = start_of(me.next);
       my.is_sure = plans[me.next].is_sure && !plans[me.next].can_fail;
-    } else if (~me.next == i) {
+    } else if (marked(me.next) == i) {
       my.behind = to_end ? only_the_end : anything;
       my.is_sure = !to_end;
     } else {
-      look_beyond(~me.next, my);
+      look_beyond(marked(me.next), my);
     }
   }
 

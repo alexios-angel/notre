@@ -25,7 +25,7 @@ enum class property_type : unsigned char {
   script_extension,
   age,
   block,
-  unknown
+  unknown,
 };
 
 /// Characters for which a property is true, or has a value. Type is the

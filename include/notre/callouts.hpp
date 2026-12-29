@@ -36,7 +36,7 @@ namespace notre {
 
 /// What a callout says: go on, or don't match this way. After fail the match
 /// tries its other ways.
-NOTRE_EXPORT enum class callout_result { proceed, fail };
+NOTRE_EXPORT enum class callout_result : unsigned char { proceed, fail };
 
 /// What a callout gets to see. Positions count characters of the subject.
 NOTRE_EXPORT template <typename CharT> struct callout_data {
@@ -72,7 +72,7 @@ template <const auto &T, int I> struct callout_name {
     text all{};
     int number = me.a;
     for (int i = length - 1; i >= 0; --i) {
-      const auto unit = is_number ? static_cast<char32_t>('0' + number % 10)
+      const auto unit = is_number ? static_cast<char32_t>('0' + (number % 10))
                                   : T.units[me.b + i];
       all.at[i] = static_cast<char>(unit);
       number /= 10;
@@ -81,8 +81,10 @@ template <const auto &T, int I> struct callout_name {
   }
 
   static constexpr text content = make();
-  static constexpr std::string_view view{content.at,
-                                         static_cast<size_t>(length)};
+  static constexpr std::string_view view{
+      content.at,
+      static_cast<size_t>(length),
+  };
 };
 
 /// Whether T is an entry, which is for one callout.
@@ -166,11 +168,13 @@ template <const auto &T, typename... Handlers> struct callout_caller {
                   "callouts need a contiguous, non-reverse subject range");
     using char_type = typename std::iterator_traits<It>::value_type;
     const auto size = static_cast<size_t>(text.end - text.begin);
-    callout_data<char_type> data{0,
-                                 {},
-                                 {size == 0 ? nullptr : &*text.begin, size},
-                                 static_cast<size_t>(here - text.begin),
-                                 static_cast<size_t>(start - text.begin)};
+    callout_data<char_type> data{
+        0,
+        {},
+        {size == 0 ? nullptr : &*text.begin, size},
+        static_cast<size_t>(here - text.begin),
+        static_cast<size_t>(start - text.begin),
+    };
     return ask(i, data, std::make_integer_sequence<int, callouts.count>());
   }
 

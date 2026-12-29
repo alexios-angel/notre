@@ -43,7 +43,8 @@ inline constexpr code_range byte_kinds[8][2]{
     {{U'0', U'9'}, {U'0', U'9'}}, {{U'a', U'f'}, {U'a', U'f'}},
     {{U'g', U'z'}, {U'g', U'z'}}, {{U'A', U'F'}, {U'A', U'F'}},
     {{U'G', U'Z'}, {U'G', U'Z'}}, {{U'_', U'_'}, {U'_', U'_'}},
-    {{0x09, 0x0D}, {U' ', U' '}}, {{0x80, 0xFF}, {0x80, 0xFF}}};
+    {{0x09, 0x0D}, {U' ', U' '}}, {{0x80, 0xFF}, {0x80, 0xFF}},
+};
 
 /// Tables that all patterns share.
 struct kinds_of_bytes {
@@ -98,7 +99,7 @@ constexpr char32_t lowest_bit(std::uint64_t word) {
 
 /// The first byte from a place on that is in the set, or 256.
 constexpr char32_t find_byte(const byte_set &set, char32_t from) {
-  for (; from < 256; from = (from / 64 + 1) * 64) {
+  for (; from < 256; from = ((from / 64) + 1) * 64) {
     const std::uint64_t rest = set.words[from / 64] >> (from % 64);
     if (rest != 0) {
       return from + lowest_bit(rest);
@@ -123,8 +124,11 @@ constexpr byte_range take_range(byte_set &set) {
     remove(set, other_case);
   }
   const unsigned char bits = has_both ? case_bit : 0;
-  return {bits, static_cast<unsigned char>(low | bits),
-          static_cast<unsigned char>(high | bits)};
+  return {
+      bits,
+      static_cast<unsigned char>(low | bits),
+      static_cast<unsigned char>(high | bits),
+  };
 }
 
 /// A set as kinds of bytes and ranges. More than three ranges are too many.

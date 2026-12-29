@@ -19,9 +19,10 @@ namespace notre::detail {
 /// How many of 1,000 characters of an English text are the one. This only has
 /// to be good enough to choose between them.
 constexpr int frequency_of(char32_t c) {
-  constexpr unsigned char letters[]{65, 12, 22, 35, 100, 18, 17, 50, 55,
-                                    1,  6,  32, 20, 56,  60, 14, 1,  48,
-                                    50, 73, 23, 8,  19,  1,  16, 1};
+  constexpr unsigned char letters[]{
+      65, 12, 22, 35, 100, 18, 17, 50, 55, 1,  6, 32, 20,
+      56, 60, 14, 1,  48,  50, 73, 23, 8,  19, 1, 16, 1,
+  };
   if (c >= U'a' && c <= U'z') {
     return letters[c - U'a'];
   }
@@ -68,8 +69,11 @@ constexpr byte_range range_around(const byte_set &set, unsigned char bits) {
   for (char32_t next = low; next < 256; next = find_byte(set, high + 1)) {
     high = find_byte(others, next) - 1;
   }
-  return {bits, static_cast<unsigned char>(low),
-          static_cast<unsigned char>(high)};
+  return {
+      bits,
+      static_cast<unsigned char>(low),
+      static_cast<unsigned char>(high),
+  };
 }
 
 /// The best range that has all of a set. It may have other bytes, too. For no
@@ -282,7 +286,7 @@ private:
     const int share = chance / 1000;
     return plan.size == 0
                ? chance
-               : hits[way] / 1000 * (4000 * share / (1000 + 3 * share));
+               : hits[way] / 1000 * (4000 * share / (1000 + (3 * share)));
   }
 };
 

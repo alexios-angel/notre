@@ -93,7 +93,7 @@ constexpr int read_number(cursor &in, int base = 10, int digits = 0x1000000) {
     if (value == none) {
       value = 0;
     }
-    value = value > (most - digit) / base ? most : value * base + digit;
+    value = value > (most - digit) / base ? most : (value * base) + digit;
     ++in.at;
   }
   return value;

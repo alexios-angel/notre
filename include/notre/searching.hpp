@@ -135,7 +135,8 @@ private:
 
   NOTRE_PART bool search_from_needles(spot &at, iterator &start) const {
     constexpr needle_set<needles.count, needles.size, kind_of(needles)> wanted{
-        needles};
+        needles,
+    };
     constexpr int loop = needles.front.loop;
     constexpr int least = needles.front.size.least +
                           (loop == none ? 0 : plans.at[loop].size.least);

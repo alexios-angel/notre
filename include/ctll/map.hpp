@@ -147,7 +147,7 @@ template <> struct map_key_normalize<wchar_t *> {
 template <> struct map_key_normalize<const wchar_t *> {
   using type = std::wstring_view;
 };
-#if defined(__cpp_char8_t)
+#ifdef __cpp_char8_t
 template <> struct map_key_normalize<char8_t *> {
   using type = std::u8string_view;
 };

@@ -64,10 +64,10 @@ public:
   constexpr void add(int loop, std::ptrdiff_t place) {
     const std::ptrdiff_t i = find(loop, place);
     if (i / 64 >= bits.size) {
-      if (!bits.can_have(i / 64 + 1)) {
+      if (!bits.can_have((i / 64) + 1)) {
         return;
       }
-      bits.reserve(i / 64 + 1);
+      bits.reserve((i / 64) + 1);
     }
     bits[i / 64] |= std::uint64_t{1} << (i % 64);
   }
@@ -79,7 +79,7 @@ private:
     for (int i = 0; i < loop; ++i) {
       before += code.nodes[i].kind == part::loop ? 1 : 0;
     }
-    return place * loops + before;
+    return (place * loops) + before;
   }
 
   /// Counts the loops. When a part asks what has come before, no failure is

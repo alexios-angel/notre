@@ -177,11 +177,11 @@ go_back_over(const unsigned char *from, const unsigned char *first,
 }
 
 /// What the tests of some needles are like.
-enum class test_kind {
-  byte,   ///< each one is for one byte
-  letter, ///< or for a letter in both cases
-  range,  ///< or for a range
-  letters ///< or for a range of letters in both cases
+enum class test_kind : unsigned char {
+  byte,    ///< each one is for one byte
+  letter,  ///< or for a letter in both cases
+  range,   ///< or for a range
+  letters, ///< or for a range of letters in both cases
 };
 
 constexpr test_kind kind_of(const needle_plan &plan) {
@@ -212,9 +212,8 @@ struct NOTRE_PER_PROCESSOR needle_set {
 
   /// How many bytes a test has: the lowest one that is right, for ranges also
   /// how much higher the last one is, and then which bits are set first.
-  static constexpr int bytes_of_test = Kind == test_kind::letters ? 3
-                                       : Kind == test_kind::range ? 2
-                                                                  : 1;
+  static constexpr int bytes_of_test = 1 + (Kind == test_kind::range ? 1 : 0) +
+                                       (Kind == test_kind::letters ? 2 : 0);
 
   /// Where the offsets are, with the largest one behind them.
   static constexpr int offsets = bytes_of_test * tests;

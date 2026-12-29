@@ -274,7 +274,7 @@ Software.
 #define CTLL_EXPORT
 #endif
 
-#if defined __cpp_nontype_template_parameter_class
+#ifdef __cpp_nontype_template_parameter_class
 #define CTLL_CNTTP_COMPILER_CHECK 1
 #elif defined __cpp_nontype_template_args
 // compiler which defines correctly feature test macro (not you clang)
@@ -282,7 +282,7 @@ Software.
 #define CTLL_CNTTP_COMPILER_CHECK 1
 #elif __cpp_nontype_template_args >= 201411L
 // appleclang 13+
-#if defined __apple_build_version__
+#ifdef __apple_build_version__
 #if defined __clang_major__ && __clang_major__ >= 13
 // but only in c++20 and more
 #if __cplusplus > 201703L
@@ -659,7 +659,7 @@ enum class char_class : unsigned char {
   print,
   punct,
   upper,
-  xdigit
+  xdigit,
 };
 
 /// All characters from the first to the last one.
@@ -674,6 +674,22 @@ struct class_ranges {
   code_range ranges[9];
 };
 
+/// All spaces but those that end a line.
+inline constexpr class_ranges horizontal_spaces{
+    9,
+    {
+        {0x09, 0x09},
+        {0x20, 0x20},
+        {0xA0, 0xA0},
+        {0x1680, 0x1680},
+        {0x180E, 0x180E},
+        {0x2000, 0x200A},
+        {0x202F, 0x202F},
+        {0x205F, 0x205F},
+        {0x3000, 0x3000},
+    },
+};
+
 /// Gives the characters of a class.
 NOTRE_PER_PROCESSOR constexpr class_ranges ranges_of(char_class which) {
   switch (which) {
@@ -684,16 +700,7 @@ NOTRE_PER_PROCESSOR constexpr class_ranges ranges_of(char_class which) {
   case char_class::space:
     return {2, {{0x09, 0x0D}, {U' ', U' '}}};
   case char_class::horizontal:
-    return {9,
-            {{0x09, 0x09},
-             {0x20, 0x20},
-             {0xA0, 0xA0},
-             {0x1680, 0x1680},
-             {0x180E, 0x180E},
-             {0x2000, 0x200A},
-             {0x202F, 0x202F},
-             {0x205F, 0x205F},
-             {0x3000, 0x3000}}};
+    return horizontal_spaces;
   case char_class::vertical:
     return {3, {{0x0A, 0x0D}, {0x85, 0x85}, {0x2028, 0x2029}}};
   case char_class::alnum:
@@ -736,7 +743,8 @@ inline constexpr posix_class posix_classes[]{
     {"graph", char_class::graph}, {"lower", char_class::lower},
     {"print", char_class::print}, {"punct", char_class::punct},
     {"space", char_class::space}, {"upper", char_class::upper},
-    {"word", char_class::word},   {"xdigit", char_class::xdigit}};
+    {"word", char_class::word},   {"xdigit", char_class::xdigit},
+};
 
 /// A set of the characters below 256, as bits.
 struct byte_set {
@@ -817,7 +825,7 @@ enum class part : unsigned char {
   reset,         ///< the match begins here
   callout,       ///< number a, or a name of a units that begins at unit b
   back,          ///< goes a to b characters back, the longest way first
-  mode           ///< the option with the letter a is on from here on, or off
+  mode,          ///< the option with the letter a is on from here on, or off
                  ///< if that is the letter -a
 };
 
@@ -830,7 +838,7 @@ enum trait : unsigned char {
   simple = 16,    ///< a loop over one part that is always one character
   filled = 32,    ///< a loop that takes no empty round, as CTRE's types want it
   by_name = 64,   ///< the pattern names the group, and not its number
-  in_call = 128   ///< a test asks whether group a is being called, or with 0
+  in_call = 128,  ///< a test asks whether group a is being called, or with 0
                   ///< whether any group is
 };
 
@@ -842,7 +850,7 @@ enum mode_bit : unsigned char {
   lines = 4,      ///< ^ and $ find the begin and the end of lines
   no_lines = 8,   ///< they don't
   dot_all = 16,   ///< a dot matches the end of a line
-  dot_line = 32   ///< it doesn't
+  dot_line = 32,  ///< it doesn't
 };
 
 /// There is no such number, no name, or no limit.
@@ -855,8 +863,9 @@ struct node {
   unsigned char mode;
   int a;
   int b;
-  int first; ///< the first part inside, or ~itself when there is none
-  int next;  ///< the part behind it, or ~the part around it when it is the last
+  int first; ///< the first part inside, or itself marked when there is none
+  int next;  ///< the part behind it, or the one around it marked, if it is the
+             ///< last
 };
 
 /// The part with the smallest number inside of a part. All from there on are
@@ -868,12 +877,17 @@ constexpr int first_inside(const node *nodes, int part) {
   return part;
 }
 
+/// A number with a mark, which is below zero. Marking it again takes the mark
+/// away. What it means depends on the place: node::next has it on the part
+/// whose end comes next.
+constexpr int marked(int number) { return -1 - number; }
+
 /// The part around a part. For the whole pattern that is itself.
 constexpr int part_around(const node *nodes, int part) {
   while (nodes[part].next >= 0) {
     part = nodes[part].next;
   }
-  return ~nodes[part].next;
+  return marked(nodes[part].next);
 }
 
 /// What an item of a set is.
@@ -883,7 +897,7 @@ enum class item_kind : unsigned char {
   posix,    ///< [:digit:] and its like: low is the class
   property, ///< \p{...}: unit low begins its name, high is its place in the
             ///< text, and has() knows it
-  type      ///< a type that somebody wrote, and has() knows it
+  type,     ///< a type that somebody wrote, and has() knows it
 };
 
 /// A part of a set.
@@ -1041,9 +1055,14 @@ namespace notre {
 template <auto A, auto B> struct char_range {
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &how) noexcept {
-    return detail::is_in_item({detail::item_kind::range, false,
-                               detail::code_of(A), detail::code_of(B)},
-                              detail::code_of(c), how.case_insensitive);
+    return detail::is_in_item(
+        {
+            detail::item_kind::range,
+            false,
+            detail::code_of(A),
+            detail::code_of(B),
+        },
+        detail::code_of(c), how.case_insensitive);
   }
 };
 
@@ -1438,7 +1457,7 @@ enum class property_type : unsigned char {
   script_extension,
   age,
   block,
-  unknown
+  unknown,
 };
 
 /// Characters for which a property is true, or has a value. Type is the
@@ -1581,7 +1600,7 @@ constexpr bool is_same_name(const char32_t *one, const char32_t *other) {
 /// What options change beyond the bits of mode_bit. No part has to know it.
 enum reader_mode : unsigned short {
   plain_groups = 0x100, ///< (...) has no number, as if it were (?:...)
-  takes_few = 0x200     ///< a+ is lazy, and a+? isn't
+  takes_few = 0x200,    ///< a+ is lazy, and a+? isn't
 };
 
 /// The letter of an option: what it switches on, and what that switches off.
@@ -1594,14 +1613,16 @@ struct mode_letter {
 
 /// The last three change nothing here: classes such as \d know only ASCII, and
 /// so does (?i), and no two groups can have the same name.
-inline constexpr mode_letter mode_letters[]{{U'i', folds, keeps_case},
-                                            {U'm', lines, no_lines},
-                                            {U's', dot_all, dot_line},
-                                            {U'n', plain_groups, 0},
-                                            {U'U', takes_few, 0},
-                                            {U'a', 0, 0},
-                                            {U'r', 0, 0},
-                                            {U'J', 0, 0}};
+inline constexpr mode_letter mode_letters[]{
+    {U'i', folds, keeps_case},
+    {U'm', lines, no_lines},
+    {U's', dot_all, dot_line},
+    {U'n', plain_groups, 0},
+    {U'U', takes_few, 0},
+    {U'a', 0, 0},
+    {U'r', 0, 0},
+    {U'J', 0, 0},
+};
 
 /// A part that names a group, which may come later.
 struct reference {
@@ -1673,18 +1694,20 @@ struct builder : parts {
   bool ends_with_place; ///< the last part is about its place, outside a group
   unsigned short mode;  ///< what (?i) and its like have changed
 
-  constexpr open_group &top() { return open[depth - 1]; }
+  constexpr open_group &top() const { return open[depth - 1]; }
 
   /// Makes a part and gives its number.
   constexpr int make(part kind, int a = none, int b = none, int traits = 0) {
     const int me = count.nodes++;
-    nodes[me] = {kind,
-                 static_cast<unsigned char>(traits),
-                 static_cast<unsigned char>(mode),
-                 a,
-                 b,
-                 ~me,
-                 ~me};
+    nodes[me] = {
+        kind,
+        static_cast<unsigned char>(traits),
+        static_cast<unsigned char>(mode),
+        a,
+        b,
+        marked(me),
+        marked(me),
+    };
     return me;
   }
 
@@ -1694,7 +1717,7 @@ struct builder : parts {
     const int me = make(kind, a, b, traits);
     if (inside.first != none) {
       nodes[me].first = inside.first;
-      nodes[inside.last].next = ~me;
+      nodes[inside.last].next = marked(me);
     }
     return me;
   }
@@ -1784,11 +1807,13 @@ struct builder : parts {
     if (depth > 0) {
       settle();
     }
-    open[depth++] = {kind,    static_cast<unsigned char>(traits),
-                     mode,    a,
-                     b,       0,
-                     0,       nothing,
-                     nothing, nothing};
+    open[depth++] = {
+        kind,    static_cast<unsigned char>(traits),
+        mode,    a,
+        b,       0,
+        0,       nothing,
+        nothing, nothing,
+    };
     looks += kind == part::look ? 1 : 0;
     if (kind == part::group) {
       newest = a;
@@ -1855,7 +1880,7 @@ struct builder : parts {
       }
       const bool may_be_all =
           who.kind == part::call || (who.traits & in_call) != 0;
-      if (!has_group(who.a) && !(may_be_all && who.a == 0)) {
+      if (!has_group(who.a) && (!may_be_all || who.a != 0)) {
         return i;
       }
       who.b = groups[who.a];
@@ -1882,7 +1907,7 @@ struct builder : parts {
   constexpr known_name &find_name(int name) {
     unsigned place = 0;
     for (const char32_t *at = units + name; *at != U'\0'; ++at) {
-      place = place * 31 + *at;
+      place = (place * 31) + *at;
     }
     const auto size = static_cast<unsigned>(most_names);
     for (place %= size; names[place].number != 0; place = (place + 1) % size) {
@@ -1919,8 +1944,9 @@ private:
   }
 
   constexpr void switch_mode(const mode_letter &one, bool on) {
-    const int others = mode & ~(one.on | one.off);
-    mode = static_cast<unsigned short>(others | (on ? one.on : one.off));
+    const unsigned both = one.on | one.off;
+    const unsigned chosen = on ? one.on : one.off;
+    mode = static_cast<unsigned short>((mode & ~both) | chosen);
     if (one.off != 0) { // The parts that come next have to know it, too.
       const int letter = static_cast<int>(one.letter);
       add_fixed(part::mode, on ? letter : -letter, none);
@@ -2034,7 +2060,7 @@ namespace detail {
 
 /// Whether text of this type is in UTF-8.
 template <typename CharT> inline constexpr bool is_utf8 = false;
-#if defined(__cpp_char8_t)
+#ifdef __cpp_char8_t
 template <> inline constexpr bool is_utf8<char8_t> = true;
 #endif
 #ifdef NOTRE_STRING_IS_UTF8
@@ -2349,7 +2375,7 @@ CTLL_EXPORT template <typename Traits, size_t N>
 std::basic_ostream<char, Traits> &
 operator<<(std::basic_ostream<char, Traits> &stream,
            const fixed_string<N> &text) {
-  char all[4 * N + 1]{};
+  char all[(4 * N) + 1]{};
   char *end = all;
   for (const char32_t character : text) {
     end = detail::encode_utf8(character, end);
@@ -2436,7 +2462,7 @@ constexpr auto make_text(std::integer_sequence<int, Is...>) {
   } else if constexpr (sizeof...(Is) == 1) {
     return character<small_unit<P.units[First]>()>{};
   } else {
-    return string<small_unit<P.units[First + Step * Is]>()...>{};
+    return string<small_unit<P.units[First + (Step * Is)]>()...>{};
   }
 }
 
@@ -2726,13 +2752,13 @@ constexpr auto pop_front_and_push_front(T item, list<As...> l) {
 
 // match any term
 struct anything {
-  constexpr inline anything() noexcept {}
+  constexpr anything() noexcept {}
   template <auto V> constexpr anything(term<V>) noexcept;
 };
 
 // match range of term A-B
 template <auto A, decltype(A) B> struct range {
-  constexpr inline range() noexcept {}
+  constexpr range() noexcept {}
   // template <auto V> constexpr range(term<V>) noexcept requires (A <= V) && (V
   // <= B);
   template <auto V, typename = std::enable_if_t<(A <= V) && (V <= B)>>
@@ -2747,7 +2773,7 @@ template <auto V, auto... Set> struct contains {
 
 // match terms defined in set
 template <auto... Def> struct set {
-  constexpr inline set() noexcept {}
+  constexpr set() noexcept {}
 #ifdef __EDG__
   template <auto V, typename = std::enable_if_t<contains<V, Def...>::value>>
   constexpr set(term<V>) noexcept;
@@ -2759,7 +2785,7 @@ template <auto... Def> struct set {
 
 // match terms not defined in set
 template <auto... Def> struct neg_set {
-  constexpr inline neg_set() noexcept {}
+  constexpr neg_set() noexcept {}
 
 #ifdef __EDG__
   template <auto V, typename = std::enable_if_t<!contains<V, Def...>::value>>
@@ -2851,7 +2877,7 @@ template <typename Actions> struct ignore_unknown : public Actions {
 
 namespace ctll {
 
-enum class decision { reject, accept, undecided };
+enum class decision : unsigned char { reject, accept, undecided };
 
 struct placeholder {};
 
@@ -2889,7 +2915,7 @@ struct parser {
 
     static constexpr bool is_correct = Decision == decision::accept;
 
-    constexpr inline CTLL_FORCE_INLINE operator bool() const noexcept {
+    constexpr CTLL_FORCE_INLINE operator bool() const noexcept {
       return is_correct;
     }
 
@@ -2934,10 +2960,8 @@ struct parser {
     }
   }
   template <size_t Pos> static constexpr auto get_previous_term() noexcept {
-    if constexpr (Pos == 0) {
-      // there is no previous character on input if we are on start
-      return epsilon{};
-    } else if constexpr ((Pos - 1) < input.size()) {
+    // Before the first character there is none: Pos - 1 is very large then.
+    if constexpr ((Pos - 1) < input.size()) {
       constexpr auto value = input[Pos - 1];
       if constexpr (value <= static_cast<decltype(value)>(CHAR_MAX)) {
         return term<static_cast<char>(value)>{};
@@ -3062,7 +3086,7 @@ struct parser {
   template <typename Subject = empty_subject>
   using output = decltype(trampoline_decide<Subject>());
   template <typename Subject = empty_subject>
-  static inline constexpr bool correct_with = trampoline_decide<Subject>();
+  static constexpr bool correct_with = trampoline_decide<Subject>();
 };
 
 } // namespace ctll
@@ -3186,7 +3210,7 @@ constexpr int read_number(cursor &in, int base = 10, int digits = 0x1000000) {
     if (value == none) {
       value = 0;
     }
-    value = value > (most - digit) / base ? most : value * base + digit;
+    value = value > (most - digit) / base ? most : (value * base) + digit;
     ++in.at;
   }
   return value;
@@ -3399,7 +3423,8 @@ protected:
   constexpr void read_target(part kind, char32_t last) {
     const int number = read_group_number();
     if (number == none) {
-      return refer(kind, none, read_name(in, out, last));
+      refer(kind, none, read_name(in, out, last));
+      return;
     }
     need_end(in, last);
     refer(kind, number, none);
@@ -3408,18 +3433,22 @@ protected:
   /// \g{1} and \g1 are what a group has matched, \g<1> and \g'1' match again.
   constexpr void read_g() {
     if (in.take(U'<')) {
-      return read_target(part::call, U'>');
+      read_target(part::call, U'>');
+      return;
     }
     if (in.take(U'\'')) {
-      return read_target(part::call, U'\'');
+      read_target(part::call, U'\'');
+      return;
     }
     if (in.take(U'{')) {
       skip_spaces(in);
-      return read_target(part::again, U'}');
+      read_target(part::again, U'}');
+      return;
     }
     const int number = read_group_number();
     if (number == none) {
-      return in.fail("\\g needs the number or the name of a group");
+      in.fail("\\g needs the number or the name of a group");
+      return;
     }
     refer(part::again, number, none);
   }
@@ -3427,67 +3456,98 @@ protected:
   constexpr void read_k() {
     const char32_t first = in.peek();
     if (first != U'{' && first != U'<' && first != U'\'') {
-      return in.fail("\\k needs the name of a group");
+      in.fail("\\k needs the name of a group");
+      return;
     }
     ++in.at;
     if (first == U'{') {
       skip_spaces(in);
     }
-    const char32_t last = first == U'{' ? U'}' : first == U'<' ? U'>' : first;
-    refer(part::again, none, read_name(in, out, last));
+    const char32_t quote = first == U'<' ? U'>' : first;
+    refer(part::again, none, read_name(in, out, first == U'{' ? U'}' : quote));
   }
 
   // What begins with a parenthesis
 
+  /// Begins a group about which one character says everything.
+  constexpr bool begin_group(char32_t kind) {
+    switch (kind) {
+    case U':':
+      out.begin(part::branch);
+      return true;
+    case U'|':
+      out.begin(part::branch, out.newest, out.newest);
+      return true;
+    case U'>':
+      out.begin(part::atomic);
+      return true;
+    case U'=':
+      out.begin(part::look);
+      return true;
+    case U'!':
+      out.begin(part::look, none, none, negative);
+      return true;
+    default:
+      return false;
+    }
+  }
+
   constexpr void read_parenthesis() {
     if (in.peek() == U'*') {
-      return in.fail("notre has no verbs such as (*FAIL)");
+      in.fail("notre has no verbs such as (*FAIL)");
+      return;
     }
     if (!in.take(U'?')) {
-      return (out.mode & plain_groups) != 0
-                 ? out.begin(part::branch)
-                 : out.begin(part::group, out.newest + 1);
+      if ((out.mode & plain_groups) != 0) {
+        out.begin(part::branch);
+      } else {
+        out.begin(part::group, out.newest + 1);
+      }
+      return;
     }
     const char32_t kind = in.peek();
     ++in.at;
+    if (begin_group(kind)) {
+      return;
+    }
     switch (kind) {
-    case U':':
-      return out.begin(part::branch);
-    case U'|':
-      return out.begin(part::branch, out.newest, out.newest);
-    case U'>':
-      return out.begin(part::atomic);
-    case U'=':
-      return out.begin(part::look);
-    case U'!':
-      return out.begin(part::look, none, none, negative);
     case U'<':
-      return read_angle();
+      read_angle();
+      return;
     case U'\'':
-      return begin_named(U'\'');
+      begin_named(U'\'');
+      return;
     case U'P':
-      return read_python();
+      read_python();
+      return;
     case U'&':
-      return refer(part::call, none, read_name(in, out, U')'));
+      refer(part::call, none, read_name(in, out, U')'));
+      return;
     case U'R':
       in.need(U')', "(?R has to end here");
-      return refer(part::call, 0, none);
+      refer(part::call, 0, none);
+      return;
     case U'(':
-      return read_condition();
+      read_condition();
+      return;
     case U'C':
-      return read_callout();
+      read_callout();
+      return;
     default:
       --in.at;
-      return read_call_or_options();
+      read_call_or_options();
+      return;
     }
   }
 
   constexpr void read_angle() {
     if (in.take(U'=')) {
-      return out.begin(part::look, none, none, behind);
+      out.begin(part::look, none, none, behind);
+      return;
     }
     if (in.take(U'!')) {
-      return out.begin(part::look, none, none, behind | negative);
+      out.begin(part::look, none, none, behind | negative);
+      return;
     }
     begin_named(U'>');
   }
@@ -3510,10 +3570,12 @@ protected:
   /// (?P<name>...), (?P>name) and (?P=name) come from Python.
   constexpr void read_python() {
     if (in.take(U'<')) {
-      return begin_named(U'>');
+      begin_named(U'>');
+      return;
     }
     if (in.take(U'>')) {
-      return refer(part::call, none, read_name(in, out, U')'));
+      refer(part::call, none, read_name(in, out, U')'));
+      return;
     }
     in.need(U'=', "(?P needs <, > or = behind it");
     refer(part::again, none, read_name(in, out, U')'));
@@ -3523,7 +3585,8 @@ protected:
     const int number = read_group_number();
     if (number != none) {
       in.need(U')', "the number has to end here");
-      return refer(part::call, number, none);
+      refer(part::call, number, none);
+      return;
     }
     read_options();
   }
@@ -3533,7 +3596,8 @@ protected:
   constexpr void read_options() {
     if constexpr (reads_like_ctre) {
       if (in.peek() == U')') {
-        return in.fail("an option is missing here");
+        in.fail("an option is missing here");
+        return;
       }
     }
     const bool starts_anew = in.take(U'^');
@@ -3546,7 +3610,8 @@ protected:
       if (in.peek() == U'-' && on && !starts_anew) {
         on = false;
       } else if (!read_option(on)) {
-        return in.fail("there is no such group or option");
+        in.fail("there is no such group or option");
+        return;
       }
     }
     in.need(U')', "the ) behind the options is missing");
@@ -3659,19 +3724,22 @@ inline constexpr int longest = INT_MAX;
 
 /// A row of two is as long as both. Sums that are too large stay at the limit.
 constexpr length operator+(length one, length other) {
-  return {one.least > longest - other.least ? longest : one.least + other.least,
-          one.most == none || other.most == none ||
-                  one.most > longest - other.most
-              ? none
-              : one.most + other.most};
+  return {
+      one.least > longest - other.least ? longest : one.least + other.least,
+      one.most == none || other.most == none || one.most > longest - other.most
+          ? none
+          : one.most + other.most,
+  };
 }
 
 /// One of two is as short as the shorter one and as long as the longer one.
 constexpr length operator|(length one, length other) {
-  return {one.least < other.least ? one.least : other.least,
-          one.most == none || other.most == none ? none
-          : one.most > other.most                ? one.most
-                                                 : other.most};
+  const bool is_endless = one.most == none || other.most == none;
+  const int longer = one.most > other.most ? one.most : other.most;
+  return {
+      one.least < other.least ? one.least : other.least,
+      is_endless ? none : longer,
+  };
 }
 
 /// The length of low to high rounds.
@@ -3729,7 +3797,7 @@ private:
     }
   }
 
-  constexpr length measure_row(int first) {
+  constexpr length measure_row(int first) const {
     length all = no_length;
     for (int i = first; i >= 0; i = pattern.nodes[i].next) {
       all = all + lengths[i];
@@ -3819,7 +3887,7 @@ constexpr set_item read_property(cursor &in, parts &out, bool negative) {
     while (is_ignored(in.peek())) {
       ++in.at;
     }
-    negative ^= in.take(U'^');
+    negative = in.take(U'^') != negative;
     for (; is_in_property(in.peek()); ++in.at) {
       out.add_unit(in.peek());
     }
@@ -3832,8 +3900,12 @@ constexpr set_item read_property(cursor &in, parts &out, bool negative) {
     in.fail("a property needs a name");
   }
   out.add_unit(U'\0');
-  return {item_kind::property, negative, static_cast<char32_t>(first),
-          static_cast<char32_t>(begin)};
+  return {
+      item_kind::property,
+      negative,
+      static_cast<char32_t>(first),
+      static_cast<char32_t>(begin),
+  };
 }
 
 /// Whether [: has its :], so that it is more than a bracket. As in PCRE2, the
@@ -4023,37 +4095,51 @@ private:
   constexpr void step(char32_t c) {
     switch (c) {
     case U'(':
-      return read_parenthesis();
+      read_parenthesis();
+      return;
     case U')':
-      return close();
+      close();
+      return;
     case U'|':
-      return read_bar();
+      read_bar();
+      return;
     case U'[':
-      return out.add(part::one_of, read_set(in, out));
+      out.add(part::one_of, read_set(in, out));
+      return;
     case U'\\':
-      return read_escape();
+      read_escape();
+      return;
     case U'.':
-      return out.add(part::dot);
+      out.add(part::dot);
+      return;
     case U'^':
-      return out.add(part::line_begin);
+      out.add(part::line_begin);
+      return;
     case U'$':
-      return out.add(part::line_end);
+      out.add(part::line_end);
+      return;
     case U'*':
-      return repeat(0, none);
+      repeat(0, none);
+      return;
     case U'+':
-      return repeat(1, none);
+      repeat(1, none);
+      return;
     case U'?':
-      return repeat(0, 1);
+      repeat(0, 1);
+      return;
     case U'{':
-      return read_brace();
+      read_brace();
+      return;
     default:
-      return out.add_text(c);
+      out.add_text(c);
+      return;
     }
   }
 
   constexpr void close() {
     if (out.depth == 1) {
-      return in.fail("this ) has no (", 1);
+      in.fail("this ) has no (", 1);
+      return;
     }
     out.end();
   }
@@ -4062,7 +4148,8 @@ private:
     const open_group &here = out.top();
     if (here.kind == part::define ||
         (here.kind == part::test && here.bars > 0)) {
-      return in.fail("this group has too many branches", 1);
+      in.fail("this group has too many branches", 1);
+      return;
     }
     out.next_branch();
   }
@@ -4071,7 +4158,10 @@ private:
 
   constexpr void repeat(int low, int high) {
     skip_nothing();
-    int how = in.take(U'?') ? lazy : in.take(U'+') ? possessive : 0;
+    int how = in.take(U'?') ? lazy : 0;
+    if (how == 0 && in.take(U'+')) {
+      how = possessive;
+    }
     if ((out.mode & takes_few) != 0 && how != possessive) {
       how ^= lazy;
     }
@@ -4101,44 +4191,73 @@ private:
 
   // What begins with a backslash
 
+  /// Adds the place that an escape stands for, if it stands for one.
+  constexpr bool add_place(char32_t letter) {
+    switch (letter) {
+    case U'A':
+      out.add(part::subject_begin);
+      return true;
+    case U'z':
+      out.add(part::subject_end);
+      return true;
+    case U'Z':
+      out.add(part::last_line_end);
+      return true;
+    case U'G':
+      out.add(part::search_begin);
+      return true;
+    case U'b':
+      out.add(part::word_edge);
+      return true;
+    case U'B':
+      out.add(part::word_edge, none, none, negative);
+      return true;
+    default:
+      return false;
+    }
+  }
+
   constexpr void read_escape() {
     if (in.ended()) {
-      return in.fail("something is missing behind the \\");
+      in.fail("something is missing behind the \\");
+      return;
     }
     const char32_t letter = in.text[in.at++];
     set_item found{};
     if (find_class(letter, found)) {
-      return out.add_bare_set(found);
+      out.add_bare_set(found);
+      return;
+    }
+    if (add_place(letter)) {
+      return;
     }
     switch (letter) {
-    case U'A':
-      return out.add(part::subject_begin);
-    case U'z':
-      return out.add(part::subject_end);
-    case U'Z':
-      return out.add(part::last_line_end);
-    case U'G':
-      return out.add(part::search_begin);
-    case U'b':
-      return out.add(part::word_edge);
-    case U'B':
-      return out.add(part::word_edge, none, none, negative);
     case U'K':
-      return out.looks > 0 ? in.fail("\\K can't be inside of a look", 1)
-                           : out.add(part::reset);
+      if (out.looks > 0) {
+        in.fail("\\K can't be inside of a look", 1);
+      } else {
+        out.add(part::reset);
+      }
+      return;
     case U'N':
-      return read_n();
+      read_n();
+      return;
     case U'X':
-      return add_grapheme();
+      add_grapheme();
+      return;
     case U'p':
     case U'P':
-      return out.add_bare_set(read_property(in, out, letter == U'P'));
+      out.add_bare_set(read_property(in, out, letter == U'P'));
+      return;
     case U'g':
-      return read_g();
+      read_g();
+      return;
     case U'k':
-      return read_k();
+      read_k();
+      return;
     default:
-      return read_plain_escape(letter);
+      read_plain_escape(letter);
+      return;
     }
   }
 
@@ -4148,7 +4267,8 @@ private:
     int low = 0;
     int high = 0;
     if (!counts.take(U'{') || read_counts(counts, low, high)) {
-      return out.add_bare_set({item_kind::range, true, U'\n', U'\n'});
+      out.add_bare_set({item_kind::range, true, U'\n', U'\n'});
+      return;
     }
     ++in.at;
     skip_spaces(in);
@@ -4167,7 +4287,8 @@ private:
       const int begin = --in.at;
       const int number = read_number(in);
       if (number < 10 || letter >= U'8' || number <= out.newest) {
-        return refer(part::again, number, none);
+        refer(part::again, number, none);
+        return;
       }
       in.at = begin + 1;
     }
@@ -4179,8 +4300,12 @@ private:
     const int name = out.add_unit(U'M');
     out.add_unit(U'\0');
     out.begin(part::atomic);
-    const set_item mark{item_kind::property, true, static_cast<char32_t>(name),
-                        0};
+    const set_item mark{
+        item_kind::property,
+        true,
+        static_cast<char32_t>(name),
+        0,
+    };
     out.add_bare_set(mark);
     out.add_bare_set({mark.kind, false, mark.low, mark.high});
     out.repeat(0, none, 0);
@@ -4191,7 +4316,7 @@ private:
 /// A pattern that was read, in arrays that are large enough for every pattern
 /// up to this size.
 template <int Size> struct reading {
-  node nodes[2 * Size + 8];
+  node nodes[(2 * Size) + 8];
   char32_t units[Size + 8];
   set_item items[Size + 8];
   char_set sets[Size + 8];
@@ -4213,16 +4338,20 @@ template <int Size> struct workshop {
   known_name names[Size + 8]{};
 
   constexpr builder begin(bool fills) {
-    const parts arrays{result.nodes, result.units,  result.items,
-                       result.sets,  result.groups, {}};
-    return {arrays, open, references, names, 0,     Size + 8, 0,
-            0,      0,    false,      false, fills, false,    0};
+    const parts arrays{
+        result.nodes, result.units,  result.items,
+        result.sets,  result.groups, {},
+    };
+    return {
+        arrays, open, references, names, 0,     Size + 8, 0,
+        0,      0,    false,      false, fills, false,    0,
+    };
   }
 
   constexpr void end(const builder &out) {
     result.count = out.count;
     if (result.problem == none && out.goes_back) {
-      measure_ways_back<2 * Size + 8>(out);
+      measure_ways_back<(2 * Size) + 8>(out);
     }
   }
 };
@@ -4584,7 +4713,8 @@ constexpr void add_group(builder &out, part kind, int a = none, int b = none,
 template <typename... Content>
 constexpr void add_loop(builder &out, size_t low, size_t high, int traits) {
   if (high != 0 && low > high) {
-    return add_type(out, reject());
+    add_type(out, reject());
+    return;
   }
   add_group<Content...>(out, part::branch);
   out.repeat(static_cast<int>(low), high == 0 ? none : static_cast<int>(high),
@@ -4927,7 +5057,7 @@ NOTRE_EXPORT struct error_info_t {
   size_t position = 0;
   size_t line = 1;
   size_t column = 1;
-  std::string_view reason{};
+  std::string_view reason;
 
   constexpr bool ok() const noexcept { return kind == error_kind::none; }
 };
@@ -5119,7 +5249,8 @@ constexpr std::string_view label_of(part kind) {
       {part::line_begin, "anchor ^ (line begin)"},
       {part::line_end, "anchor $ (line end)"},
       {part::define, "define (?(DEFINE)...)"},
-      {part::reset, "match reset \\K"}};
+      {part::reset, "match reset \\K"},
+  };
   for (const auto &one : all) {
     if (one.kind == kind) {
       return one.label;
@@ -5138,14 +5269,14 @@ struct tree_writer {
   constexpr void write() {
     const int root = code.count.nodes - 1;
     // A link that is less than 0 leads out of a part: ~i is the end of part i.
-    for (int i = root; i != ~root;) {
+    for (int i = root; i != marked(root);) {
       if (i >= 0) {
         put_line(i);
         depth += has_line(i) ? 1 : 0;
         i = code.nodes[i].first;
       } else {
-        depth -= has_line(~i) ? 1 : 0;
-        i = code.nodes[~i].next;
+        depth -= has_line(marked(i)) ? 1 : 0;
+        i = code.nodes[marked(i)].next;
       }
     }
   }
@@ -5197,31 +5328,44 @@ private:
     const node &me = code.nodes[i];
     switch (me.kind) {
     case part::text:
-      return put_text(me);
+      put_text(me);
+      return;
     case part::one_of:
-      return put_set(code.sets[me.a]);
+      put_set(code.sets[me.a]);
+      return;
     case part::loop:
-      return put_loop(me);
+      put_loop(me);
+      return;
     case part::branch:
     case part::group:
-      return put_row(i);
+      put_row(i);
+      return;
     case part::look:
-      return put_look((me.traits & behind) != 0, (me.traits & negative) != 0);
+      put_look((me.traits & behind) != 0, (me.traits & negative) != 0);
+      return;
     case part::word_edge:
-      return out.put(me.traits == negative ? "not a word boundary \\B"
-                                           : "word boundary \\b");
+      out.put(me.traits == negative ? "not a word boundary \\B"
+                                    : "word boundary \\b");
+      return;
     case part::again:
     case part::call:
     case part::test:
-      return put_reference(me);
+      put_reference(me);
+      return;
     case part::callout:
-      return me.b == none ? out.put_all("callout (?C", me.a, ")")
-                          : put_name("callout (?C'", me.b, "')");
+      if (me.b == none) {
+        out.put_all("callout (?C", me.a, ")");
+      } else {
+        put_name("callout (?C'", me.b, "')");
+      }
+      return;
     case part::mode:
-      return out.put_all(me.a > 0 ? "mode switch (?" : "mode switch (?-",
-                         static_cast<char>(me.a > 0 ? me.a : -me.a), ")");
+      out.put_all(me.a > 0 ? "mode switch (?" : "mode switch (?-",
+                  static_cast<char>(me.a > 0 ? me.a : -me.a), ")");
+      return;
     default:
-      return out.put(label_of(me.kind));
+      out.put(label_of(me.kind));
+      return;
     }
   }
 
@@ -5230,17 +5374,20 @@ private:
   /// Writes a character so that one can read it, also between such quotes.
   constexpr void put_character(char32_t c, char quote) {
     constexpr std::string_view letters = "ntrfv0\\";
-    constexpr char32_t characters[]{U'\n', U'\t', U'\r', U'\f',
-                                    U'\v', U'\0', U'\\'};
+    constexpr char32_t characters[]{
+        U'\n', U'\t', U'\r', U'\f', U'\v', U'\0', U'\\',
+    };
     for (size_t i = 0; i < letters.size(); ++i) {
       if (characters[i] == c) {
-        return out.put_all('\\', letters[i]);
+        out.put_all('\\', letters[i]);
+        return;
       }
     }
     if (c < U' ' || c > U'~') {
       out.put("\\x{");
       out.put(c, 16);
-      return out.put('}');
+      out.put('}');
+      return;
     }
     if (c == static_cast<char32_t>(quote)) {
       out.put('\\');
@@ -5250,7 +5397,8 @@ private:
 
   constexpr void put_text(const node &me) {
     if (me.b == 0) {
-      return out.put("empty");
+      out.put("empty");
+      return;
     }
     const char quote = me.b == 1 ? '\'' : '"';
     out.put_all(me.b == 1 ? "character " : "string ", quote);
@@ -5264,31 +5412,35 @@ private:
     if (set.bare) {
       set_item only = code.items[set.first];
       only.negative = set.negative;
-      return put_item(only);
+      put_item(only);
+      return;
     }
     out.put(set.negative ? "negated set [^...]" : "set [...]");
     for (int i = 0; i < set.count; ++i) {
       out.put('\n');
-      put_spaces(2 * depth + 2);
+      put_spaces((2 * depth) + 2);
       put_item(code.items[set.first + i]);
     }
   }
 
   constexpr void put_item(const set_item &item) {
     if (item.kind == item_kind::escape) {
-      return put_escape(item.low, item.negative);
+      put_escape(item.low, item.negative);
+      return;
     }
     if (item.kind == item_kind::posix) {
       const auto which = static_cast<char_class>(item.low);
-      return out.put_all(item.negative ? "[:^" : "[:", name_of_class(which),
-                         ":]");
+      out.put_all(item.negative ? "[:^" : "[:", name_of_class(which), ":]");
+      return;
     }
     if (item.kind == item_kind::property) {
-      return put_name(item.negative ? "\\P{" : "\\p{",
-                      static_cast<int>(item.low), "}");
+      put_name(item.negative ? "\\P{" : "\\p{", static_cast<int>(item.low),
+               "}");
+      return;
     }
     if (item.negative) {
-      return out.put("\\N (not a line end)");
+      out.put("\\N (not a line end)");
+      return;
     }
     out.put(item.low == item.high ? "character '" : "range '");
     put_character(item.low, '\'');
@@ -5310,8 +5462,10 @@ private:
 
   /// Writes \d and its like, which are the first classes.
   constexpr void put_escape(char32_t which, bool is_negative) {
-    constexpr std::string_view meanings[]{"digit", "word character", "space",
-                                          "horizontal space", "vertical space"};
+    constexpr std::string_view meanings[]{
+        "digit",          "word character", "space", "horizontal space",
+        "vertical space",
+    };
     out.put_all('\\', (is_negative ? "DWSHV" : "dwshv")[which],
                 is_negative ? " (not a " : " (a ", meanings[which], ")");
   }
@@ -5330,9 +5484,11 @@ private:
     } else {
       out.put_all("{", me.a, ",", me.b, "}");
     }
-    out.put((me.traits & lazy) != 0         ? " lazy"
-            : (me.traits & possessive) != 0 ? " possessive"
-                                            : " greedy");
+    if ((me.traits & lazy) != 0) {
+      out.put(" lazy");
+    } else {
+      out.put((me.traits & possessive) != 0 ? " possessive" : " greedy");
+    }
   }
 
   constexpr void put_row(int i) {
@@ -5369,22 +5525,38 @@ private:
     const bool is_named = (me.traits & by_name) != 0;
     const int name = is_named ? code.nodes[me.b].b : none;
     if (me.kind == part::again) {
-      return is_named ? put_name("back-reference \\k<", name, ">")
-                      : out.put_all("back-reference \\", me.a);
+      if (is_named) {
+        put_name("back-reference \\k<", name, ">");
+      } else {
+        out.put_all("back-reference \\", me.a);
+      }
+      return;
     }
     if (me.kind == part::call) {
-      return is_named ? put_name("subroutine (?&", name, ")")
-                      : out.put_all("subroutine (?", me.a, ")");
+      if (is_named) {
+        put_name("subroutine (?&", name, ")");
+      } else {
+        out.put_all("subroutine (?", me.a, ")");
+      }
+      return;
     }
     if (me.a == none) {
-      return out.put("conditional on a look");
+      out.put("conditional on a look");
+      return;
     }
     if ((me.traits & in_call) != 0) {
-      return me.a == 0 ? out.put("conditional on a call")
-                       : out.put_all("conditional on a call of #", me.a);
+      if (me.a == 0) {
+        out.put("conditional on a call");
+      } else {
+        out.put_all("conditional on a call of #", me.a);
+      }
+      return;
     }
-    return is_named ? put_name("conditional on capture <", name, ">")
-                    : out.put_all("conditional on capture #", me.a);
+    if (is_named) {
+      put_name("conditional on capture <", name, ">");
+    } else {
+      out.put_all("conditional on capture #", me.a);
+    }
   }
 };
 
@@ -5552,7 +5724,7 @@ struct callout_key {
     }
     length = digits;
     for (size_t i = digits; i != 0; --i) {
-      content[i - 1] = static_cast<char>('0' + number % 10);
+      content[i - 1] = static_cast<char>('0' + (number % 10));
       number /= 10;
     }
   }
@@ -5596,7 +5768,7 @@ CTLL_EXPORT template <callout_key Key, auto Function> struct callout {
 namespace notre::detail {
 
 /// While compiling, C++17 can't get any more memory than the first elements.
-#if defined(__cpp_constexpr_dynamic_alloc)
+#ifdef __cpp_constexpr_dynamic_alloc
 #define NOTRE_CONSTEXPR_NEW constexpr
 inline constexpr int slots_at_first = 64;
 #else
@@ -5634,7 +5806,7 @@ public:
 
   /// Whether there may be so many elements.
   constexpr bool can_have(std::ptrdiff_t count) const {
-#if defined(__cpp_constexpr_dynamic_alloc)
+#ifdef __cpp_constexpr_dynamic_alloc
     return count >= 0;
 #else
     return count <= room || !is_constant_evaluated();
@@ -5737,10 +5909,10 @@ public:
   constexpr void add(int loop, std::ptrdiff_t place) {
     const std::ptrdiff_t i = find(loop, place);
     if (i / 64 >= bits.size) {
-      if (!bits.can_have(i / 64 + 1)) {
+      if (!bits.can_have((i / 64) + 1)) {
         return;
       }
-      bits.reserve(i / 64 + 1);
+      bits.reserve((i / 64) + 1);
     }
     bits[i / 64] |= std::uint64_t{1} << (i % 64);
   }
@@ -5752,7 +5924,7 @@ private:
     for (int i = 0; i < loop; ++i) {
       before += code.nodes[i].kind == part::loop ? 1 : 0;
     }
-    return place * loops + before;
+    return (place * loops) + before;
   }
 
   /// Counts the loops. When a part asks what has come before, no failure is
@@ -6125,7 +6297,7 @@ template <typename It, typename End> constexpr bool is_row_of_bytes() {
   } else if constexpr (std::is_pointer_v<It>) {
     return std::is_convertible_v<It, const void *>;
   } else {
-#if defined(__cpp_lib_ranges)
+#ifdef __cpp_lib_ranges
     return std::contiguous_iterator<It>;
 #else
     return false;
@@ -6136,7 +6308,7 @@ template <typename It, typename End> constexpr bool is_row_of_bytes() {
 /// The address of a place in a text that lies in one piece. The end of a text
 /// has one too, but no character there.
 template <typename It> constexpr auto address_of(const It &at) noexcept {
-#if defined(__cpp_lib_ranges)
+#ifdef __cpp_lib_ranges
   if constexpr (std::contiguous_iterator<It>) {
     return std::to_address(at);
   } else {
@@ -7678,8 +7850,8 @@ constexpr bool has_part(const program &code, part kind) {
 
 /// The part that comes behind a part, or behind one that it ends.
 constexpr int find_next(const node *nodes, int i) {
-  while (nodes[i].next < 0 && nodes[i].next != ~i) {
-    i = ~nodes[i].next;
+  while (nodes[i].next < 0 && nodes[i].next != marked(i)) {
+    i = marked(nodes[i].next);
   }
   return nodes[i].next;
 }
@@ -7761,7 +7933,7 @@ namespace notre {
 
 /// What a callout says: go on, or don't match this way. After fail the match
 /// tries its other ways.
-NOTRE_EXPORT enum class callout_result { proceed, fail };
+NOTRE_EXPORT enum class callout_result : unsigned char { proceed, fail };
 
 /// What a callout gets to see. Positions count characters of the subject.
 NOTRE_EXPORT template <typename CharT> struct callout_data {
@@ -7797,7 +7969,7 @@ template <const auto &T, int I> struct callout_name {
     text all{};
     int number = me.a;
     for (int i = length - 1; i >= 0; --i) {
-      const auto unit = is_number ? static_cast<char32_t>('0' + number % 10)
+      const auto unit = is_number ? static_cast<char32_t>('0' + (number % 10))
                                   : T.units[me.b + i];
       all.at[i] = static_cast<char>(unit);
       number /= 10;
@@ -7806,8 +7978,10 @@ template <const auto &T, int I> struct callout_name {
   }
 
   static constexpr text content = make();
-  static constexpr std::string_view view{content.at,
-                                         static_cast<size_t>(length)};
+  static constexpr std::string_view view{
+      content.at,
+      static_cast<size_t>(length),
+  };
 };
 
 /// Whether T is an entry, which is for one callout.
@@ -7891,11 +8065,13 @@ template <const auto &T, typename... Handlers> struct callout_caller {
                   "callouts need a contiguous, non-reverse subject range");
     using char_type = typename std::iterator_traits<It>::value_type;
     const auto size = static_cast<size_t>(text.end - text.begin);
-    callout_data<char_type> data{0,
-                                 {},
-                                 {size == 0 ? nullptr : &*text.begin, size},
-                                 static_cast<size_t>(here - text.begin),
-                                 static_cast<size_t>(start - text.begin)};
+    callout_data<char_type> data{
+        0,
+        {},
+        {size == 0 ? nullptr : &*text.begin, size},
+        static_cast<size_t>(here - text.begin),
+        static_cast<size_t>(start - text.begin),
+    };
     return ask(i, data, std::make_integer_sequence<int, callouts.count>());
   }
 
@@ -8005,17 +8181,25 @@ struct next_set {
     for (std::uint64_t &word : bytes.words) {
       word = ~word;
     }
-    others = others == share::nothing ? share::all
-             : others == share::all   ? share::nothing
-                                      : share::some;
+    if (others != share::some) {
+      others = others == share::nothing ? share::all : share::nothing;
+    }
   }
 };
 
 /// Every character, and the end of the subject.
-inline constexpr next_set anything{{{~std::uint64_t{0}, ~std::uint64_t{0},
-                                     ~std::uint64_t{0}, ~std::uint64_t{0}}},
-                                   share::all,
-                                   true};
+inline constexpr next_set anything{
+    {
+        {
+            ~std::uint64_t{0},
+            ~std::uint64_t{0},
+            ~std::uint64_t{0},
+            ~std::uint64_t{0},
+        },
+    },
+    share::all,
+    true,
+};
 
 inline constexpr next_set only_the_end{{}, share::nothing, true};
 
@@ -8097,7 +8281,7 @@ enum class way : unsigned char {
   first,   ///< inside there are several ways, but only the first one that
            ///< gets to its end counts
   several, ///< when something fails behind it, another way may be right
-  unknown  ///< only the machine can match it
+  unknown, ///< only the machine can match it
 };
 
 /// What is known about a part.
@@ -8114,8 +8298,9 @@ struct part_plan {
   constexpr bool can_be_empty() const { return size.least == 0; }
 };
 
-inline constexpr part_plan nothing_yet{{},    {},    {},    no_length,
-                                       false, false, false, way::only};
+inline constexpr part_plan nothing_yet{
+    {}, {}, {}, no_length, false, false, false, way::only,
+};
 
 /// Whether the mode of a part has a bit. The mode of the call decides when
 /// the part says nothing.
@@ -8235,7 +8420,7 @@ struct route {
   /// loop around it would come back to it for each.
   constexpr bool takes_many(int branch) const {
     const int either = nodes[branch].a;
-    const int loop = ~nodes[either].next;
+    const int loop = marked(nodes[either].next);
     return plans[branch].is_single && nodes[either].first == branch &&
            loop >= 0 && nodes[loop].kind == part::loop &&
            nodes[loop].first == either && nodes[loop].a <= 1 &&
@@ -8399,7 +8584,7 @@ private:
       if (end >= 0) {
         return;
       }
-      i = ~end;
+      i = marked(end);
       const node &outer = code.nodes[i];
       if (i == last || keeps_first_way(outer)) {
         all.is_through = true;
@@ -8555,8 +8740,9 @@ private:
     case part::group:
       return group_of(me);
     case part::again:
-      return {anything, anything, {},    any_length,
-              false,    true,     false, way::only};
+      return {
+          anything, anything, {}, any_length, false, true, false, way::only,
+      };
     case part::define:
     case part::mode:
     case part::reset:
@@ -8659,11 +8845,11 @@ private:
     } else if (me.next >= 0) {
       my.behind = start_of(me.next);
       my.is_sure = plans[me.next].is_sure && !plans[me.next].can_fail;
-    } else if (~me.next == i) {
+    } else if (marked(me.next) == i) {
       my.behind = to_end ? only_the_end : anything;
       my.is_sure = !to_end;
     } else {
-      look_beyond(~me.next, my);
+      look_beyond(marked(me.next), my);
     }
   }
 
@@ -8903,7 +9089,8 @@ inline constexpr code_range byte_kinds[8][2]{
     {{U'0', U'9'}, {U'0', U'9'}}, {{U'a', U'f'}, {U'a', U'f'}},
     {{U'g', U'z'}, {U'g', U'z'}}, {{U'A', U'F'}, {U'A', U'F'}},
     {{U'G', U'Z'}, {U'G', U'Z'}}, {{U'_', U'_'}, {U'_', U'_'}},
-    {{0x09, 0x0D}, {U' ', U' '}}, {{0x80, 0xFF}, {0x80, 0xFF}}};
+    {{0x09, 0x0D}, {U' ', U' '}}, {{0x80, 0xFF}, {0x80, 0xFF}},
+};
 
 /// Tables that all patterns share.
 struct kinds_of_bytes {
@@ -8958,7 +9145,7 @@ constexpr char32_t lowest_bit(std::uint64_t word) {
 
 /// The first byte from a place on that is in the set, or 256.
 constexpr char32_t find_byte(const byte_set &set, char32_t from) {
-  for (; from < 256; from = (from / 64 + 1) * 64) {
+  for (; from < 256; from = ((from / 64) + 1) * 64) {
     const std::uint64_t rest = set.words[from / 64] >> (from % 64);
     if (rest != 0) {
       return from + lowest_bit(rest);
@@ -8983,8 +9170,11 @@ constexpr byte_range take_range(byte_set &set) {
     remove(set, other_case);
   }
   const unsigned char bits = has_both ? case_bit : 0;
-  return {bits, static_cast<unsigned char>(low | bits),
-          static_cast<unsigned char>(high | bits)};
+  return {
+      bits,
+      static_cast<unsigned char>(low | bits),
+      static_cast<unsigned char>(high | bits),
+  };
 }
 
 /// A set as kinds of bytes and ranges. More than three ranges are too many.
@@ -9116,7 +9306,11 @@ struct packed_text {
   bool folds;
 
   constexpr int pack_size() const {
-    return count >= 8 ? 8 : count >= 4 ? 4 : count >= 2 ? 2 : 1;
+    int size = 1;
+    while (size < 8 && 2 * size <= count) {
+      size *= 2;
+    }
+    return size;
   }
 
   constexpr int pack_count() const {
@@ -9125,8 +9319,11 @@ struct packed_text {
 
   constexpr letter_pack get(int pack) const {
     const int last = count - pack_size();
-    letter_pack all{pack * pack_size() < last ? pack * pack_size() : last, 0,
-                    0};
+    letter_pack all{
+        pack * pack_size() < last ? pack * pack_size() : last,
+        0,
+        0,
+    };
     for (int i = pack_size() - 1; i >= 0; --i) {
       const char32_t c = letters[all.offset + i];
       const char32_t bit = folds && other_case(c) != c ? case_bit : 0;
@@ -9265,7 +9462,10 @@ template <typename Text> struct scanner {
 
   /// Whether this is the end, or a last line ends here.
   bool is_at_last_line_end(iterator here) const {
-    return here == text.end || (code_of(*here) == U'\n' && ++here == text.end);
+    if (here != text.end && code_of(*here) == U'\n') {
+      ++here;
+    }
+    return here == text.end;
   }
 
 private:
@@ -9650,7 +9850,7 @@ private:
 
   template <int I> NOTRE_PART bool run(spot &at) const {
     if constexpr (I < 0) {
-      return leave<~I>(at);
+      return leave<marked(I)>(at);
     } else if constexpr (plans.at[I].how == way::several) {
       return run_inside<I>(at);
     } else {
@@ -9876,9 +10076,10 @@ namespace notre::detail {
 /// How many of 1,000 characters of an English text are the one. This only has
 /// to be good enough to choose between them.
 constexpr int frequency_of(char32_t c) {
-  constexpr unsigned char letters[]{65, 12, 22, 35, 100, 18, 17, 50, 55,
-                                    1,  6,  32, 20, 56,  60, 14, 1,  48,
-                                    50, 73, 23, 8,  19,  1,  16, 1};
+  constexpr unsigned char letters[]{
+      65, 12, 22, 35, 100, 18, 17, 50, 55, 1,  6, 32, 20,
+      56, 60, 14, 1,  48,  50, 73, 23, 8,  19, 1, 16, 1,
+  };
   if (c >= U'a' && c <= U'z') {
     return letters[c - U'a'];
   }
@@ -9925,8 +10126,11 @@ constexpr byte_range range_around(const byte_set &set, unsigned char bits) {
   for (char32_t next = low; next < 256; next = find_byte(set, high + 1)) {
     high = find_byte(others, next) - 1;
   }
-  return {bits, static_cast<unsigned char>(low),
-          static_cast<unsigned char>(high)};
+  return {
+      bits,
+      static_cast<unsigned char>(low),
+      static_cast<unsigned char>(high),
+  };
 }
 
 /// The best range that has all of a set. It may have other bytes, too. For no
@@ -10139,7 +10343,7 @@ private:
     const int share = chance / 1000;
     return plan.size == 0
                ? chance
-               : hits[way] / 1000 * (4000 * share / (1000 + 3 * share));
+               : hits[way] / 1000 * (4000 * share / (1000 + (3 * share)));
   }
 };
 
@@ -10385,11 +10589,11 @@ go_back_over(const unsigned char *from, const unsigned char *first,
 }
 
 /// What the tests of some needles are like.
-enum class test_kind {
-  byte,   ///< each one is for one byte
-  letter, ///< or for a letter in both cases
-  range,  ///< or for a range
-  letters ///< or for a range of letters in both cases
+enum class test_kind : unsigned char {
+  byte,    ///< each one is for one byte
+  letter,  ///< or for a letter in both cases
+  range,   ///< or for a range
+  letters, ///< or for a range of letters in both cases
 };
 
 constexpr test_kind kind_of(const needle_plan &plan) {
@@ -10420,9 +10624,8 @@ struct NOTRE_PER_PROCESSOR needle_set {
 
   /// How many bytes a test has: the lowest one that is right, for ranges also
   /// how much higher the last one is, and then which bits are set first.
-  static constexpr int bytes_of_test = Kind == test_kind::letters ? 3
-                                       : Kind == test_kind::range ? 2
-                                                                  : 1;
+  static constexpr int bytes_of_test = 1 + (Kind == test_kind::range ? 1 : 0) +
+                                       (Kind == test_kind::letters ? 2 : 0);
 
   /// Where the offsets are, with the largest one behind them.
   static constexpr int offsets = bytes_of_test * tests;
@@ -10729,7 +10932,8 @@ private:
 
   NOTRE_PART bool search_from_needles(spot &at, iterator &start) const {
     constexpr needle_set<needles.count, needles.size, kind_of(needles)> wanted{
-        needles};
+        needles,
+    };
     constexpr int loop = needles.front.loop;
     constexpr int least = needles.front.size.least +
                           (loop == none ? 0 : plans.at[loop].size.least);
@@ -10818,10 +11022,10 @@ namespace notre {
 namespace detail {
 
 /// What a call looks for.
-enum class goal {
+enum class goal : unsigned char {
   match,       ///< whether the pattern matches the whole subject
   starts_with, ///< a match that begins where the search begins
-  search       ///< the first match from there on
+  search,      ///< the first match from there on
 };
 
 /// Whether a ^ also matches behind the ends of lines.
@@ -10892,8 +11096,11 @@ constexpr Result make_result(const group_state<It> &whole,
   } else {
     group_list<ResultIterator, Groups> all{};
     for (int i = 0; i < Groups; ++i) {
-      all.groups[i] = {inside.groups[i].begin, inside.groups[i].end,
-                       inside.groups[i].is_set};
+      all.groups[i] = {
+          inside.groups[i].begin,
+          inside.groups[i].end,
+          inside.groups[i].is_set,
+      };
     }
     return Result(captured_text<ResultIterator>({whole.begin, whole.end, 1}),
                   all);
@@ -10947,8 +11154,11 @@ constexpr auto find_with_machine(const subject<It, End> &text,
   using result = return_type<ResultIterator, RE>;
   group_state<It> whole{};
   group_list<It, pattern::table.count.groups> groups{};
-  const options how{get_mode(flags(Modifier())), What == goal::match,
-                    not_empty};
+  const options how{
+      get_mode(flags(Modifier())),
+      What == goal::match,
+      not_empty,
+  };
   if (run_machine<caller>(pattern::table.view(), text, how,
                           What == goal::search, whole, groups.groups)) {
     return make_result<ResultIterator, result>(whole, groups);
@@ -11112,8 +11322,9 @@ struct search_state {
   constexpr NOTRE_FORCE_INLINE search_state(BeginIterator begin,
                                             EndIterator last) noexcept
       : orig_begin{begin}, current{begin}, end{last},
-        current_match{RE::template exec_with_result_iterator<ResultIterator>(
-            begin, last)} {}
+        current_match{
+            RE::template exec_with_result_iterator<ResultIterator>(begin, last),
+        } {}
 
   constexpr NOTRE_FORCE_INLINE void find_next(bool is_behind_empty) noexcept {
     current_match = RE::template next<ResultIterator>(orig_begin, current, end,
@@ -11564,7 +11775,8 @@ struct regular_expression {
   template <typename Range>
   static constexpr NOTRE_FORCE_INLINE auto multi_exec(Range &&range) noexcept {
     return multi_subject_range<Range, regular_expression>{
-        std::forward<Range>(range)};
+        std::forward<Range>(range),
+    };
   }
 
   // Every pattern can do what the functions with these names do, whatever its

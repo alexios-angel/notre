@@ -24,19 +24,22 @@ inline constexpr int longest = INT_MAX;
 
 /// A row of two is as long as both. Sums that are too large stay at the limit.
 constexpr length operator+(length one, length other) {
-  return {one.least > longest - other.least ? longest : one.least + other.least,
-          one.most == none || other.most == none ||
-                  one.most > longest - other.most
-              ? none
-              : one.most + other.most};
+  return {
+      one.least > longest - other.least ? longest : one.least + other.least,
+      one.most == none || other.most == none || one.most > longest - other.most
+          ? none
+          : one.most + other.most,
+  };
 }
 
 /// One of two is as short as the shorter one and as long as the longer one.
 constexpr length operator|(length one, length other) {
-  return {one.least < other.least ? one.least : other.least,
-          one.most == none || other.most == none ? none
-          : one.most > other.most                ? one.most
-                                                 : other.most};
+  const bool is_endless = one.most == none || other.most == none;
+  const int longer = one.most > other.most ? one.most : other.most;
+  return {
+      one.least < other.least ? one.least : other.least,
+      is_endless ? none : longer,
+  };
 }
 
 /// The length of low to high rounds.
@@ -94,7 +97,7 @@ private:
     }
   }
 
-  constexpr length measure_row(int first) {
+  constexpr length measure_row(int first) const {
     length all = no_length;
     for (int i = first; i >= 0; i = pattern.nodes[i].next) {
       all = all + lengths[i];

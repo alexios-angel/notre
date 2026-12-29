@@ -35,7 +35,8 @@ constexpr std::string_view label_of(part kind) {
       {part::line_begin, "anchor ^ (line begin)"},
       {part::line_end, "anchor $ (line end)"},
       {part::define, "define (?(DEFINE)...)"},
-      {part::reset, "match reset \\K"}};
+      {part::reset, "match reset \\K"},
+  };
   for (const auto &one : all) {
     if (one.kind == kind) {
       return one.label;
@@ -54,14 +55,14 @@ struct tree_writer {
   constexpr void write() {
     const int root = code.count.nodes - 1;
     // A link that is less than 0 leads out of a part: ~i is the end of part i.
-    for (int i = root; i != ~root;) {
+    for (int i = root; i != marked(root);) {
       if (i >= 0) {
         put_line(i);
         depth += has_line(i) ? 1 : 0;
         i = code.nodes[i].first;
       } else {
-        depth -= has_line(~i) ? 1 : 0;
-        i = code.nodes[~i].next;
+        depth -= has_line(marked(i)) ? 1 : 0;
+        i = code.nodes[marked(i)].next;
       }
     }
   }
@@ -113,31 +114,44 @@ private:
     const node &me = code.nodes[i];
     switch (me.kind) {
     case part::text:
-      return put_text(me);
+      put_text(me);
+      return;
     case part::one_of:
-      return put_set(code.sets[me.a]);
+      put_set(code.sets[me.a]);
+      return;
     case part::loop:
-      return put_loop(me);
+      put_loop(me);
+      return;
     case part::branch:
     case part::group:
-      return put_row(i);
+      put_row(i);
+      return;
     case part::look:
-      return put_look((me.traits & behind) != 0, (me.traits & negative) != 0);
+      put_look((me.traits & behind) != 0, (me.traits & negative) != 0);
+      return;
     case part::word_edge:
-      return out.put(me.traits == negative ? "not a word boundary \\B"
-                                           : "word boundary \\b");
+      out.put(me.traits == negative ? "not a word boundary \\B"
+                                    : "word boundary \\b");
+      return;
     case part::again:
     case part::call:
     case part::test:
-      return put_reference(me);
+      put_reference(me);
+      return;
     case part::callout:
-      return me.b == none ? out.put_all("callout (?C", me.a, ")")
-                          : put_name("callout (?C'", me.b, "')");
+      if (me.b == none) {
+        out.put_all("callout (?C", me.a, ")");
+      } else {
+        put_name("callout (?C'", me.b, "')");
+      }
+      return;
     case part::mode:
-      return out.put_all(me.a > 0 ? "mode switch (?" : "mode switch (?-",
-                         static_cast<char>(me.a > 0 ? me.a : -me.a), ")");
+      out.put_all(me.a > 0 ? "mode switch (?" : "mode switch (?-",
+                  static_cast<char>(me.a > 0 ? me.a : -me.a), ")");
+      return;
     default:
-      return out.put(label_of(me.kind));
+      out.put(label_of(me.kind));
+      return;
     }
   }
 
@@ -146,17 +160,20 @@ private:
   /// Writes a character so that one can read it, also between such quotes.
   constexpr void put_character(char32_t c, char quote) {
     constexpr std::string_view letters = "ntrfv0\\";
-    constexpr char32_t characters[]{U'\n', U'\t', U'\r', U'\f',
-                                    U'\v', U'\0', U'\\'};
+    constexpr char32_t characters[]{
+        U'\n', U'\t', U'\r', U'\f', U'\v', U'\0', U'\\',
+    };
     for (size_t i = 0; i < letters.size(); ++i) {
       if (characters[i] == c) {
-        return out.put_all('\\', letters[i]);
+        out.put_all('\\', letters[i]);
+        return;
       }
     }
     if (c < U' ' || c > U'~') {
       out.put("\\x{");
       out.put(c, 16);
-      return out.put('}');
+      out.put('}');
+      return;
     }
     if (c == static_cast<char32_t>(quote)) {
       out.put('\\');
@@ -166,7 +183,8 @@ private:
 
   constexpr void put_text(const node &me) {
     if (me.b == 0) {
-      return out.put("empty");
+      out.put("empty");
+      return;
     }
     const char quote = me.b == 1 ? '\'' : '"';
     out.put_all(me.b == 1 ? "character " : "string ", quote);
@@ -180,31 +198,35 @@ private:
     if (set.bare) {
       set_item only = code.items[set.first];
       only.negative = set.negative;
-      return put_item(only);
+      put_item(only);
+      return;
     }
     out.put(set.negative ? "negated set [^...]" : "set [...]");
     for (int i = 0; i < set.count; ++i) {
       out.put('\n');
-      put_spaces(2 * depth + 2);
+      put_spaces((2 * depth) + 2);
       put_item(code.items[set.first + i]);
     }
   }
 
   constexpr void put_item(const set_item &item) {
     if (item.kind == item_kind::escape) {
-      return put_escape(item.low, item.negative);
+      put_escape(item.low, item.negative);
+      return;
     }
     if (item.kind == item_kind::posix) {
       const auto which = static_cast<char_class>(item.low);
-      return out.put_all(item.negative ? "[:^" : "[:", name_of_class(which),
-                         ":]");
+      out.put_all(item.negative ? "[:^" : "[:", name_of_class(which), ":]");
+      return;
     }
     if (item.kind == item_kind::property) {
-      return put_name(item.negative ? "\\P{" : "\\p{",
-                      static_cast<int>(item.low), "}");
+      put_name(item.negative ? "\\P{" : "\\p{", static_cast<int>(item.low),
+               "}");
+      return;
     }
     if (item.negative) {
-      return out.put("\\N (not a line end)");
+      out.put("\\N (not a line end)");
+      return;
     }
     out.put(item.low == item.high ? "character '" : "range '");
     put_character(item.low, '\'');
@@ -226,8 +248,10 @@ private:
 
   /// Writes \d and its like, which are the first classes.
   constexpr void put_escape(char32_t which, bool is_negative) {
-    constexpr std::string_view meanings[]{"digit", "word character", "space",
-                                          "horizontal space", "vertical space"};
+    constexpr std::string_view meanings[]{
+        "digit",          "word character", "space", "horizontal space",
+        "vertical space",
+    };
     out.put_all('\\', (is_negative ? "DWSHV" : "dwshv")[which],
                 is_negative ? " (not a " : " (a ", meanings[which], ")");
   }
@@ -246,9 +270,11 @@ private:
     } else {
       out.put_all("{", me.a, ",", me.b, "}");
     }
-    out.put((me.traits & lazy) != 0         ? " lazy"
-            : (me.traits & possessive) != 0 ? " possessive"
-                                            : " greedy");
+    if ((me.traits & lazy) != 0) {
+      out.put(" lazy");
+    } else {
+      out.put((me.traits & possessive) != 0 ? " possessive" : " greedy");
+    }
   }
 
   constexpr void put_row(int i) {
@@ -285,22 +311,38 @@ private:
     const bool is_named = (me.traits & by_name) != 0;
     const int name = is_named ? code.nodes[me.b].b : none;
     if (me.kind == part::again) {
-      return is_named ? put_name("back-reference \\k<", name, ">")
-                      : out.put_all("back-reference \\", me.a);
+      if (is_named) {
+        put_name("back-reference \\k<", name, ">");
+      } else {
+        out.put_all("back-reference \\", me.a);
+      }
+      return;
     }
     if (me.kind == part::call) {
-      return is_named ? put_name("subroutine (?&", name, ")")
-                      : out.put_all("subroutine (?", me.a, ")");
+      if (is_named) {
+        put_name("subroutine (?&", name, ")");
+      } else {
+        out.put_all("subroutine (?", me.a, ")");
+      }
+      return;
     }
     if (me.a == none) {
-      return out.put("conditional on a look");
+      out.put("conditional on a look");
+      return;
     }
     if ((me.traits & in_call) != 0) {
-      return me.a == 0 ? out.put("conditional on a call")
-                       : out.put_all("conditional on a call of #", me.a);
+      if (me.a == 0) {
+        out.put("conditional on a call");
+      } else {
+        out.put_all("conditional on a call of #", me.a);
+      }
+      return;
     }
-    return is_named ? put_name("conditional on capture <", name, ">")
-                    : out.put_all("conditional on capture #", me.a);
+    if (is_named) {
+      put_name("conditional on capture <", name, ">");
+    } else {
+      out.put_all("conditional on capture #", me.a);
+    }
   }
 };
 

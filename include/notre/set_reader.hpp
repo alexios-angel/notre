@@ -52,7 +52,7 @@ constexpr set_item read_property(cursor &in, parts &out, bool negative) {
     while (is_ignored(in.peek())) {
       ++in.at;
     }
-    negative ^= in.take(U'^');
+    negative = in.take(U'^') != negative;
     for (; is_in_property(in.peek()); ++in.at) {
       out.add_unit(in.peek());
     }
@@ -65,8 +65,12 @@ constexpr set_item read_property(cursor &in, parts &out, bool negative) {
     in.fail("a property needs a name");
   }
   out.add_unit(U'\0');
-  return {item_kind::property, negative, static_cast<char32_t>(first),
-          static_cast<char32_t>(begin)};
+  return {
+      item_kind::property,
+      negative,
+      static_cast<char32_t>(first),
+      static_cast<char32_t>(begin),
+  };
 }
 
 /// Whether [: has its :], so that it is more than a bracket. As in PCRE2, the

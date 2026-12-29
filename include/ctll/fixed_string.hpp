@@ -23,7 +23,7 @@ namespace detail {
 
 /// Whether text of this type is in UTF-8.
 template <typename CharT> inline constexpr bool is_utf8 = false;
-#if defined(__cpp_char8_t)
+#ifdef __cpp_char8_t
 template <> inline constexpr bool is_utf8<char8_t> = true;
 #endif
 #ifdef NOTRE_STRING_IS_UTF8
@@ -338,7 +338,7 @@ CTLL_EXPORT template <typename Traits, size_t N>
 std::basic_ostream<char, Traits> &
 operator<<(std::basic_ostream<char, Traits> &stream,
            const fixed_string<N> &text) {
-  char all[4 * N + 1]{};
+  char all[(4 * N) + 1]{};
   char *end = all;
   for (const char32_t character : text) {
     end = detail::encode_utf8(character, end);

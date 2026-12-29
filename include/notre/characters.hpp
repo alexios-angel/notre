@@ -29,7 +29,7 @@ enum class char_class : unsigned char {
   print,
   punct,
   upper,
-  xdigit
+  xdigit,
 };
 
 /// All characters from the first to the last one.
@@ -44,6 +44,22 @@ struct class_ranges {
   code_range ranges[9];
 };
 
+/// All spaces but those that end a line.
+inline constexpr class_ranges horizontal_spaces{
+    9,
+    {
+        {0x09, 0x09},
+        {0x20, 0x20},
+        {0xA0, 0xA0},
+        {0x1680, 0x1680},
+        {0x180E, 0x180E},
+        {0x2000, 0x200A},
+        {0x202F, 0x202F},
+        {0x205F, 0x205F},
+        {0x3000, 0x3000},
+    },
+};
+
 /// Gives the characters of a class.
 NOTRE_PER_PROCESSOR constexpr class_ranges ranges_of(char_class which) {
   switch (which) {
@@ -54,16 +70,7 @@ NOTRE_PER_PROCESSOR constexpr class_ranges ranges_of(char_class which) {
   case char_class::space:
     return {2, {{0x09, 0x0D}, {U' ', U' '}}};
   case char_class::horizontal:
-    return {9,
-            {{0x09, 0x09},
-             {0x20, 0x20},
-             {0xA0, 0xA0},
-             {0x1680, 0x1680},
-             {0x180E, 0x180E},
-             {0x2000, 0x200A},
-             {0x202F, 0x202F},
-             {0x205F, 0x205F},
-             {0x3000, 0x3000}}};
+    return horizontal_spaces;
   case char_class::vertical:
     return {3, {{0x0A, 0x0D}, {0x85, 0x85}, {0x2028, 0x2029}}};
   case char_class::alnum:
@@ -106,7 +113,8 @@ inline constexpr posix_class posix_classes[]{
     {"graph", char_class::graph}, {"lower", char_class::lower},
     {"print", char_class::print}, {"punct", char_class::punct},
     {"space", char_class::space}, {"upper", char_class::upper},
-    {"word", char_class::word},   {"xdigit", char_class::xdigit}};
+    {"word", char_class::word},   {"xdigit", char_class::xdigit},
+};
 
 /// A set of the characters below 256, as bits.
 struct byte_set {

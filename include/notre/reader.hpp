@@ -62,37 +62,51 @@ private:
   constexpr void step(char32_t c) {
     switch (c) {
     case U'(':
-      return read_parenthesis();
+      read_parenthesis();
+      return;
     case U')':
-      return close();
+      close();
+      return;
     case U'|':
-      return read_bar();
+      read_bar();
+      return;
     case U'[':
-      return out.add(part::one_of, read_set(in, out));
+      out.add(part::one_of, read_set(in, out));
+      return;
     case U'\\':
-      return read_escape();
+      read_escape();
+      return;
     case U'.':
-      return out.add(part::dot);
+      out.add(part::dot);
+      return;
     case U'^':
-      return out.add(part::line_begin);
+      out.add(part::line_begin);
+      return;
     case U'$':
-      return out.add(part::line_end);
+      out.add(part::line_end);
+      return;
     case U'*':
-      return repeat(0, none);
+      repeat(0, none);
+      return;
     case U'+':
-      return repeat(1, none);
+      repeat(1, none);
+      return;
     case U'?':
-      return repeat(0, 1);
+      repeat(0, 1);
+      return;
     case U'{':
-      return read_brace();
+      read_brace();
+      return;
     default:
-      return out.add_text(c);
+      out.add_text(c);
+      return;
     }
   }
 
   constexpr void close() {
     if (out.depth == 1) {
-      return in.fail("this ) has no (", 1);
+      in.fail("this ) has no (", 1);
+      return;
     }
     out.end();
   }
@@ -101,7 +115,8 @@ private:
     const open_group &here = out.top();
     if (here.kind == part::define ||
         (here.kind == part::test && here.bars > 0)) {
-      return in.fail("this group has too many branches", 1);
+      in.fail("this group has too many branches", 1);
+      return;
     }
     out.next_branch();
   }
@@ -110,7 +125,10 @@ private:
 
   constexpr void repeat(int low, int high) {
     skip_nothing();
-    int how = in.take(U'?') ? lazy : in.take(U'+') ? possessive : 0;
+    int how = in.take(U'?') ? lazy : 0;
+    if (how == 0 && in.take(U'+')) {
+      how = possessive;
+    }
     if ((out.mode & takes_few) != 0 && how != possessive) {
       how ^= lazy;
     }
@@ -140,44 +158,73 @@ private:
 
   // What begins with a backslash
 
+  /// Adds the place that an escape stands for, if it stands for one.
+  constexpr bool add_place(char32_t letter) {
+    switch (letter) {
+    case U'A':
+      out.add(part::subject_begin);
+      return true;
+    case U'z':
+      out.add(part::subject_end);
+      return true;
+    case U'Z':
+      out.add(part::last_line_end);
+      return true;
+    case U'G':
+      out.add(part::search_begin);
+      return true;
+    case U'b':
+      out.add(part::word_edge);
+      return true;
+    case U'B':
+      out.add(part::word_edge, none, none, negative);
+      return true;
+    default:
+      return false;
+    }
+  }
+
   constexpr void read_escape() {
     if (in.ended()) {
-      return in.fail("something is missing behind the \\");
+      in.fail("something is missing behind the \\");
+      return;
     }
     const char32_t letter = in.text[in.at++];
     set_item found{};
     if (find_class(letter, found)) {
-      return out.add_bare_set(found);
+      out.add_bare_set(found);
+      return;
+    }
+    if (add_place(letter)) {
+      return;
     }
     switch (letter) {
-    case U'A':
-      return out.add(part::subject_begin);
-    case U'z':
-      return out.add(part::subject_end);
-    case U'Z':
-      return out.add(part::last_line_end);
-    case U'G':
-      return out.add(part::search_begin);
-    case U'b':
-      return out.add(part::word_edge);
-    case U'B':
-      return out.add(part::word_edge, none, none, negative);
     case U'K':
-      return out.looks > 0 ? in.fail("\\K can't be inside of a look", 1)
-                           : out.add(part::reset);
+      if (out.looks > 0) {
+        in.fail("\\K can't be inside of a look", 1);
+      } else {
+        out.add(part::reset);
+      }
+      return;
     case U'N':
-      return read_n();
+      read_n();
+      return;
     case U'X':
-      return add_grapheme();
+      add_grapheme();
+      return;
     case U'p':
     case U'P':
-      return out.add_bare_set(read_property(in, out, letter == U'P'));
+      out.add_bare_set(read_property(in, out, letter == U'P'));
+      return;
     case U'g':
-      return read_g();
+      read_g();
+      return;
     case U'k':
-      return read_k();
+      read_k();
+      return;
     default:
-      return read_plain_escape(letter);
+      read_plain_escape(letter);
+      return;
     }
   }
 
@@ -187,7 +234,8 @@ private:
     int low = 0;
     int high = 0;
     if (!counts.take(U'{') || read_counts(counts, low, high)) {
-      return out.add_bare_set({item_kind::range, true, U'\n', U'\n'});
+      out.add_bare_set({item_kind::range, true, U'\n', U'\n'});
+      return;
     }
     ++in.at;
     skip_spaces(in);
@@ -206,7 +254,8 @@ private:
       const int begin = --in.at;
       const int number = read_number(in);
       if (number < 10 || letter >= U'8' || number <= out.newest) {
-        return refer(part::again, number, none);
+        refer(part::again, number, none);
+        return;
       }
       in.at = begin + 1;
     }
@@ -218,8 +267,12 @@ private:
     const int name = out.add_unit(U'M');
     out.add_unit(U'\0');
     out.begin(part::atomic);
-    const set_item mark{item_kind::property, true, static_cast<char32_t>(name),
-                        0};
+    const set_item mark{
+        item_kind::property,
+        true,
+        static_cast<char32_t>(name),
+        0,
+    };
     out.add_bare_set(mark);
     out.add_bare_set({mark.kind, false, mark.low, mark.high});
     out.repeat(0, none, 0);
@@ -230,7 +283,7 @@ private:
 /// A pattern that was read, in arrays that are large enough for every pattern
 /// up to this size.
 template <int Size> struct reading {
-  node nodes[2 * Size + 8];
+  node nodes[(2 * Size) + 8];
   char32_t units[Size + 8];
   set_item items[Size + 8];
   char_set sets[Size + 8];
@@ -252,16 +305,20 @@ template <int Size> struct workshop {
   known_name names[Size + 8]{};
 
   constexpr builder begin(bool fills) {
-    const parts arrays{result.nodes, result.units,  result.items,
-                       result.sets,  result.groups, {}};
-    return {arrays, open, references, names, 0,     Size + 8, 0,
-            0,      0,    false,      false, fills, false,    0};
+    const parts arrays{
+        result.nodes, result.units,  result.items,
+        result.sets,  result.groups, {},
+    };
+    return {
+        arrays, open, references, names, 0,     Size + 8, 0,
+        0,      0,    false,      false, fills, false,    0,
+    };
   }
 
   constexpr void end(const builder &out) {
     result.count = out.count;
     if (result.problem == none && out.goes_back) {
-      measure_ways_back<2 * Size + 8>(out);
+      measure_ways_back<(2 * Size) + 8>(out);
     }
   }
 };

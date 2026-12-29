@@ -49,7 +49,7 @@ constexpr auto make_text(std::integer_sequence<int, Is...>) {
   } else if constexpr (sizeof...(Is) == 1) {
     return character<small_unit<P.units[First]>()>{};
   } else {
-    return string<small_unit<P.units[First + Step * Is]>()...>{};
+    return string<small_unit<P.units[First + (Step * Is)]>()...>{};
   }
 }
 

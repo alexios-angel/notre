@@ -192,7 +192,7 @@ private:
 
   template <int I> NOTRE_PART bool run(spot &at) const {
     if constexpr (I < 0) {
-      return leave<~I>(at);
+      return leave<marked(I)>(at);
     } else if constexpr (plans.at[I].how == way::several) {
       return run_inside<I>(at);
     } else {

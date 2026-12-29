@@ -122,8 +122,8 @@ constexpr bool has_part(const program &code, part kind) {
 
 /// The part that comes behind a part, or behind one that it ends.
 constexpr int find_next(const node *nodes, int i) {
-  while (nodes[i].next < 0 && nodes[i].next != ~i) {
-    i = ~nodes[i].next;
+  while (nodes[i].next < 0 && nodes[i].next != marked(i)) {
+    i = marked(nodes[i].next);
   }
   return nodes[i].next;
 }

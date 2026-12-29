@@ -14,7 +14,7 @@ enum class way : unsigned char {
   first,   ///< inside there are several ways, but only the first one that
            ///< gets to its end counts
   several, ///< when something fails behind it, another way may be right
-  unknown  ///< only the machine can match it
+  unknown, ///< only the machine can match it
 };
 
 /// What is known about a part.
@@ -31,8 +31,9 @@ struct part_plan {
   constexpr bool can_be_empty() const { return size.least == 0; }
 };
 
-inline constexpr part_plan nothing_yet{{},    {},    {},    no_length,
-                                       false, false, false, way::only};
+inline constexpr part_plan nothing_yet{
+    {}, {}, {}, no_length, false, false, false, way::only,
+};
 
 /// Whether the mode of a part has a bit. The mode of the call decides when
 /// the part says nothing.

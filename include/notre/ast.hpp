@@ -336,7 +336,8 @@ constexpr void add_group(builder &out, part kind, int a = none, int b = none,
 template <typename... Content>
 constexpr void add_loop(builder &out, size_t low, size_t high, int traits) {
   if (high != 0 && low > high) {
-    return add_type(out, reject());
+    add_type(out, reject());
+    return;
   }
   add_group<Content...>(out, part::branch);
   out.repeat(static_cast<int>(low), high == 0 ? none : static_cast<int>(high),

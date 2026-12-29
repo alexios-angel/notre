@@ -49,7 +49,7 @@ struct callout_key {
     }
     length = digits;
     for (size_t i = digits; i != 0; --i) {
-      content[i - 1] = static_cast<char>('0' + number % 10);
+      content[i - 1] = static_cast<char>('0' + (number % 10));
       number /= 10;
     }
   }

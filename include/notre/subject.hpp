@@ -76,7 +76,7 @@ template <typename It, typename End> constexpr bool is_row_of_bytes() {
   } else if constexpr (std::is_pointer_v<It>) {
     return std::is_convertible_v<It, const void *>;
   } else {
-#if defined(__cpp_lib_ranges)
+#ifdef __cpp_lib_ranges
     return std::contiguous_iterator<It>;
 #else
     return false;
@@ -87,7 +87,7 @@ template <typename It, typename End> constexpr bool is_row_of_bytes() {
 /// The address of a place in a text that lies in one piece. The end of a text
 /// has one too, but no character there.
 template <typename It> constexpr auto address_of(const It &at) noexcept {
-#if defined(__cpp_lib_ranges)
+#ifdef __cpp_lib_ranges
   if constexpr (std::contiguous_iterator<It>) {
     return std::to_address(at);
   } else {

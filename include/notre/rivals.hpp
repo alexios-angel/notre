@@ -124,7 +124,7 @@ private:
       if (end >= 0) {
         return;
       }
-      i = ~end;
+      i = marked(end);
       const node &outer = code.nodes[i];
       if (i == last || keeps_first_way(outer)) {
         all.is_through = true;

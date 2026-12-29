@@ -12,7 +12,7 @@
 namespace notre::detail {
 
 /// While compiling, C++17 can't get any more memory than the first elements.
-#if defined(__cpp_constexpr_dynamic_alloc)
+#ifdef __cpp_constexpr_dynamic_alloc
 #define NOTRE_CONSTEXPR_NEW constexpr
 inline constexpr int slots_at_first = 64;
 #else
@@ -50,7 +50,7 @@ public:
 
   /// Whether there may be so many elements.
   constexpr bool can_have(std::ptrdiff_t count) const {
-#if defined(__cpp_constexpr_dynamic_alloc)
+#ifdef __cpp_constexpr_dynamic_alloc
     return count >= 0;
 #else
     return count <= room || !is_constant_evaluated();

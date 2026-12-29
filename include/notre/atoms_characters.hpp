@@ -13,9 +13,14 @@ namespace notre {
 template <auto A, auto B> struct char_range {
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &how) noexcept {
-    return detail::is_in_item({detail::item_kind::range, false,
-                               detail::code_of(A), detail::code_of(B)},
-                              detail::code_of(c), how.case_insensitive);
+    return detail::is_in_item(
+        {
+            detail::item_kind::range,
+            false,
+            detail::code_of(A),
+            detail::code_of(B),
+        },
+        detail::code_of(c), how.case_insensitive);
   }
 };
 

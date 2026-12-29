@@ -38,7 +38,7 @@ enum class part : unsigned char {
   reset,         ///< the match begins here
   callout,       ///< number a, or a name of a units that begins at unit b
   back,          ///< goes a to b characters back, the longest way first
-  mode           ///< the option with the letter a is on from here on, or off
+  mode,          ///< the option with the letter a is on from here on, or off
                  ///< if that is the letter -a
 };
 
@@ -51,7 +51,7 @@ enum trait : unsigned char {
   simple = 16,    ///< a loop over one part that is always one character
   filled = 32,    ///< a loop that takes no empty round, as CTRE's types want it
   by_name = 64,   ///< the pattern names the group, and not its number
-  in_call = 128   ///< a test asks whether group a is being called, or with 0
+  in_call = 128,  ///< a test asks whether group a is being called, or with 0
                   ///< whether any group is
 };
 
@@ -63,7 +63,7 @@ enum mode_bit : unsigned char {
   lines = 4,      ///< ^ and $ find the begin and the end of lines
   no_lines = 8,   ///< they don't
   dot_all = 16,   ///< a dot matches the end of a line
-  dot_line = 32   ///< it doesn't
+  dot_line = 32,  ///< it doesn't
 };
 
 /// There is no such number, no name, or no limit.
@@ -76,8 +76,9 @@ struct node {
   unsigned char mode;
   int a;
   int b;
-  int first; ///< the first part inside, or ~itself when there is none
-  int next;  ///< the part behind it, or ~the part around it when it is the last
+  int first; ///< the first part inside, or itself marked when there is none
+  int next;  ///< the part behind it, or the one around it marked, if it is the
+             ///< last
 };
 
 /// The part with the smallest number inside of a part. All from there on are
@@ -89,12 +90,17 @@ constexpr int first_inside(const node *nodes, int part) {
   return part;
 }
 
+/// A number with a mark, which is below zero. Marking it again takes the mark
+/// away. What it means depends on the place: node::next has it on the part
+/// whose end comes next.
+constexpr int marked(int number) { return -1 - number; }
+
 /// The part around a part. For the whole pattern that is itself.
 constexpr int part_around(const node *nodes, int part) {
   while (nodes[part].next >= 0) {
     part = nodes[part].next;
   }
-  return ~nodes[part].next;
+  return marked(nodes[part].next);
 }
 
 /// What an item of a set is.
@@ -104,7 +110,7 @@ enum class item_kind : unsigned char {
   posix,    ///< [:digit:] and its like: low is the class
   property, ///< \p{...}: unit low begins its name, high is its place in the
             ///< text, and has() knows it
-  type      ///< a type that somebody wrote, and has() knows it
+  type,     ///< a type that somebody wrote, and has() knows it
 };
 
 /// A part of a set.

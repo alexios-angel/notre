@@ -32,7 +32,7 @@ constexpr bool is_same_name(const char32_t *one, const char32_t *other) {
 /// What options change beyond the bits of mode_bit. No part has to know it.
 enum reader_mode : unsigned short {
   plain_groups = 0x100, ///< (...) has no number, as if it were (?:...)
-  takes_few = 0x200     ///< a+ is lazy, and a+? isn't
+  takes_few = 0x200,    ///< a+ is lazy, and a+? isn't
 };
 
 /// The letter of an option: what it switches on, and what that switches off.
@@ -45,14 +45,16 @@ struct mode_letter {
 
 /// The last three change nothing here: classes such as \d know only ASCII, and
 /// so does (?i), and no two groups can have the same name.
-inline constexpr mode_letter mode_letters[]{{U'i', folds, keeps_case},
-                                            {U'm', lines, no_lines},
-                                            {U's', dot_all, dot_line},
-                                            {U'n', plain_groups, 0},
-                                            {U'U', takes_few, 0},
-                                            {U'a', 0, 0},
-                                            {U'r', 0, 0},
-                                            {U'J', 0, 0}};
+inline constexpr mode_letter mode_letters[]{
+    {U'i', folds, keeps_case},
+    {U'm', lines, no_lines},
+    {U's', dot_all, dot_line},
+    {U'n', plain_groups, 0},
+    {U'U', takes_few, 0},
+    {U'a', 0, 0},
+    {U'r', 0, 0},
+    {U'J', 0, 0},
+};
 
 /// A part that names a group, which may come later.
 struct reference {
@@ -124,18 +126,20 @@ struct builder : parts {
   bool ends_with_place; ///< the last part is about its place, outside a group
   unsigned short mode;  ///< what (?i) and its like have changed
 
-  constexpr open_group &top() { return open[depth - 1]; }
+  constexpr open_group &top() const { return open[depth - 1]; }
 
   /// Makes a part and gives its number.
   constexpr int make(part kind, int a = none, int b = none, int traits = 0) {
     const int me = count.nodes++;
-    nodes[me] = {kind,
-                 static_cast<unsigned char>(traits),
-                 static_cast<unsigned char>(mode),
-                 a,
-                 b,
-                 ~me,
-                 ~me};
+    nodes[me] = {
+        kind,
+        static_cast<unsigned char>(traits),
+        static_cast<unsigned char>(mode),
+        a,
+        b,
+        marked(me),
+        marked(me),
+    };
     return me;
   }
 
@@ -145,7 +149,7 @@ struct builder : parts {
     const int me = make(kind, a, b, traits);
     if (inside.first != none) {
       nodes[me].first = inside.first;
-      nodes[inside.last].next = ~me;
+      nodes[inside.last].next = marked(me);
     }
     return me;
   }
@@ -235,11 +239,13 @@ struct builder : parts {
     if (depth > 0) {
       settle();
     }
-    open[depth++] = {kind,    static_cast<unsigned char>(traits),
-                     mode,    a,
-                     b,       0,
-                     0,       nothing,
-                     nothing, nothing};
+    open[depth++] = {
+        kind,    static_cast<unsigned char>(traits),
+        mode,    a,
+        b,       0,
+        0,       nothing,
+        nothing, nothing,
+    };
     looks += kind == part::look ? 1 : 0;
     if (kind == part::group) {
       newest = a;
@@ -306,7 +312,7 @@ struct builder : parts {
       }
       const bool may_be_all =
           who.kind == part::call || (who.traits & in_call) != 0;
-      if (!has_group(who.a) && !(may_be_all && who.a == 0)) {
+      if (!has_group(who.a) && (!may_be_all || who.a != 0)) {
         return i;
       }
       who.b = groups[who.a];
@@ -333,7 +339,7 @@ struct builder : parts {
   constexpr known_name &find_name(int name) {
     unsigned place = 0;
     for (const char32_t *at = units + name; *at != U'\0'; ++at) {
-      place = place * 31 + *at;
+      place = (place * 31) + *at;
     }
     const auto size = static_cast<unsigned>(most_names);
     for (place %= size; names[place].number != 0; place = (place + 1) % size) {
@@ -370,8 +376,9 @@ private:
   }
 
   constexpr void switch_mode(const mode_letter &one, bool on) {
-    const int others = mode & ~(one.on | one.off);
-    mode = static_cast<unsigned short>(others | (on ? one.on : one.off));
+    const unsigned both = one.on | one.off;
+    const unsigned chosen = on ? one.on : one.off;
+    mode = static_cast<unsigned short>((mode & ~both) | chosen);
     if (one.off != 0) { // The parts that come next have to know it, too.
       const int letter = static_cast<int>(one.letter);
       add_fixed(part::mode, on ? letter : -letter, none);

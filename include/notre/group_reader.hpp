@@ -45,7 +45,8 @@ protected:
   constexpr void read_target(part kind, char32_t last) {
     const int number = read_group_number();
     if (number == none) {
-      return refer(kind, none, read_name(in, out, last));
+      refer(kind, none, read_name(in, out, last));
+      return;
     }
     need_end(in, last);
     refer(kind, number, none);
@@ -54,18 +55,22 @@ protected:
   /// \g{1} and \g1 are what a group has matched, \g<1> and \g'1' match again.
   constexpr void read_g() {
     if (in.take(U'<')) {
-      return read_target(part::call, U'>');
+      read_target(part::call, U'>');
+      return;
     }
     if (in.take(U'\'')) {
-      return read_target(part::call, U'\'');
+      read_target(part::call, U'\'');
+      return;
     }
     if (in.take(U'{')) {
       skip_spaces(in);
-      return read_target(part::again, U'}');
+      read_target(part::again, U'}');
+      return;
     }
     const int number = read_group_number();
     if (number == none) {
-      return in.fail("\\g needs the number or the name of a group");
+      in.fail("\\g needs the number or the name of a group");
+      return;
     }
     refer(part::again, number, none);
   }
@@ -73,67 +78,98 @@ protected:
   constexpr void read_k() {
     const char32_t first = in.peek();
     if (first != U'{' && first != U'<' && first != U'\'') {
-      return in.fail("\\k needs the name of a group");
+      in.fail("\\k needs the name of a group");
+      return;
     }
     ++in.at;
     if (first == U'{') {
       skip_spaces(in);
     }
-    const char32_t last = first == U'{' ? U'}' : first == U'<' ? U'>' : first;
-    refer(part::again, none, read_name(in, out, last));
+    const char32_t quote = first == U'<' ? U'>' : first;
+    refer(part::again, none, read_name(in, out, first == U'{' ? U'}' : quote));
   }
 
   // What begins with a parenthesis
 
+  /// Begins a group about which one character says everything.
+  constexpr bool begin_group(char32_t kind) {
+    switch (kind) {
+    case U':':
+      out.begin(part::branch);
+      return true;
+    case U'|':
+      out.begin(part::branch, out.newest, out.newest);
+      return true;
+    case U'>':
+      out.begin(part::atomic);
+      return true;
+    case U'=':
+      out.begin(part::look);
+      return true;
+    case U'!':
+      out.begin(part::look, none, none, negative);
+      return true;
+    default:
+      return false;
+    }
+  }
+
   constexpr void read_parenthesis() {
     if (in.peek() == U'*') {
-      return in.fail("notre has no verbs such as (*FAIL)");
+      in.fail("notre has no verbs such as (*FAIL)");
+      return;
     }
     if (!in.take(U'?')) {
-      return (out.mode & plain_groups) != 0
-                 ? out.begin(part::branch)
-                 : out.begin(part::group, out.newest + 1);
+      if ((out.mode & plain_groups) != 0) {
+        out.begin(part::branch);
+      } else {
+        out.begin(part::group, out.newest + 1);
+      }
+      return;
     }
     const char32_t kind = in.peek();
     ++in.at;
+    if (begin_group(kind)) {
+      return;
+    }
     switch (kind) {
-    case U':':
-      return out.begin(part::branch);
-    case U'|':
-      return out.begin(part::branch, out.newest, out.newest);
-    case U'>':
-      return out.begin(part::atomic);
-    case U'=':
-      return out.begin(part::look);
-    case U'!':
-      return out.begin(part::look, none, none, negative);
     case U'<':
-      return read_angle();
+      read_angle();
+      return;
     case U'\'':
-      return begin_named(U'\'');
+      begin_named(U'\'');
+      return;
     case U'P':
-      return read_python();
+      read_python();
+      return;
     case U'&':
-      return refer(part::call, none, read_name(in, out, U')'));
+      refer(part::call, none, read_name(in, out, U')'));
+      return;
     case U'R':
       in.need(U')', "(?R has to end here");
-      return refer(part::call, 0, none);
+      refer(part::call, 0, none);
+      return;
     case U'(':
-      return read_condition();
+      read_condition();
+      return;
     case U'C':
-      return read_callout();
+      read_callout();
+      return;
     default:
       --in.at;
-      return read_call_or_options();
+      read_call_or_options();
+      return;
     }
   }
 
   constexpr void read_angle() {
     if (in.take(U'=')) {
-      return out.begin(part::look, none, none, behind);
+      out.begin(part::look, none, none, behind);
+      return;
     }
     if (in.take(U'!')) {
-      return out.begin(part::look, none, none, behind | negative);
+      out.begin(part::look, none, none, behind | negative);
+      return;
     }
     begin_named(U'>');
   }
@@ -156,10 +192,12 @@ protected:
   /// (?P<name>...), (?P>name) and (?P=name) come from Python.
   constexpr void read_python() {
     if (in.take(U'<')) {
-      return begin_named(U'>');
+      begin_named(U'>');
+      return;
     }
     if (in.take(U'>')) {
-      return refer(part::call, none, read_name(in, out, U')'));
+      refer(part::call, none, read_name(in, out, U')'));
+      return;
     }
     in.need(U'=', "(?P needs <, > or = behind it");
     refer(part::again, none, read_name(in, out, U')'));
@@ -169,7 +207,8 @@ protected:
     const int number = read_group_number();
     if (number != none) {
       in.need(U')', "the number has to end here");
-      return refer(part::call, number, none);
+      refer(part::call, number, none);
+      return;
     }
     read_options();
   }
@@ -179,7 +218,8 @@ protected:
   constexpr void read_options() {
     if constexpr (reads_like_ctre) {
       if (in.peek() == U')') {
-        return in.fail("an option is missing here");
+        in.fail("an option is missing here");
+        return;
       }
     }
     const bool starts_anew = in.take(U'^');
@@ -192,7 +232,8 @@ protected:
       if (in.peek() == U'-' && on && !starts_anew) {
         on = false;
       } else if (!read_option(on)) {
-        return in.fail("there is no such group or option");
+        in.fail("there is no such group or option");
+        return;
       }
     }
     in.need(U')', "the ) behind the options is missing");

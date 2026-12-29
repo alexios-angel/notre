@@ -65,7 +65,11 @@ struct packed_text {
   bool folds;
 
   constexpr int pack_size() const {
-    return count >= 8 ? 8 : count >= 4 ? 4 : count >= 2 ? 2 : 1;
+    int size = 1;
+    while (size < 8 && 2 * size <= count) {
+      size *= 2;
+    }
+    return size;
   }
 
   constexpr int pack_count() const {
@@ -74,8 +78,11 @@ struct packed_text {
 
   constexpr letter_pack get(int pack) const {
     const int last = count - pack_size();
-    letter_pack all{pack * pack_size() < last ? pack * pack_size() : last, 0,
-                    0};
+    letter_pack all{
+        pack * pack_size() < last ? pack * pack_size() : last,
+        0,
+        0,
+    };
     for (int i = pack_size() - 1; i >= 0; --i) {
       const char32_t c = letters[all.offset + i];
       const char32_t bit = folds && other_case(c) != c ? case_bit : 0;
@@ -214,7 +221,10 @@ template <typename Text> struct scanner {
 
   /// Whether this is the end, or a last line ends here.
   bool is_at_last_line_end(iterator here) const {
-    return here == text.end || (code_of(*here) == U'\n' && ++here == text.end);
+    if (here != text.end && code_of(*here) == U'\n') {
+      ++here;
+    }
+    return here == text.end;
   }
 
 private:

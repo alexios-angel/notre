@@ -14,7 +14,7 @@
 
 namespace ctll {
 
-enum class decision { reject, accept, undecided };
+enum class decision : unsigned char { reject, accept, undecided };
 
 struct placeholder {};
 
@@ -52,7 +52,7 @@ struct parser {
 
     static constexpr bool is_correct = Decision == decision::accept;
 
-    constexpr inline CTLL_FORCE_INLINE operator bool() const noexcept {
+    constexpr CTLL_FORCE_INLINE operator bool() const noexcept {
       return is_correct;
     }
 
@@ -97,10 +97,8 @@ struct parser {
     }
   }
   template <size_t Pos> static constexpr auto get_previous_term() noexcept {
-    if constexpr (Pos == 0) {
-      // there is no previous character on input if we are on start
-      return epsilon{};
-    } else if constexpr ((Pos - 1) < input.size()) {
+    // Before the first character there is none: Pos - 1 is very large then.
+    if constexpr ((Pos - 1) < input.size()) {
       constexpr auto value = input[Pos - 1];
       if constexpr (value <= static_cast<decltype(value)>(CHAR_MAX)) {
         return term<static_cast<char>(value)>{};
@@ -225,7 +223,7 @@ struct parser {
   template <typename Subject = empty_subject>
   using output = decltype(trampoline_decide<Subject>());
   template <typename Subject = empty_subject>
-  static inline constexpr bool correct_with = trampoline_decide<Subject>();
+  static constexpr bool correct_with = trampoline_decide<Subject>();
 };
 
 } // namespace ctll
