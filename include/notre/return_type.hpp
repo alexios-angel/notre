@@ -3,6 +3,7 @@
 
 #include "../ctll/fixed_string.hpp"
 #include "id.hpp"
+#include "numbers.hpp"
 #include "state.hpp"
 #include "subject.hpp"
 
@@ -19,9 +20,6 @@
 // have a declaration, which GCC and clang bring with <iosfwd>.
 #if !defined(__GLIBCXX__) && !defined(_LIBCPP_VERSION)
 #include <string>
-#endif
-#if __has_include(<charconv>)
-#include <charconv>
 #endif
 #if defined(__cpp_concepts) && __cpp_concepts >= 202002L
 #include <concepts>
@@ -150,11 +148,7 @@ public:
   /// takes behind the number, such as its base, can be given.
   template <typename R = int, typename... Args>
   constexpr R to_number(Args &&...args) const noexcept {
-    R result{0};
-    const auto text = to_view();
-    std::from_chars(text.data(), text.data() + text.size(), result,
-                    std::forward<Args>(args)...);
-    return result;
+    return read_number<R>(to_view(), args...);
   }
 
   /// The same, or nothing if this isn't part of the match.
@@ -163,7 +157,7 @@ public:
     if (all.is_set == 0) {
       return std::nullopt;
     }
-    return to_number<R>(std::forward<Args>(args)...);
+    return to_number<R>(args...);
   }
 #endif
 

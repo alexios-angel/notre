@@ -394,6 +394,14 @@ A result and each group in it have the same members:
 | `size()`, `data()`, `begin()`, `end()` | what you expect |
 | `result == "text"`, `out << result` | these work, too |
 
+All of them work while compiling, too. `to_string()` needs C++20 for that, and `to_number<double>()` reads up to 15
+digits there:
+
+```c++
+constexpr auto address = notre::match<R"((.+):(\d+))">("localhost:8080");
+static_assert(address.get<2>().to_number() == 8080);
+```
+
 A result also has `get<1>()` and `get<"name">()` for its groups, and `count()`, the number of groups and one
 for the whole match, which is `get<0>()`. Structured bindings give all of them in this order.
 

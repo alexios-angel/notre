@@ -748,13 +748,12 @@ constexpr bool is_word(char32_t c) {
   return is_letter(c) || is_digit(c) || c == U'_';
 }
 
-/// The value of a digit up to base 16, or 16 if it is none.
+/// The value of a digit up to base 36, or 36 if it is none.
 constexpr char32_t digit_value(char32_t c) {
   if (is_digit(c)) {
     return c - U'0';
   }
-  const char32_t letter = c | 0x20U;
-  return letter >= U'a' && letter <= U'f' ? letter - U'a' + 10 : 16;
+  return is_letter(c) ? (c | 0x20U) - U'a' + 10 : 36;
 }
 
 } // namespace notre::detail
@@ -6908,6 +6907,187 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
 #ifndef NOTRE__RETURN_TYPE__HPP
 #define NOTRE__RETURN_TYPE__HPP
 
+#ifndef NOTRE_NUMBERS_HPP
+#define NOTRE_NUMBERS_HPP
+
+
+#ifndef NOTRE_IN_A_MODULE
+#include <cfloat>
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+#include <type_traits>
+#if __has_include(<charconv>)
+#include <charconv>
+#endif
+#endif
+
+// The numbers that texts say. At run time std::from_chars reads them. C++ knows
+// it as constexpr only since C++23, and only for whole numbers, so here is what
+// takes its place while compiling.
+
+namespace notre::detail {
+
+/// Tells the compiler that it can't work out a number. This function isn't
+/// constexpr, so the compiler stops and shows its name.
+inline void error_by_notre_this_number_is_too_long_for_a_constant() {}
+
+/// A text of which the first characters are taken one by one. Behind its end
+/// there is a zero.
+struct number_text {
+  std::string_view text;
+  std::size_t at = 0;
+
+  constexpr char32_t peek() const {
+    return at < text.size() ? static_cast<unsigned char>(text[at]) : U'\0';
+  }
+
+  constexpr bool take(char32_t c) {
+    const bool is_there = at < text.size() && peek() == c;
+    at += is_there ? 1 : 0;
+    return is_there;
+  }
+};
+
+/// Reads a whole number. It is 0 if there is none, or if it doesn't fit.
+template <typename R>
+constexpr R read_whole(std::string_view text, int base = 10) {
+  using number = decltype(std::make_unsigned_t<R>() + 0U);
+  number_text in{text};
+  const bool is_negative = std::is_signed_v<R> && in.take(U'-');
+  constexpr number all_bits = static_cast<std::make_unsigned_t<R>>(-1);
+  const number most =
+      std::is_signed_v<R> ? (all_bits / 2) + (is_negative ? 1U : 0U) : all_bits;
+  const auto by = static_cast<number>(base);
+  number value = 0;
+  for (; digit_value(in.peek()) < by; ++in.at) {
+    const auto digit = static_cast<number>(digit_value(in.peek()));
+    if (value > (most - digit) / by) {
+      return 0;
+    }
+    value = (value * by) + digit;
+  }
+  return static_cast<R>(is_negative ? 0U - value : value);
+}
+
+/// A number with a point or an exponent: digits times 10 to the power of
+/// places.
+struct decimal {
+  std::uint64_t digits = 0;
+  int places = 0;
+  bool is_negative = false;
+  bool is_complete = true; ///< digits has all that were there
+
+  constexpr void add_digit(char32_t digit, bool is_behind_point) {
+    is_complete = is_complete && digits < 1000000000000000000U;
+    digits = is_complete ? (digits * 10) + digit : digits;
+    places -= is_behind_point ? 1 : 0;
+  }
+};
+
+/// Reads what is behind the e of 12e-3.
+constexpr int read_exponent(number_text in) {
+  const bool is_negative = in.take(U'-');
+  if (!is_negative) {
+    in.take(U'+');
+  }
+  int value = 0;
+  for (; is_digit(in.peek()) && value < 100000; ++in.at) {
+    value = (value * 10) + static_cast<int>(digit_value(in.peek()));
+  }
+  return is_negative ? -value : value;
+}
+
+/// Takes a number such as -12.5e3 apart. For inf and nan it isn't complete.
+constexpr decimal read_decimal(std::string_view text) {
+  number_text in{text};
+  decimal number;
+  number.is_negative = in.take(U'-');
+  const char32_t letter = in.peek() | 0x20U;
+  number.is_complete = letter != U'i' && letter != U'n';
+  bool has_point = false;
+  for (; is_digit(in.peek()) || (!has_point && in.peek() == U'.'); ++in.at) {
+    if (in.peek() == U'.') {
+      has_point = true;
+    } else {
+      number.add_digit(digit_value(in.peek()), has_point);
+    }
+  }
+  if (in.take(U'e') || in.take(U'E')) {
+    number.places += read_exponent(in);
+  }
+  return number;
+}
+
+/// How many bits the digits of a type have, or 0 for one that isn't known.
+template <typename R> inline constexpr int precision_of = 0;
+template <> inline constexpr int precision_of<float> = FLT_MANT_DIG;
+template <> inline constexpr int precision_of<double> = DBL_MANT_DIG;
+template <> inline constexpr int precision_of<long double> = LDBL_MANT_DIG;
+
+/// Reads a number with a point or an exponent, and says whether it could. One
+/// multiplication or division gives the right result as long as the digits and
+/// the power of 10 both fit into the type: 15 digits and 22 places in a double.
+template <typename R>
+constexpr bool read_exact(std::string_view text, R &result) {
+  constexpr int bits = precision_of<R>;
+  const decimal number = read_decimal(text);
+  const int places = number.places < 0 ? -number.places : number.places;
+  const bool fits = (number.digits >> (bits < 63 ? bits : 63)) == 0 &&
+                    places <= bits * 3 / 7; // 5^7 is less than 2^(49/3)
+  if (!number.is_complete || (number.digits != 0 && !fits)) {
+    return false;
+  }
+  R power = 1;
+  for (int i = 0; number.digits != 0 && i < places; ++i) {
+    power *= 10;
+  }
+  const auto digits = static_cast<R>(number.digits);
+  const R size = number.places < 0 ? digits / power : digits * power;
+  result = number.is_negative ? -size : size;
+  return true;
+}
+
+/// The same, but more digits fit into a float when a double comes first. That
+/// rounds twice, which is only wrong in the middle between two floats.
+template <typename R>
+constexpr bool read_fraction(std::string_view text, R &result) {
+  static_assert(precision_of<R> != 0,
+                "notre: a constant can be a float, double or "
+                "long double");
+  if constexpr (precision_of<R> < precision_of<double>) {
+    double wide = 0;
+    const bool is_right = read_exact(text, wide);
+    result = static_cast<R>(wide);
+    const double other = (2 * wide) - result;
+    return is_right && (other == result || static_cast<R>(other) != other);
+  } else {
+    return read_exact(text, result);
+  }
+}
+
+#if __has_include(<charconv>)
+/// The number at the begin of a text, or 0. What std::from_chars takes behind
+/// the number, such as its base, can be given.
+template <typename R, typename... Args>
+constexpr R read_number(std::string_view text, const Args &...args) {
+  R result{0};
+  if (!is_constant_evaluated()) {
+    std::from_chars(text.data(), text.data() + text.size(), result, args...);
+  } else if constexpr (std::is_floating_point_v<R>) {
+    if (sizeof...(Args) > 0 || !read_fraction(text, result)) {
+      error_by_notre_this_number_is_too_long_for_a_constant();
+    }
+  } else {
+    result = read_whole<R>(text, args...);
+  }
+  return result;
+}
+#endif
+
+} // namespace notre::detail
+
+#endif
 
 #ifndef NOTRE_IN_A_MODULE
 #include <cstddef>
@@ -6922,9 +7102,6 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
 // have a declaration, which GCC and clang bring with <iosfwd>.
 #if !defined(__GLIBCXX__) && !defined(_LIBCPP_VERSION)
 #include <string>
-#endif
-#if __has_include(<charconv>)
-#include <charconv>
 #endif
 #if defined(__cpp_concepts) && __cpp_concepts >= 202002L
 #include <concepts>
@@ -7053,11 +7230,7 @@ public:
   /// takes behind the number, such as its base, can be given.
   template <typename R = int, typename... Args>
   constexpr R to_number(Args &&...args) const noexcept {
-    R result{0};
-    const auto text = to_view();
-    std::from_chars(text.data(), text.data() + text.size(), result,
-                    std::forward<Args>(args)...);
-    return result;
+    return read_number<R>(to_view(), args...);
   }
 
   /// The same, or nothing if this isn't part of the match.
@@ -7066,7 +7239,7 @@ public:
     if (all.is_set == 0) {
       return std::nullopt;
     }
-    return to_number<R>(std::forward<Args>(args)...);
+    return to_number<R>(args...);
   }
 #endif
 

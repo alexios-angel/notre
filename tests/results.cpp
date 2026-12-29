@@ -44,7 +44,19 @@ CHECK(*kept.begin() == '4');
 CHECK(kept.size() == 3);
 CHECK(kept.to_view() == "456");
 CHECK(kept.get<1>().to_view() == "4");
-CHECK_RUNNING(kept.to_number() == 456);
+CHECK(kept.to_number() == 456);
+CHECK(kept.to_optional_number<long>() == 456L);
+CHECK(kept.to_optional_view() == std::string_view("456"));
+
+// A string can't stay from the compiler to the program, but functions that run
+// while compiling can use one.
+#if defined(__cpp_lib_constexpr_string) && __cpp_lib_constexpr_string >= 201907L
+CHECK(kept.to_string() == "456");
+CHECK(kept.str().size() == 3);
+CHECK(kept.to_optional_string() == "456");
+CHECK(kept.get<1>().to_optional_string() == "4");
+CHECK(static_cast<std::string>(kept) == "456");
+#endif
 
 // Every group has a place in the result, also one that is only there to be
 // called, so the numbers are those of the pattern.

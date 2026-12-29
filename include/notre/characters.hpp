@@ -140,13 +140,12 @@ constexpr bool is_word(char32_t c) {
   return is_letter(c) || is_digit(c) || c == U'_';
 }
 
-/// The value of a digit up to base 16, or 16 if it is none.
+/// The value of a digit up to base 36, or 36 if it is none.
 constexpr char32_t digit_value(char32_t c) {
   if (is_digit(c)) {
     return c - U'0';
   }
-  const char32_t letter = c | 0x20U;
-  return letter >= U'a' && letter <= U'f' ? letter - U'a' + 10 : 16;
+  return is_letter(c) ? (c | 0x20U) - U'a' + 10 : 36;
 }
 
 } // namespace notre::detail
