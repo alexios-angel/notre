@@ -9,11 +9,13 @@ time.
 |------|-------|
 | [`match-basics.cpp`](match-basics.cpp) | `match` / `search` / `starts_with`, functors, constexpr matching, `(?#comments)`, octal and control escapes |
 | [`extract-date.cpp`](extract-date.cpp) | capture groups via structured bindings, fully compile-time extraction |
-| [`named-captures.cpp`](named-captures.cpp) | `(?<name>...)` / `(?P<name>...)` / `(?'name'...)` groups, `get<"name">()`, `to_number<R>()` |
+| [`named-captures.cpp`](named-captures.cpp) | `(?<name>...)` / `(?P<name>...)` / `(?'name'...)` groups, `get<"name">()`, `to_number<R>()`, `to_optional_...()`, a group as a member of a class |
 | [`lexer.cpp`](lexer.cpp) | classifying tokens with one alternation pattern |
 | [`search-all.cpp`](search-all.cpp) | `search_all` ranges, pipe syntax, `iterator`/`sentinel`, multi-subject piping |
 | [`split-tokenize.cpp`](split-tokenize.cpp) | `split` (with separator captures) and `tokenize` |
-| [`flags-and-modes.cpp`](flags-and-modes.cpp) | `notre::case_insensitive`, inline `(?i)` modes, `multiline_*` functions |
+| [`flags-and-modes.cpp`](flags-and-modes.cpp) | `notre::case_insensitive`, inline `(?i)` modes, `notre::multiline` and `notre::singleline` |
+| [`multiline.cpp`](multiline.cpp) | texts with lines: all of the `multiline_*` functions |
+| [`diagnostics.cpp`](diagnostics.cpp) | what is wrong with a pattern: `valid`, `error_info`, `error_message`; how notre reads it: `dump_ast` |
 | [`subroutines.cpp`](subroutines.cpp) | `(?1)` / `(?&name)` calls vs backreferences, brackets in brackets, `(?(DEFINE)...)` pattern libraries |
 | [`conditionals.cpp`](conditionals.cpp) | `(?(1)yes\|no)` group and assertion conditions, the quoted-or-bare idiom |
 | [`match-point-reset.cpp`](match-point-reset.cpp) | `\K` — required-but-unreported prefixes, variable-length lookbehind alternative |

@@ -27,6 +27,11 @@ static_assert(notre::match<"(?i)AB(?c)AB", notre::case_sensitive>("abAB"sv));
 static_assert(notre::multiline_search<"^bar$">("foo\nbar"sv));
 static_assert(!notre::search<"^bar$">("foo\nbar"sv));
 
+// notre::multiline does the same as these functions, and notre::singleline is
+// the opposite: there . matches the end of a line
+static_assert(notre::search<"^bar$", notre::multiline>("foo\nbar"sv));
+static_assert(notre::match<"foo.bar", notre::singleline>("foo\nbar"sv));
+
 int main() {
   constexpr auto log = "INFO ok\nERROR disk full\nWARN retry"sv;
 

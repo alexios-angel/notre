@@ -5,15 +5,33 @@
 // Numbered access get<N>() always works too: capture 0 is the whole
 // match, explicit groups count from 1.
 //
-// to_number<R>() converts a capture using std::from_chars.
+// to_number<R>() makes a number of a group, while compiling, too.
 //
 // Build: make named-captures
 
 #include <iostream>
 #include <notre.hpp>
+#include <string>
 #include <string_view>
 
 using namespace std::literals;
+
+// A member of a class needs the name of a type. This is that of group 2, in a
+// text that has such iterators.
+struct address {
+  notre::captured_content<2>::storage<std::string_view::iterator> port;
+};
+
+constexpr address find_port(std::string_view text) {
+  return {notre::match<"([^:]+)(?::([0-9]+))?">(text).get<2>()};
+}
+
+static_assert(find_port("localhost:8080"sv).port.to_number() == 8080);
+
+// Without the group there is no text and no number, not even an empty one.
+static_assert(find_port("localhost:80"sv).port.to_optional_view() == "80"sv);
+static_assert(!find_port("localhost"sv).port.to_optional_view());
+static_assert(!find_port("localhost"sv).port.to_optional_number());
 
 int main() {
   constexpr auto url = "https://compile-time.re:443/index.html"sv;
@@ -29,6 +47,10 @@ int main() {
     }
 
     std::cout << "path:   " << m.get<"path">() << "\n";
+
+    // a copy that outlives the text, or something else instead
+    std::string page = m.get<"path">().to_optional_string().value_or("/");
+    std::cout << "page:   " << page << "\n";
 
     // the same groups are also reachable by number:
     std::cout << "get<1>: " << m.get<1>() << "\n";
