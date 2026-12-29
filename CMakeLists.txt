@@ -52,17 +52,23 @@ endif()
 set(NOTRE_CMAKE_DIR ${CMAKE_INSTALL_LIBDIR}/cmake/notre)
 configure_package_config_file(cmake/notre-config.cmake.in notre-config.cmake
                               INSTALL_DESTINATION ${NOTRE_CMAKE_DIR})
-write_basic_package_version_file(notre-config-version.cmake COMPATIBILITY SameMajorVersion)
+write_basic_package_version_file(notre-config-version.cmake COMPATIBILITY SameMajorVersion ARCH_INDEPENDENT)
 install(FILES ${PROJECT_BINARY_DIR}/notre-config.cmake ${PROJECT_BINARY_DIR}/notre-config-version.cmake
         DESTINATION ${NOTRE_CMAKE_DIR})
 install(EXPORT notre-targets NAMESPACE notre:: DESTINATION ${NOTRE_CMAKE_DIR})
 configure_file(cmake/notre.pc.in notre.pc @ONLY)
 install(FILES ${PROJECT_BINARY_DIR}/notre.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+install(FILES LICENSE NOTICE DESTINATION ${CMAKE_INSTALL_DOCDIR})
 
-# cpack -G DEB, RPM, TGZ or ZIP makes a package from a build folder.
+# cpack -G DEB, RPM, TGZ or ZIP makes a package from a build folder. It has only
+# text in it, which is the same for every system and processor.
 if(NOTRE_IS_TOP)
+  set(CPACK_PACKAGE_FILE_NAME ${PROJECT_NAME}-${PROJECT_VERSION})
   set(CPACK_PACKAGE_CONTACT "${PROJECT_HOMEPAGE_URL}/issues")
   set(CPACK_DEBIAN_PACKAGE_NAME libnotre-dev)
+  set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE all)
+  set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
   set(CPACK_RPM_PACKAGE_NAME libnotre-devel)
+  set(CPACK_RPM_PACKAGE_ARCHITECTURE noarch)
   include(CPack)
 endif()
