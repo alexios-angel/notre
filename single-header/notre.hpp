@@ -1511,7 +1511,7 @@ struct binary_property<uni::detail::binary_prop, Property> {
 template <uni::script Script> struct binary_property<uni::script, Script> {
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &) noexcept {
-    return uni::cp_script(c) == Script;
+    return uni::cp_script(detail::code_of(c)) == Script;
   }
 };
 
@@ -1521,7 +1521,8 @@ struct property<property_type, property_type::script_extension, Script> {
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &) noexcept {
     bool found = false;
-    for (const uni::script one : uni::cp_script_extensions(c)) {
+    for (const uni::script one :
+         uni::cp_script_extensions(detail::code_of(c))) {
       found = found || one == Script;
     }
     return found;
@@ -1532,7 +1533,8 @@ struct property<property_type, property_type::script_extension, Script> {
 template <uni::version Age> struct binary_property<uni::version, Age> {
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &) noexcept {
-    return uni::cp_age(c) <= Age;
+    const uni::version since = uni::cp_age(detail::code_of(c));
+    return !uni::detail::is_unassigned(since) && since <= Age;
   }
 };
 
@@ -1540,7 +1542,7 @@ template <uni::version Age> struct binary_property<uni::version, Age> {
 template <uni::block Block> struct binary_property<uni::block, Block> {
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &) noexcept {
-    return uni::cp_block(c) == Block;
+    return uni::cp_block(detail::code_of(c)) == Block;
   }
 };
 

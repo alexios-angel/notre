@@ -107,6 +107,7 @@ CHECK(NOTRE_CREATE(U"\\P{script=Hira}").match(U"\u3001"));
 // What was there in version 10 is there in version 11, too.
 CHECK(NOTRE_CREATE(U"\\p{age=11.0}").match(U"🤩"));
 CHECK(!NOTRE_CREATE(U"\\p{age=9.0}").match(U"🤩"));
+CHECK(!NOTRE_CREATE(U"\\p{age=11.0}").match(U"\x378")); // in no version
 CHECK(!NOTRE_CREATE(U"\\p{block=misc_pictographs}").match(U"a"));
 
 CHECK(!NOTRE_SYNTAX(U"\\p{script=nobody}"));
@@ -115,6 +116,24 @@ CHECK(!NOTRE_SYNTAX(U"\\p{age=never}"));
 CHECK(!NOTRE_SYNTAX(U"\\p{block=nowhere}"));
 CHECK(!NOTRE_SYNTAX(U"\\p{color=red}"));
 CHECK(!NOTRE_SYNTAX(U"\\p{=}"));
+
+// A char stands for a character below 256, never for a negative one.
+CHECK(NOTRE_CREATE("\\p{script=Latin}").match("\xE4"sv));
+CHECK(NOTRE_CREATE("\\p{scx=Latin}").match("\xE4"sv));
+CHECK(NOTRE_CREATE("\\p{block=latin_1_supplement}").match("\xE4"sv));
+CHECK(NOTRE_CREATE("\\p{age=1.1}").match("\xE4"sv));
+CHECK(NOTRE_CREATE("\\p{Ll}").match("\xE4"sv));
+
+// Programs can ask a property themselves.
+template <auto Value> constexpr bool has_umlaut() {
+  return notre::make_binary_property<Value>::match_char('\xE4', notre::flags());
+}
+CHECK(has_umlaut<uni::script::latin>());
+CHECK(has_umlaut<uni::version::v1_1>());
+CHECK(has_umlaut<uni::block::latin_1_supplement>());
+CHECK(notre::make_property<notre::property_type::script_extension,
+                           uni::script::latin>::match_char('\xE4',
+                                                           notre::flags()));
 
 // identify<decltype(ctll::fixed_string{u8"ěščř"})> a;
 // identify<decltype(NOTRE_CREATE(u8"ěščř"))> i;
