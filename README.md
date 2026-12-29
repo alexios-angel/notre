@@ -1,4 +1,6 @@
-# notre
+<h1 align="center">
+  <img src=".github/banner.svg" width="100%" alt="notre: regular expressions for C++, set in stone">
+</h1>
 
 **Regular expressions that your compiler reads, checks and turns into machine code.**
 
@@ -552,7 +554,7 @@ GCC and clang also know `"[a-z]+"_notre.match(text)`, with `using namespace notr
 | nothing | copy [`single-header/notre.hpp`](single-header/notre.hpp) |
 | CMake | see below |
 | `pkg-config` | after `cmake --install`: `c++ -std=c++20 $(pkg-config --cflags notre) main.cpp` |
-| C++23 modules | see below, too. This is an experiment, and needs CMake 3.30 and a compiler that can `import std` |
+| C++23 modules | see below, too. Tested with CMake 4.5, GCC 16 and clang 23, which all can `import std` |
 
 ```cmake
 include(FetchContent)
