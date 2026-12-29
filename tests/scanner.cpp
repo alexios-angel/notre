@@ -6,6 +6,13 @@
 #include <deque>
 #include <string>
 #include <string_view>
+#include <version> // behind notre, which has to know all this by itself
+
+// A std::string is a row of bytes, too, and as fast to search as any other.
+#if defined(__cpp_lib_ranges)
+static_assert(notre::detail::is_row_of_bytes<std::string::const_iterator,
+                                             std::string::const_iterator>());
+#endif
 
 // When the test runs, letters are compared several at once, and long rows are
 // gone through by fours. The end of a subject can be anywhere in between.

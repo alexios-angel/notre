@@ -8,6 +8,11 @@
 // header <iterator> has streams, too, which cost a compiler a twelfth of all
 // the time that it needs for this library.
 #include <string_view>
+// Without this, what notre knows about iterators would depend on what else was
+// included before.
+#if __has_include(<version>)
+#include <version>
+#endif
 #endif
 
 #define NOTRE_CNTTP_COMPILER_CHECK CTLL_CNTTP_COMPILER_CHECK
