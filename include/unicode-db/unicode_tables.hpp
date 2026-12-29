@@ -24,8 +24,15 @@ struct number_table {
     if (row >= row_count) {
       return 0;
     }
-    const unsigned char *block = blocks + rows[row] * 64 + (c >> 4U) % 32 * 2;
-    return numbers[(block[0] + block[1] * 256) * 16 + c % 16];
+    const unsigned char *block =
+        blocks + byte(rows + row) * 64 + (c >> 4U) % 32 * 2;
+    return byte(numbers + (byte(block) + byte(block + 1) * 256) * 16 + c % 16);
+  }
+
+private:
+  /// MSVC 14.29 takes a byte above 127 for a negative number while compiling.
+  static constexpr unsigned byte(const unsigned char *at) {
+    return static_cast<unsigned>(*at + 256) % 256;
   }
 };
 

@@ -132,15 +132,13 @@ def plain(name: str) -> str:
 
 def literal(data: bytes) -> str:
     """Bytes as strings, which compilers read much faster than lists of numbers."""
-    lines, line = [], ""
-    for byte, following in zip(data, [*data[1:], 0], strict=True):
-        ends = len(line) > 90
-        if 32 <= byte < 127 and chr(byte) not in '"\\?':
-            line += chr(byte)
-        else:
-            line += f"\\{byte:o}" if ends or chr(following) not in "0123456789" else f"\\{byte:03o}"
-        if ends:
-            lines, line = [*lines, line], ""
+    lines, line, by_number = [], "", False
+    for byte in data:
+        # A digit behind a number would look like a part of it. MSVC warns even when the number is complete.
+        by_number = not 32 <= byte < 127 or chr(byte) in '"\\?' or (by_number and chr(byte).isdigit())
+        line += f"\\{byte:o}" if by_number else chr(byte)
+        if len(line) > 90:
+            lines, line, by_number = [*lines, line], "", False
     return "\n".join(f'    "{line}"' for line in [*lines, line])
 
 
