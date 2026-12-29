@@ -1938,423 +1938,354 @@ private:
 #ifndef NOTRE__ID__HPP
 #define NOTRE__ID__HPP
 
-#ifndef CTLL__FIXED_STRING__GPP
-#define CTLL__FIXED_STRING__GPP
+#ifndef CTLL_FIXED_STRING_HPP
+#define CTLL_FIXED_STRING_HPP
+
 
 #ifndef CTLL_IN_A_MODULE
-#include <utility>
-#include <cstddef>
-#include <string_view>
 #include <array>
-#include <cstdint>
+#include <cstddef>
 #include <iosfwd>
+#include <string_view>
 #endif
 
+// Text that is known while compiling.
 
 namespace ctll {
 
-struct length_value_t {
-	uint32_t value;
-	uint8_t length;
-};
+struct construct_from_pointer_t {};
+inline constexpr construct_from_pointer_t construct_from_pointer{};
 
-constexpr length_value_t length_and_value_of_utf8_code_point(uint8_t first_unit) noexcept {
-	if ((first_unit & 0b1000'0000) == 0b0000'0000) return {static_cast<uint32_t>(first_unit), 1};
-	else if ((first_unit & 0b1110'0000) == 0b1100'0000) return {static_cast<uint32_t>(first_unit & 0b0001'1111), 2};
-	else if ((first_unit & 0b1111'0000) == 0b1110'0000) return {static_cast<uint32_t>(first_unit & 0b0000'1111), 3};
-	else if ((first_unit & 0b1111'1000) == 0b1111'0000) return {static_cast<uint32_t>(first_unit & 0b0000'0111), 4};
-	else if ((first_unit & 0b1111'1100) == 0b1111'1000) return {static_cast<uint32_t>(first_unit & 0b0000'0011), 5};
-	else if ((first_unit & 0b1111'1100) == 0b1111'1100) return {static_cast<uint32_t>(first_unit & 0b0000'0001), 6};
-	else return {0, 0};
-}
+namespace detail {
 
-constexpr char32_t value_of_trailing_utf8_code_point(uint8_t unit, bool & correct) noexcept {
-	if ((unit & 0b1100'0000) == 0b1000'0000) return unit & 0b0011'1111;
-	else {
-		correct = false;
-		return 0;
-	}
-}
+// Characters that have several units
 
-constexpr length_value_t length_and_value_of_utf16_code_point(uint16_t first_unit) noexcept {
-	if ((first_unit & 0b1111110000000000) == 0b1101'1000'0000'0000) return {static_cast<uint32_t>(first_unit & 0b0000001111111111), 2};
-	else return {first_unit, 1};
-}
-
-struct construct_from_pointer_t { };
-
-constexpr auto construct_from_pointer = construct_from_pointer_t{};
-
-template <typename> inline constexpr bool always_false_v = false;
-
-// A general purpose compile-time string.
-//
-// The content is stored as UTF-32 code points: construction from char8_t
-// (and, with NOTRE_STRING_IS_UTF8, from char) decodes UTF-8, construction
-// from char16_t decodes UTF-16, and wchar_t/char32_t units are taken as
-// code points. `N` is the capacity in input code units; `size()` is the
-// decoded length, which can be smaller. A malformed encoding doesn't fail
-// the compilation by itself, it just sets `correct()` to false.
-//
-// The type is structural (all members public), so values can be used as
-// non-type template parameters in C++20.
-CTLL_EXPORT template <size_t N> struct fixed_string {
-	using value_type = char32_t;
-	using size_type = size_t;
-	using const_reference = const char32_t &;
-	using const_iterator = const char32_t *;
-	using iterator = const_iterator;
-
-	static constexpr size_t npos = static_cast<size_t>(-1);
-
-	char32_t content[N ? N : 1] = {};
-	size_t real_size{0};
-	bool correct_flag{true};
-
-	constexpr fixed_string() noexcept = default;
-
-	template <typename T> constexpr fixed_string(construct_from_pointer_t, const T * input) noexcept {
-		if constexpr (std::is_same_v<T, char>) {
-			#ifdef NOTRE_STRING_IS_UTF8
-				size_t out{0};
-				for (size_t i{0}; i < N; ++i) {
-					length_value_t info = length_and_value_of_utf8_code_point(input[i]);
-					switch (info.length) {
-						case 6:
-							if (++i < N) info.value = (info.value << 6) | value_of_trailing_utf8_code_point(input[i], correct_flag);
-							[[fallthrough]];
-						case 5:
-							if (++i < N) info.value = (info.value << 6) | value_of_trailing_utf8_code_point(input[i], correct_flag);
-							[[fallthrough]];
-						case 4:
-							if (++i < N) info.value = (info.value << 6) | value_of_trailing_utf8_code_point(input[i], correct_flag);
-							[[fallthrough]];
-						case 3:
-							if (++i < N) info.value = (info.value << 6) | value_of_trailing_utf8_code_point(input[i], correct_flag);
-							[[fallthrough]];
-						case 2:
-							if (++i < N) info.value = (info.value << 6) | value_of_trailing_utf8_code_point(input[i], correct_flag);
-							[[fallthrough]];
-						case 1:
-							content[out++] = static_cast<char32_t>(info.value);
-							real_size++;
-							break;
-						default:
-							correct_flag = false;
-							return;
-					}
-				}
-			#else
-				for (size_t i{0}; i < N; ++i) {
-					content[i] = static_cast<uint8_t>(input[i]);
-					real_size++;
-				}
-			#endif
+/// Whether text of this type is in UTF-8.
+template <typename CharT> inline constexpr bool is_utf8 = false;
 #if defined(__cpp_char8_t)
-		} else if constexpr (std::is_same_v<T, char8_t>) {
-			size_t out{0};
-			for (size_t i{0}; i < N; ++i) {
-				length_value_t info = length_and_value_of_utf8_code_point(input[i]);
-				switch (info.length) {
-					case 6:
-						if (++i < N) info.value = (info.value << 6) | value_of_trailing_utf8_code_point(input[i], correct_flag);
-						[[fallthrough]];
-					case 5:
-						if (++i < N) info.value = (info.value << 6) | value_of_trailing_utf8_code_point(input[i], correct_flag);
-						[[fallthrough]];
-					case 4:
-						if (++i < N) info.value = (info.value << 6) | value_of_trailing_utf8_code_point(input[i], correct_flag);
-						[[fallthrough]];
-					case 3:
-						if (++i < N) info.value = (info.value << 6) | value_of_trailing_utf8_code_point(input[i], correct_flag);
-						[[fallthrough]];
-					case 2:
-						if (++i < N) info.value = (info.value << 6) | value_of_trailing_utf8_code_point(input[i], correct_flag);
-						[[fallthrough]];
-					case 1:
-						content[out++] = static_cast<char32_t>(info.value);
-						real_size++;
-						break;
-					default:
-						correct_flag = false;
-						return;
-				}
-			}
+template <> inline constexpr bool is_utf8<char8_t> = true;
 #endif
-		} else if constexpr (std::is_same_v<T, char16_t>) {
-			size_t out{0};
-			for (size_t i{0}; i < N; ++i) {
-				length_value_t info = length_and_value_of_utf16_code_point(input[i]);
-				if (info.length == 2) {
-					if (++i < N) {
-						if ((input[i] & 0b1111'1100'0000'0000) == 0b1101'1100'0000'0000) {
-							content[out++] = ((info.value << 10) | (input[i] & 0b0000'0011'1111'1111)) + 0x10000;
-						} else {
-							correct_flag = false;
-							break;
-						}
-					}
-				} else {
-					content[out++] = info.value;
-				}
-			}
-			real_size = out;
-		} else if constexpr (std::is_same_v<T, wchar_t> || std::is_same_v<T, char32_t>) {
-			for (size_t i{0}; i < N; ++i) {
-				content[i] = static_cast<char32_t>(input[i]);
-				real_size++;
-			}
-		} else {
-			static_assert(always_false_v<T>, "ctll::fixed_string must be constructed from a character type (char, char8_t, char16_t, char32_t, wchar_t)");
-		}
-	}
+#ifdef NOTRE_STRING_IS_UTF8
+template <> inline constexpr bool is_utf8<char> = true;
+#endif
 
-	template <typename T> constexpr fixed_string(const std::array<T, N> & in) noexcept: fixed_string{construct_from_pointer, in.data()} { }
-	template <typename T> constexpr fixed_string(const T (&input)[N+1]) noexcept: fixed_string{construct_from_pointer, input} { }
+template <typename CharT>
+inline constexpr bool is_utf16 = std::is_same_v<CharT, char16_t>;
 
-	constexpr fixed_string(const fixed_string & other) noexcept {
-		for (size_t i{0}; i < N; ++i) {
-			content[i] = other.content[i];
-		}
-		real_size = other.real_size;
-		correct_flag = other.correct_flag;
-	}
-	constexpr fixed_string & operator=(const fixed_string & other) noexcept {
-		for (size_t i{0}; i < N; ++i) {
-			content[i] = other.content[i];
-		}
-		real_size = other.real_size;
-		correct_flag = other.correct_flag;
-		return *this;
-	}
+template <typename CharT>
+inline constexpr bool is_character =
+    std::is_same_v<CharT, char> || std::is_same_v<CharT, wchar_t> ||
+    std::is_same_v<CharT, char32_t> || is_utf8<CharT> || is_utf16<CharT>;
 
-	// observers
-	constexpr bool correct() const noexcept {
-		return correct_flag;
-	}
-	constexpr size_t size() const noexcept {
-		return real_size;
-	}
-	constexpr size_t length() const noexcept {
-		return real_size;
-	}
-	static constexpr size_t max_size() noexcept {
-		return N;
-	}
-	static constexpr size_t capacity() noexcept {
-		return N;
-	}
-	constexpr bool empty() const noexcept {
-		return real_size == 0;
-	}
-
-	// element access
-	constexpr const char32_t * data() const noexcept {
-		return content;
-	}
-	constexpr const char32_t * begin() const noexcept {
-		return content;
-	}
-	constexpr const char32_t * end() const noexcept {
-		return content + size();
-	}
-	constexpr const char32_t * cbegin() const noexcept {
-		return begin();
-	}
-	constexpr const char32_t * cend() const noexcept {
-		return end();
-	}
-	constexpr char32_t operator[](size_t i) const noexcept {
-		return content[i];
-	}
-	constexpr char32_t front() const noexcept {
-		return content[0];
-	}
-	constexpr char32_t back() const noexcept {
-		return content[real_size - 1];
-	}
-
-	// conversion
-	constexpr std::basic_string_view<char32_t> view() const noexcept {
-		return std::basic_string_view<char32_t>{content, size()};
-	}
-	constexpr operator std::basic_string_view<char32_t>() const noexcept {
-		return view();
-	}
-
-	// comparison
-	template <size_t M> constexpr bool is_same_as(const fixed_string<M> & rhs) const noexcept {
-		if (real_size != rhs.size()) return false;
-		for (size_t i{0}; i != real_size; ++i) {
-			if (content[i] != rhs[i]) return false;
-		}
-		return true;
-	}
-	// three-way lexicographical comparison, ala std::basic_string_view::compare
-	template <size_t M> constexpr int compare(const fixed_string<M> & rhs) const noexcept {
-		const size_t common = real_size < rhs.size() ? real_size : rhs.size();
-		for (size_t i{0}; i != common; ++i) {
-			if (content[i] < rhs[i]) return -1;
-			if (content[i] > rhs[i]) return 1;
-		}
-		if (real_size < rhs.size()) return -1;
-		if (real_size > rhs.size()) return 1;
-		return 0;
-	}
-
-	// search
-	template <size_t M> constexpr size_t find(const fixed_string<M> & needle, size_t pos = 0) const noexcept {
-		if (pos > real_size) return npos;
-		if (needle.size() > real_size) return npos;
-		for (size_t i{pos}; i + needle.size() <= real_size; ++i) {
-			bool found = true;
-			for (size_t j{0}; j != needle.size(); ++j) {
-				if (content[i + j] != needle[j]) {
-					found = false;
-					break;
-				}
-			}
-			if (found) return i;
-		}
-		return npos;
-	}
-	constexpr size_t find(char32_t needle, size_t pos = 0) const noexcept {
-		for (size_t i{pos}; i < real_size; ++i) {
-			if (content[i] == needle) return i;
-		}
-		return npos;
-	}
-	template <size_t M> constexpr bool contains(const fixed_string<M> & needle) const noexcept {
-		return find(needle) != npos;
-	}
-	constexpr bool contains(char32_t needle) const noexcept {
-		return find(needle) != npos;
-	}
-	template <size_t M> constexpr bool starts_with(const fixed_string<M> & prefix) const noexcept {
-		if (prefix.size() > real_size) return false;
-		for (size_t i{0}; i != prefix.size(); ++i) {
-			if (content[i] != prefix[i]) return false;
-		}
-		return true;
-	}
-	constexpr bool starts_with(char32_t c) const noexcept {
-		return real_size != 0 && content[0] == c;
-	}
-	template <size_t M> constexpr bool ends_with(const fixed_string<M> & suffix) const noexcept {
-		if (suffix.size() > real_size) return false;
-		const size_t offset = real_size - suffix.size();
-		for (size_t i{0}; i != suffix.size(); ++i) {
-			if (content[offset + i] != suffix[i]) return false;
-		}
-		return true;
-	}
-	constexpr bool ends_with(char32_t c) const noexcept {
-		return real_size != 0 && content[real_size - 1] == c;
-	}
-
-	// substring: capacity is computed at compile time, content is clamped
-	// to the decoded size
-	template <size_t Pos, size_t Count = npos> constexpr auto substr() const noexcept {
-		constexpr size_t available_capacity = (Pos < N) ? (N - Pos) : 0;
-		constexpr size_t result_capacity = (Count < available_capacity) ? Count : available_capacity;
-		fixed_string<result_capacity> result;
-		size_t out{0};
-		for (size_t i{Pos}; i < real_size && out != result_capacity; ++i, ++out) {
-			result.content[out] = content[i];
-		}
-		result.real_size = out;
-		result.correct_flag = correct_flag;
-		return result;
-	}
+/// A character and how many units it has, which is none if they are wrong.
+struct decoded {
+  char32_t character;
+  size_t units;
 };
 
-template <typename CharT, size_t N> fixed_string(const CharT (&)[N]) -> fixed_string<N-1>;
-template <typename CharT, size_t N> fixed_string(const std::array<CharT,N> &) -> fixed_string<N>;
+/// Reads the first character of a text of which so many units are left.
+template <typename CharT>
+constexpr decoded decode_utf8(const CharT *text, size_t left) noexcept {
+  const char32_t first = static_cast<unsigned char>(text[0]);
+  if (first < 0x80U) {
+    return {first, 1};
+  }
+  size_t units = 2;
+  while (units < 4 && (first & (0x80U >> units)) != 0) {
+    ++units;
+  }
+  if (first < 0xC0U || first > 0xF7U || units > left) {
+    return {0, 0};
+  }
+  char32_t character = first & (0x7FU >> units);
+  for (size_t i = 1; i < units; ++i) {
+    const char32_t unit = static_cast<unsigned char>(text[i]);
+    if ((unit & 0xC0U) != 0x80U) {
+      return {0, 0};
+    }
+    character = (character << 6U) | (unit & 0x3FU);
+  }
+  return {character, units};
+}
 
+constexpr decoded decode_utf16(const char16_t *text, size_t left) noexcept {
+  const char32_t first = text[0];
+  if ((first & 0xFC00U) != 0xD800U) {
+    return {first, 1};
+  }
+  if (left < 2 || (text[1] & 0xFC00U) != 0xDC00U) {
+    return {0, 0};
+  }
+  return {0x10000U + ((first & 0x3FFU) << 10U) + (text[1] & 0x3FFU), 2};
+}
+
+/// Writes a character in UTF-8 and gives the place behind it.
+constexpr char *encode_utf8(char32_t character, char *to) noexcept {
+  char32_t head = 0;
+  unsigned rest = 0; // bits that aren't in the first unit
+  if (character >= 0x10000U) {
+    head = 0xF0U;
+    rest = 18;
+  } else if (character >= 0x800U) {
+    head = 0xE0U;
+    rest = 12;
+  } else if (character >= 0x80U) {
+    head = 0xC0U;
+    rest = 6;
+  }
+  *to = static_cast<char>(head | (character >> rest));
+  for (; rest != 0; rest -= 6) {
+    ++to;
+    *to = static_cast<char>(0x80U | ((character >> (rest - 6)) & 0x3FU));
+  }
+  return to + 1;
+}
+
+} // namespace detail
+
+/// A text that can be a template argument from C++20 on, as a pattern is.
+///
+/// Its characters are code points, no matter how they were written: u8"..." and
+/// u"..." are decoded, and so is "..." with NOTRE_STRING_IS_UTF8. N is how many
+/// units were written, so there may be fewer characters than that. A text with
+/// a mistake in its units ends before it, and correct() says so.
+CTLL_EXPORT template <size_t N> struct fixed_string {
+  using value_type = char32_t;
+  using size_type = size_t;
+  using const_reference = const char32_t &;
+  using const_iterator = const char32_t *;
+  using iterator = const_iterator;
+
+  static constexpr size_t npos = static_cast<size_t>(-1);
+
+  // Compilers want all members of a template argument to be public.
+  char32_t content[N == 0 ? 1 : N] = {};
+  size_t real_size = 0;
+  bool correct_flag = true;
+
+  constexpr fixed_string() noexcept = default;
+
+  template <typename CharT>
+  constexpr fixed_string(construct_from_pointer_t, const CharT *text) noexcept {
+    static_assert(detail::is_character<CharT>,
+                  "ctll::fixed_string needs characters: char, char8_t, "
+                  "char16_t, char32_t or wchar_t");
+    if constexpr (detail::is_utf8<CharT>) {
+      decode(text, detail::decode_utf8<CharT>);
+    } else if constexpr (detail::is_utf16<CharT>) {
+      decode(text, detail::decode_utf16);
+    } else {
+      for (; real_size < N; ++real_size) {
+        content[real_size] = static_cast<char32_t>(
+            static_cast<std::make_unsigned_t<CharT>>(text[real_size]));
+      }
+    }
+  }
+  template <typename CharT>
+  constexpr fixed_string(const std::array<CharT, N> &text) noexcept
+      : fixed_string(construct_from_pointer, text.data()) {}
+  template <typename CharT>
+  constexpr fixed_string(const CharT (&text)[N + 1]) noexcept
+      : fixed_string(construct_from_pointer, text) {}
+
+  constexpr bool correct() const noexcept { return correct_flag; }
+  constexpr size_t size() const noexcept { return real_size; }
+  constexpr size_t length() const noexcept { return real_size; }
+  static constexpr size_t max_size() noexcept { return N; }
+  static constexpr size_t capacity() noexcept { return N; }
+  constexpr bool empty() const noexcept { return real_size == 0; }
+
+  constexpr const char32_t *data() const noexcept { return content; }
+  constexpr const char32_t *begin() const noexcept { return content; }
+  constexpr const char32_t *end() const noexcept { return content + real_size; }
+  constexpr const char32_t *cbegin() const noexcept { return begin(); }
+  constexpr const char32_t *cend() const noexcept { return end(); }
+  constexpr char32_t operator[](size_t i) const noexcept { return content[i]; }
+  constexpr char32_t front() const noexcept { return content[0]; }
+  constexpr char32_t back() const noexcept { return content[real_size - 1]; }
+
+  constexpr std::u32string_view view() const noexcept {
+    return {content, real_size};
+  }
+  constexpr operator std::u32string_view() const noexcept { return view(); }
+
+  template <size_t M>
+  constexpr bool is_same_as(const fixed_string<M> &other) const noexcept {
+    return view() == other.view();
+  }
+  /// Gives less than 0 when this text comes before the other one, and more when
+  /// it comes behind it.
+  template <size_t M>
+  constexpr int compare(const fixed_string<M> &other) const noexcept {
+    return view().compare(other.view());
+  }
+
+  /// Finds a text or a character, or gives npos.
+  template <size_t M>
+  constexpr size_t find(const fixed_string<M> &text,
+                        size_t from = 0) const noexcept {
+    return view().find(text.view(), from);
+  }
+  constexpr size_t find(char32_t character, size_t from = 0) const noexcept {
+    size_t i = from;
+    while (i < real_size && content[i] != character) {
+      ++i;
+    }
+    return i < real_size ? i : npos;
+  }
+
+  template <typename What>
+  constexpr bool contains(const What &what) const noexcept {
+    return find(what) != npos;
+  }
+
+  template <size_t M>
+  constexpr bool starts_with(const fixed_string<M> &text) const noexcept {
+    return view().substr(0, text.size()) == text.view();
+  }
+  constexpr bool starts_with(char32_t character) const noexcept {
+    return !empty() && front() == character;
+  }
+
+  template <size_t M>
+  constexpr bool ends_with(const fixed_string<M> &text) const noexcept {
+    return size() >= text.size() &&
+           view().substr(size() - text.size()) == text.view();
+  }
+  constexpr bool ends_with(char32_t character) const noexcept {
+    return !empty() && back() == character;
+  }
+
+  /// A part of the text, which ends where the text does.
+  template <size_t From, size_t Count = npos>
+  constexpr auto substr() const noexcept {
+    constexpr size_t rest = From < N ? N - From : 0;
+    fixed_string<(Count < rest ? Count : rest)> result;
+    result.append(view().substr(From < real_size ? From : real_size, Count));
+    result.correct_flag = correct_flag;
+    return result;
+  }
+
+  /// Adds characters for which there has to be room.
+  constexpr void append(std::u32string_view more) noexcept {
+    for (const char32_t character : more) {
+      content[real_size] = character;
+      ++real_size;
+    }
+  }
+
+private:
+  template <typename CharT, typename Decode>
+  constexpr void decode(const CharT *text, Decode decode_one) noexcept {
+    for (size_t at = 0; at < N && correct_flag;) {
+      const detail::decoded one = decode_one(text + at, N - at);
+      if (one.units != 0) {
+        content[real_size] = one.character;
+        ++real_size;
+      }
+      at += one.units;
+      correct_flag = one.units != 0;
+    }
+  }
+};
+
+template <typename CharT, size_t N>
+fixed_string(const CharT (&)[N]) -> fixed_string<N - 1>;
+template <typename CharT, size_t N>
+fixed_string(const std::array<CharT, N> &) -> fixed_string<N>;
 template <size_t N> fixed_string(fixed_string<N>) -> fixed_string<N>;
 
-// equality (works across different capacities; compares decoded content)
-CTLL_EXPORT template <size_t A, size_t B> constexpr bool operator==(const fixed_string<A> & lhs, const fixed_string<B> & rhs) noexcept {
-	return lhs.is_same_as(rhs);
+// Texts of any size can be compared and put together, with string literals,
+// too.
+
+CTLL_EXPORT template <size_t A, size_t B>
+constexpr bool operator==(const fixed_string<A> &one,
+                          const fixed_string<B> &other) noexcept {
+  return one.is_same_as(other);
 }
-CTLL_EXPORT template <size_t A, size_t B> constexpr bool operator!=(const fixed_string<A> & lhs, const fixed_string<B> & rhs) noexcept {
-	return !lhs.is_same_as(rhs);
+CTLL_EXPORT template <size_t A, typename CharT, size_t B>
+constexpr bool operator==(const fixed_string<A> &one,
+                          const CharT (&other)[B]) noexcept {
+  return one.is_same_as(fixed_string(other));
 }
-CTLL_EXPORT template <size_t A, typename CharT, size_t M> constexpr bool operator==(const fixed_string<A> & lhs, const CharT (&rhs)[M]) noexcept {
-	return lhs.is_same_as(fixed_string<M-1>(rhs));
-}
-CTLL_EXPORT template <size_t A, typename CharT, size_t M> constexpr bool operator!=(const fixed_string<A> & lhs, const CharT (&rhs)[M]) noexcept {
-	return !lhs.is_same_as(fixed_string<M-1>(rhs));
-}
-CTLL_EXPORT template <typename CharT, size_t M, size_t B> constexpr bool operator==(const CharT (&lhs)[M], const fixed_string<B> & rhs) noexcept {
-	return rhs.is_same_as(fixed_string<M-1>(lhs));
-}
-CTLL_EXPORT template <typename CharT, size_t M, size_t B> constexpr bool operator!=(const CharT (&lhs)[M], const fixed_string<B> & rhs) noexcept {
-	return !rhs.is_same_as(fixed_string<M-1>(lhs));
+CTLL_EXPORT template <typename CharT, size_t A, size_t B>
+constexpr bool operator==(const CharT (&one)[A],
+                          const fixed_string<B> &other) noexcept {
+  return other.is_same_as(fixed_string(one));
 }
 
-// lexicographical ordering
-CTLL_EXPORT template <size_t A, size_t B> constexpr bool operator<(const fixed_string<A> & lhs, const fixed_string<B> & rhs) noexcept {
-	return lhs.compare(rhs) < 0;
+CTLL_EXPORT template <size_t A, size_t B>
+constexpr bool operator!=(const fixed_string<A> &one,
+                          const fixed_string<B> &other) noexcept {
+  return !(one == other);
 }
-CTLL_EXPORT template <size_t A, size_t B> constexpr bool operator<=(const fixed_string<A> & lhs, const fixed_string<B> & rhs) noexcept {
-	return lhs.compare(rhs) <= 0;
+CTLL_EXPORT template <size_t A, typename CharT, size_t B>
+constexpr bool operator!=(const fixed_string<A> &one,
+                          const CharT (&other)[B]) noexcept {
+  return !(one == other);
 }
-CTLL_EXPORT template <size_t A, size_t B> constexpr bool operator>(const fixed_string<A> & lhs, const fixed_string<B> & rhs) noexcept {
-	return lhs.compare(rhs) > 0;
-}
-CTLL_EXPORT template <size_t A, size_t B> constexpr bool operator>=(const fixed_string<A> & lhs, const fixed_string<B> & rhs) noexcept {
-	return lhs.compare(rhs) >= 0;
-}
-
-// concatenation
-CTLL_EXPORT template <size_t A, size_t B> constexpr auto operator+(const fixed_string<A> & lhs, const fixed_string<B> & rhs) noexcept {
-	fixed_string<A + B> result;
-	size_t out{0};
-	for (size_t i{0}; i != lhs.size(); ++i) {
-		result.content[out++] = lhs[i];
-	}
-	for (size_t i{0}; i != rhs.size(); ++i) {
-		result.content[out++] = rhs[i];
-	}
-	result.real_size = out;
-	result.correct_flag = lhs.correct() && rhs.correct();
-	return result;
-}
-CTLL_EXPORT template <size_t A, typename CharT, size_t M> constexpr auto operator+(const fixed_string<A> & lhs, const CharT (&rhs)[M]) noexcept {
-	return lhs + fixed_string<M-1>(rhs);
-}
-CTLL_EXPORT template <typename CharT, size_t M, size_t B> constexpr auto operator+(const CharT (&lhs)[M], const fixed_string<B> & rhs) noexcept {
-	return fixed_string<M-1>(lhs) + rhs;
+CTLL_EXPORT template <typename CharT, size_t A, size_t B>
+constexpr bool operator!=(const CharT (&one)[A],
+                          const fixed_string<B> &other) noexcept {
+  return !(one == other);
 }
 
-// iostream interoperability: the content is encoded as UTF-8 and written
-// with a single formatted output operation (so padding/width apply once)
-CTLL_EXPORT template <typename Traits, size_t N> std::basic_ostream<char, Traits> & operator<<(std::basic_ostream<char, Traits> & stream, const fixed_string<N> & string) {
-	char buffer[4 * (N ? N : 1)];
-	size_t out{0};
-	for (size_t i{0}; i != string.size(); ++i) {
-		const char32_t cp = string[i];
-		if (cp < 0x80) {
-			buffer[out++] = static_cast<char>(cp);
-		} else if (cp < 0x800) {
-			buffer[out++] = static_cast<char>(0xC0 | (cp >> 6));
-			buffer[out++] = static_cast<char>(0x80 | (cp & 0x3F));
-		} else if (cp < 0x10000) {
-			buffer[out++] = static_cast<char>(0xE0 | (cp >> 12));
-			buffer[out++] = static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-			buffer[out++] = static_cast<char>(0x80 | (cp & 0x3F));
-		} else {
-			buffer[out++] = static_cast<char>(0xF0 | (cp >> 18));
-			buffer[out++] = static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
-			buffer[out++] = static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-			buffer[out++] = static_cast<char>(0x80 | (cp & 0x3F));
-		}
-	}
-	return stream << std::basic_string_view<char, Traits>(buffer, out);
+CTLL_EXPORT template <size_t A, size_t B>
+constexpr bool operator<(const fixed_string<A> &one,
+                         const fixed_string<B> &other) noexcept {
+  return one.compare(other) < 0;
+}
+CTLL_EXPORT template <size_t A, size_t B>
+constexpr bool operator<=(const fixed_string<A> &one,
+                          const fixed_string<B> &other) noexcept {
+  return one.compare(other) <= 0;
+}
+CTLL_EXPORT template <size_t A, size_t B>
+constexpr bool operator>(const fixed_string<A> &one,
+                         const fixed_string<B> &other) noexcept {
+  return one.compare(other) > 0;
+}
+CTLL_EXPORT template <size_t A, size_t B>
+constexpr bool operator>=(const fixed_string<A> &one,
+                          const fixed_string<B> &other) noexcept {
+  return one.compare(other) >= 0;
 }
 
+CTLL_EXPORT template <size_t A, size_t B>
+constexpr auto operator+(const fixed_string<A> &one,
+                         const fixed_string<B> &other) noexcept {
+  fixed_string<A + B> result;
+  result.append(one.view());
+  result.append(other.view());
+  result.correct_flag = one.correct() && other.correct();
+  return result;
 }
+CTLL_EXPORT template <size_t A, typename CharT, size_t B>
+constexpr auto operator+(const fixed_string<A> &one,
+                         const CharT (&other)[B]) noexcept {
+  return one + fixed_string(other);
+}
+CTLL_EXPORT template <typename CharT, size_t A, size_t B>
+constexpr auto operator+(const CharT (&one)[A],
+                         const fixed_string<B> &other) noexcept {
+  return fixed_string(one) + other;
+}
+
+/// Writes a text in UTF-8. The width of the stream is for all of it.
+CTLL_EXPORT template <typename Traits, size_t N>
+std::basic_ostream<char, Traits> &
+operator<<(std::basic_ostream<char, Traits> &stream,
+           const fixed_string<N> &text) {
+  char all[4 * N + 1]{};
+  char *end = all;
+  for (const char32_t character : text) {
+    end = detail::encode_utf8(character, end);
+  }
+  return stream << std::basic_string_view<char, Traits>(
+             all, static_cast<size_t>(end - all));
+}
+
+} // namespace ctll
 
 #endif
 
@@ -4026,12 +3957,17 @@ template <int Size> struct workshop {
   }
 };
 
-/// Reads a pattern up to this size.
+/// Reads a pattern up to this size. When it isn't whole, a character that
+/// can't be decoded comes behind it.
 template <int Size>
-constexpr reading<Size> read(const char32_t *text, int size = Size) {
+constexpr reading<Size> read(const char32_t *text, int size = Size,
+                             bool is_whole = true) {
   workshop<Size> here;
   reader all{{text, size, 0, none, nullptr}, here.begin(false), 0};
   all.read();
+  if (!is_whole) {
+    all.in.fail("this is wrong in UTF-8 or UTF-16");
+  }
   here.result.grammatical = all.in.problem == none;
   if (here.result.grammatical) {
     all.resolve();
@@ -4589,7 +4525,8 @@ template <const auto &input, typename ActionSelector, bool IgnoreUnknownActions>
 #endif
 struct parser<notre::pcre, input, ActionSelector, IgnoreUnknownActions> {
   static constexpr auto pattern =
-      notre::detail::read<static_cast<int>(input.size())>(input.begin());
+      notre::detail::read<static_cast<int>(input.size())>(
+          input.begin(), static_cast<int>(input.size()), input.correct());
 
   template <typename = empty_subject>
   using output = notre::detail::parse_result<

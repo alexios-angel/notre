@@ -31,6 +31,13 @@ CHECK(unclosed.position == 5);
 CHECK(unclosed.line == 1 && unclosed.column == 6);
 CHECK(notre::to_string(unclosed.kind) == "syntax error"sv);
 
+// a pattern ends with a mistake where it can't be decoded
+CHECK(notre::valid<u"ab\u0416">);
+CHECK(!notre::valid<u"ab\xD83Dz">);
+CHECK(notre::error_info<u"ab\xD83Dz">().position == 2);
+CHECK(!notre::valid<u"\xD83D">);
+CHECK(notre::error_info<u"a(b\xD83D)">().position == 3);
+
 // a multi-line pattern (extended mode style) resolves line/column
 constexpr auto ml = notre::error_info<"abc\n[x-">();
 CHECK(ml.kind == notre::error_kind::syntax);

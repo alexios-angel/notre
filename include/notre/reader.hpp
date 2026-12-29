@@ -420,12 +420,17 @@ template <int Size> struct workshop {
   }
 };
 
-/// Reads a pattern up to this size.
+/// Reads a pattern up to this size. When it isn't whole, a character that
+/// can't be decoded comes behind it.
 template <int Size>
-constexpr reading<Size> read(const char32_t *text, int size = Size) {
+constexpr reading<Size> read(const char32_t *text, int size = Size,
+                             bool is_whole = true) {
   workshop<Size> here;
   reader all{{text, size, 0, none, nullptr}, here.begin(false), 0};
   all.read();
+  if (!is_whole) {
+    all.in.fail("this is wrong in UTF-8 or UTF-16");
+  }
   here.result.grammatical = all.in.problem == none;
   if (here.result.grammatical) {
     all.resolve();

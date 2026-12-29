@@ -1,6 +1,6 @@
 #include "check.hpp"
 #include <ctll/fixed_string.hpp>
-#include <ostream>
+#include <sstream>
 
 static constexpr auto Pattern =
     ctll::fixed_string{LR"(^\s*(\d+)\s+:(\S):$(\S+?)$(\S+?)$(\S+))"};
@@ -32,6 +32,52 @@ CHECK(ctll::fixed_string(u"😍").is_same_as(ctll::fixed_string(U"😍")));
 // U"" is utf-32
 CHECK(ctll::fixed_string(U"ěšč").size() == 3);
 CHECK(ctll::fixed_string(U"😍").size() == 1);
+
+// Each length that a character can have
+#if __cpp_char8_t
+CHECK(
+    ctll::fixed_string(u8"\x7F\u0080\u07FF\u0800\uFFFF\U00010000\U0010FFFF") ==
+    U"\x7F\u0080\u07FF\u0800\uFFFF\U00010000\U0010FFFF");
+#endif
+CHECK(ctll::fixed_string(u"\uD7FF\uE000\U00010000\U0010FFFF") ==
+      U"\uD7FF\uE000\U00010000\U0010FFFF");
+
+// Units that are wrong end a text.
+template <typename CharT, size_t N>
+constexpr bool ends_at(size_t place, const CharT (&units)[N]) {
+  const ctll::fixed_string text(units);
+  return !text.correct() && text.size() == place;
+}
+
+#if __cpp_char8_t
+CHECK(ctll::fixed_string(u8"a\u0416").correct());
+// No character begins with one of these.
+CHECK(ends_at(1, u8"a\x80\x80\x80\x80"));
+CHECK(ends_at(1, u8"a\xBF\x80\x80\x80"));
+CHECK(ends_at(1, u8"a\xF8\x90\x80\x80"));
+CHECK(ends_at(1, u8"a\xFF\x90\x80\x80"));
+CHECK(ends_at(1, u8"a\xD0")); // the rest is missing
+CHECK(ends_at(1, u8"a\xE1\x80"));
+CHECK(ends_at(1, u8"a\xF1\x80\x80"));
+CHECK(ends_at(1, u8"a\xD0z")); // another character comes in between
+CHECK(ends_at(1, u8"a\xE1zz"));
+CHECK(ends_at(1, u8"a\xE1\x80z"));
+CHECK(ends_at(1, u8"a\xF1\x80\x80z"));
+// These are only the first two units.
+CHECK(!ctll::fixed_string<2>(ctll::construct_from_pointer, u8"a\u0416")
+           .correct());
+#endif
+constexpr char16_t no_second[]{u'a', 0xD83D, 0};
+constexpr char16_t wrong_second[]{u'a', 0xD83D, u'z', 0};
+CHECK(ctll::fixed_string(u"a😍").correct());
+CHECK(ends_at(1, no_second));
+CHECK(ends_at(1, wrong_second));
+
+// What is made of such a text is wrong, too.
+constexpr ctll::fixed_string cut_off(no_second);
+CHECK(!(cut_off + "b").correct());
+CHECK(!("b" + cut_off).correct());
+CHECK(!cut_off.substr<0, 1>().correct());
 
 // everything is converted into utf-32
 
@@ -86,6 +132,8 @@ CHECK(!hello.starts_with(ctll::fixed_string{"eh"}));
 CHECK(hello.ends_with(U'o'));
 CHECK(hello.ends_with(ctll::fixed_string{"llo"}));
 CHECK(!hello.ends_with(ctll::fixed_string{"ol"}));
+CHECK(!hello.ends_with(hello + "o"));
+CHECK(!hello.starts_with(hello + "o"));
 
 // concatenation
 CHECK(hello + world == "helloworld");
@@ -99,13 +147,19 @@ CHECK(hello.substr<1>() == "ello");
 CHECK(hello.substr<1, 3>() == "ell");
 CHECK(hello.substr<2, 100>() == "llo"); // count is clamped
 CHECK(hello.substr<5>().empty());
+CHECK(
+    ctll::fixed_string{u"😍"}.substr<2>().empty()); // two units, one character
 
 // utf-32 content survives the general purpose operations
 CHECK((ctll::fixed_string{u"😍"} + ctll::fixed_string{"!"}).size() == 2);
 CHECK(ctll::fixed_string{u"a😍b"}.substr<1, 1>() == ctll::fixed_string{U"😍"});
 CHECK(ctll::fixed_string{u"a😍b"}.find(U'😍') == 1);
 
-// iostream interoperability (content is written as utf-8)
-inline std::ostream &test_ostream_output(std::ostream &str) {
-  return str << hello;
+// Streams get UTF-8.
+static bool writes_utf8() {
+  std::ostringstream out;
+  out.width(6);
+  out << hello << ctll::fixed_string(U"a\u00DF\u20AC\U0001F600");
+  return out.str() == " helloa\xC3\x9F\xE2\x82\xAC\xF0\x9F\x98\x80";
 }
+CHECK_RUNNING(writes_utf8());

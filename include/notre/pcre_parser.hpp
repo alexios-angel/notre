@@ -80,7 +80,8 @@ template <const auto &input, typename ActionSelector, bool IgnoreUnknownActions>
 #endif
 struct parser<notre::pcre, input, ActionSelector, IgnoreUnknownActions> {
   static constexpr auto pattern =
-      notre::detail::read<static_cast<int>(input.size())>(input.begin());
+      notre::detail::read<static_cast<int>(input.size())>(
+          input.begin(), static_cast<int>(input.size()), input.correct());
 
   template <typename = empty_subject>
   using output = notre::detail::parse_result<
