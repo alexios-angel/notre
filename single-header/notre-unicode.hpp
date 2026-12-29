@@ -3392,9 +3392,8 @@ constexpr bool read_counts(cursor &in, int &low, int &high) {
     return false;
   }
   if (high != none && high < low) {
-    const char *const why = "the second number is less than the first";
-    high == 0 ? in.object(why, 1) : in.fail(why, 1);
-    high = none; // To CTRE, {1,0} has no limit.
+    in.object("the second number is less than the first", 1);
+    high = high == 0 ? none : high; // To CTRE, {1,0} has no limit.
   }
   low = low == none ? 0 : low;
   return true;
@@ -3675,8 +3674,12 @@ private:
     if (out.ends_with_place) {
       in.object(why, in.at - began);
     }
-    if (!out.repeat(low, high, how)) {
+    const bool is_impossible = high != none && high < low;
+    if (!out.repeat(low, is_impossible ? low : high, how)) {
       in.fail(why, in.at - began);
+    }
+    if (is_impossible) { // To CTRE, a{3,2} never matches, and nor does [b-a].
+      out.add_bare_set({item_kind::range, false, U'b', U'a'});
     }
   }
 

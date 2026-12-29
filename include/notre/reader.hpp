@@ -98,8 +98,12 @@ private:
     if (out.ends_with_place) {
       in.object(why, in.at - began);
     }
-    if (!out.repeat(low, high, how)) {
+    const bool is_impossible = high != none && high < low;
+    if (!out.repeat(low, is_impossible ? low : high, how)) {
       in.fail(why, in.at - began);
+    }
+    if (is_impossible) { // To CTRE, a{3,2} never matches, and nor does [b-a].
+      out.add_bare_set({item_kind::range, false, U'b', U'a'});
     }
   }
 

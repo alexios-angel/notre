@@ -232,9 +232,8 @@ constexpr bool read_counts(cursor &in, int &low, int &high) {
     return false;
   }
   if (high != none && high < low) {
-    const char *const why = "the second number is less than the first";
-    high == 0 ? in.object(why, 1) : in.fail(why, 1);
-    high = none; // To CTRE, {1,0} has no limit.
+    in.object("the second number is less than the first", 1);
+    high = high == 0 ? none : high; // To CTRE, {1,0} has no limit.
   }
   low = low == none ? 0 : low;
   return true;
