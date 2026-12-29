@@ -52,6 +52,17 @@ foreach(name needles searching)
   endif()
 endforeach()
 
+# One program with files of both standards.
+if(CMAKE_CXX_STANDARD EQUAL 20 AND NOT MSVC)
+  foreach(standard 17 20)
+    add_library(part-in-cpp${standard} OBJECT two-standards/part.cpp)
+    target_include_directories(part-in-cpp${standard} PRIVATE ${PROJECT_SOURCE_DIR}/include)
+    target_compile_definitions(part-in-cpp${standard} PRIVATE STANDARD=${standard})
+    set_target_properties(part-in-cpp${standard} PROPERTIES CXX_STANDARD ${standard})
+  endforeach()
+  add_program(two-standards two-standards/main.cpp part-in-cpp17 part-in-cpp20 notre-test-main)
+endif()
+
 if(CMAKE_CXX_STANDARD EQUAL 17 AND NOT MSVC)
   target_compile_options(test-__utf8 PRIVATE -fchar8_t) # which has the type before C++20
 endif()

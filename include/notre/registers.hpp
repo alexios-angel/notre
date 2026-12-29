@@ -20,10 +20,12 @@ template <typename It> struct slot {
 };
 
 /// There is a register for each part of the pattern, then one for the whole
-/// match and one for each group, and two for calls.
-template <typename It>
-class registers : public memory<slot<It>, slots_at_first> {
-  using memory<slot<It>, slots_at_first>::all;
+/// match and one for each group, and two for calls. How many slots come first
+/// differs between C++17 and C++20. A program may have files of both, so the
+/// number belongs to the type.
+template <typename It, int First = slots_at_first>
+class registers : public memory<slot<It>, First> {
+  using memory<slot<It>, First>::all;
   using number = std::ptrdiff_t;
 
   const node *nodes;
@@ -32,7 +34,7 @@ class registers : public memory<slot<It>, slots_at_first> {
   int base;   ///< where the stack begins
 
 public:
-  using memory<slot<It>, slots_at_first>::size;
+  using memory<slot<It>, First>::size;
 
   const int groups; ///< the whole match, which is group 0
 

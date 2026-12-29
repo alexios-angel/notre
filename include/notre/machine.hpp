@@ -32,7 +32,8 @@ struct no_callouts {
 inline void error_by_notre_this_match_takes_too_many_steps() {}
 
 /// Text is the subject, and Callouts knows what to call.
-template <typename Text, typename Callouts> class machine : place<Text> {
+template <typename Text, typename Callouts, int First = slots_at_first>
+class machine : place<Text> {
   using typename place<Text>::iterator;
   using place<Text>::code;
   using place<Text>::text;
@@ -50,13 +51,13 @@ template <typename Text, typename Callouts> class machine : place<Text> {
   static constexpr number no_way_left = -1;
 
   const node *nodes;
-  registers<iterator> &regs;
+  registers<iterator, First> &regs;
   failures &dead_ends;
   number steps;
 
 public:
   constexpr machine(const program &all, const Text &in, options asked,
-                    registers<iterator> &all_slots, failures &known)
+                    registers<iterator, First> &all_slots, failures &known)
       : place<Text>{all, in, asked, in.from}, nodes(all.nodes), regs(all_slots),
         dead_ends(known), steps(0) {}
 

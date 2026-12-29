@@ -6288,10 +6288,12 @@ template <typename It> struct slot {
 };
 
 /// There is a register for each part of the pattern, then one for the whole
-/// match and one for each group, and two for calls.
-template <typename It>
-class registers : public memory<slot<It>, slots_at_first> {
-  using memory<slot<It>, slots_at_first>::all;
+/// match and one for each group, and two for calls. How many slots come first
+/// differs between C++17 and C++20. A program may have files of both, so the
+/// number belongs to the type.
+template <typename It, int First = slots_at_first>
+class registers : public memory<slot<It>, First> {
+  using memory<slot<It>, First>::all;
   using number = std::ptrdiff_t;
 
   const node *nodes;
@@ -6300,7 +6302,7 @@ class registers : public memory<slot<It>, slots_at_first> {
   int base;   ///< where the stack begins
 
 public:
-  using memory<slot<It>, slots_at_first>::size;
+  using memory<slot<It>, First>::size;
 
   const int groups; ///< the whole match, which is group 0
 
@@ -6441,7 +6443,8 @@ struct no_callouts {
 inline void error_by_notre_this_match_takes_too_many_steps() {}
 
 /// Text is the subject, and Callouts knows what to call.
-template <typename Text, typename Callouts> class machine : place<Text> {
+template <typename Text, typename Callouts, int First = slots_at_first>
+class machine : place<Text> {
   using typename place<Text>::iterator;
   using place<Text>::code;
   using place<Text>::text;
@@ -6459,13 +6462,13 @@ template <typename Text, typename Callouts> class machine : place<Text> {
   static constexpr number no_way_left = -1;
 
   const node *nodes;
-  registers<iterator> &regs;
+  registers<iterator, First> &regs;
   failures &dead_ends;
   number steps;
 
 public:
   constexpr machine(const program &all, const Text &in, options asked,
-                    registers<iterator> &all_slots, failures &known)
+                    registers<iterator, First> &all_slots, failures &known)
       : place<Text>{all, in, asked, in.from}, nodes(all.nodes), regs(all_slots),
         dead_ends(known), steps(0) {}
 
