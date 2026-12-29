@@ -63,18 +63,18 @@ using return_type = decltype(matcher<RE>::template make_result<ResultIterator>(
 
 /// Makes a result, whose iterator may be another one than that of the search.
 template <typename ResultIterator, typename Result, typename It, int Groups>
-constexpr void fill(Result &result, const group_state<It> &whole,
-                    const group_list<It, Groups> &inside) {
+constexpr Result make_result(const group_state<It> &whole,
+                             const group_list<It, Groups> &inside) {
   if constexpr (std::is_same_v<ResultIterator, It>) {
-    result = Result(captured_text<It>(whole), inside);
+    return Result(captured_text<It>(whole), inside);
   } else {
     group_list<ResultIterator, Groups> all{};
     for (int i = 0; i < Groups; ++i) {
       all.groups[i] = {inside.groups[i].begin, inside.groups[i].end,
                        inside.groups[i].is_set};
     }
-    result =
-        Result(captured_text<ResultIterator>({whole.begin, whole.end, 1}), all);
+    return Result(captured_text<ResultIterator>({whole.begin, whole.end, 1}),
+                  all);
   }
 }
 
@@ -93,13 +93,14 @@ constexpr part_plan make_whole_plan() {
 
 /// Matches with compiled code.
 template <goal What, typename RE, unsigned char Mode, typename ResultIterator,
-          typename Result, typename Text>
-NOTRE_FORCE_INLINE void find_compiled(Result &result, const Text &text) {
+          typename Text>
+NOTRE_FORCE_INLINE auto find_compiled(const Text &text) {
   using pattern = matcher<RE>;
   using code = compiled<pattern::table, Mode, What == goal::match, Text>;
-  const code all{{text}};
+  using result = return_type<ResultIterator, RE>;
+  const code all{{{text}}};
   auto start = text.from;
-  auto at = code::begin_at(start);
+  typename code::spot at{{}, start};
   bool found = false;
   if constexpr (What == goal::search) {
     found = searcher<pattern::table, Mode, Text>{all}.search(at, start);
@@ -107,25 +108,28 @@ NOTRE_FORCE_INLINE void find_compiled(Result &result, const Text &text) {
     found = all.match(at);
   }
   if (found) {
-    fill<ResultIterator>(result, {start, at.here, 1}, at);
+    return make_result<ResultIterator, result>({start, at.here, 1}, at);
   }
+  return result();
 }
 
 /// Matches with the machine.
 template <goal What, typename RE, typename Modifier, typename ResultIterator,
-          typename Result, typename It, typename End>
-constexpr void find_with_machine(Result &result, const subject<It, End> &text,
+          typename It, typename End>
+constexpr auto find_with_machine(const subject<It, End> &text,
                                  bool not_empty = false) {
   using pattern = matcher<RE>;
   using caller = callout_caller_for<pattern::table, Modifier>;
+  using result = return_type<ResultIterator, RE>;
   group_state<It> whole{};
   group_list<It, pattern::table.count.groups> groups{};
   const options how{get_mode(flags(Modifier())), What == goal::match,
                     not_empty};
   if (run_machine<caller>(pattern::table.view(), text, how,
                           What == goal::search, whole, groups.groups)) {
-    fill<ResultIterator>(result, whole, groups);
+    return make_result<ResultIterator, result>(whole, groups);
   }
+  return result();
 }
 
 /// Looks for a pattern from a place of the subject on.
@@ -138,15 +142,12 @@ constexpr NOTRE_FORCE_INLINE auto find(It begin, It from, End end) {
       make_whole_plan<pattern::table, mode, What == goal::match>();
   pattern::template check_iterator<It>();
   const subject<It, End> text{begin, from, end};
-  return_type<ResultIterator, RE> result;
   if constexpr (plan.how != way::unknown) {
     if (!is_constant_evaluated()) {
-      find_compiled<What, RE, mode, ResultIterator>(result, text);
-      return result;
+      return find_compiled<What, RE, mode, ResultIterator>(text);
     }
   }
-  find_with_machine<What, RE, Modifier, ResultIterator>(result, text);
-  return result;
+  return find_with_machine<What, RE, Modifier, ResultIterator>(text);
 }
 
 /// Looks for the match behind an empty one. An empty one at the same place
@@ -154,10 +155,10 @@ constexpr NOTRE_FORCE_INLINE auto find(It begin, It from, End end) {
 template <goal What, typename RE, typename Modifier, typename ResultIterator,
           typename It, typename End>
 constexpr auto find_behind_empty(It begin, It from, End end) {
-  return_type<ResultIterator, RE> result;
   const subject<It, End> text{begin, from, end};
-  find_with_machine<goal::starts_with, RE, Modifier, ResultIterator>(
-      result, text, true);
+  const auto result =
+      find_with_machine<goal::starts_with, RE, Modifier, ResultIterator>(text,
+                                                                         true);
   if (result || What != goal::search || from == end) {
     return result;
   }

@@ -23,6 +23,23 @@ inline constexpr bool is_random_access =
     std::is_base_of_v<std::random_access_iterator_tag,
                       typename std::iterator_traits<It>::iterator_category>;
 
+/// Whether a text lies in memory byte by byte.
+template <typename It, typename End> constexpr bool is_row_of_bytes() {
+  using unit = typename std::iterator_traits<It>::value_type;
+  if constexpr (!std::is_same_v<It, End> || !std::is_integral_v<unit> ||
+                sizeof(unit) != 1) {
+    return false;
+  } else if constexpr (std::is_pointer_v<It>) {
+    return std::is_convertible_v<It, const void *>;
+  } else {
+#if defined(__cpp_lib_ranges)
+    return std::contiguous_iterator<It>;
+#else
+    return false;
+#endif
+  }
+}
+
 template <typename It> inline constexpr bool is_reverse = false;
 template <typename It>
 inline constexpr bool is_reverse<std::reverse_iterator<It>> = true;

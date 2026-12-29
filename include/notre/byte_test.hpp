@@ -137,6 +137,9 @@ struct simple_set {
   constexpr int cost() const { return count + (kinds != 0 ? 1 : 0); }
 };
 
+/// Stands for a set that would take too many tests.
+inline constexpr simple_set all_sets{0, 4, {}};
+
 constexpr simple_set simplify(byte_set set, bool with_kinds) {
   simple_set all{};
   for (int kind = 0; kind < 8 && with_kinds; ++kind) {
@@ -167,41 +170,27 @@ constexpr simple_set simplify(const byte_set &set) {
 
 // The test
 
-/// Tests for the set of these four words.
+/// Tests for the set of these four words. A character has to be below 256.
 template <std::uint64_t A, std::uint64_t B, std::uint64_t C, std::uint64_t D>
 struct byte_test {
   static constexpr byte_set set{{A, B, C, D}};
   static constexpr simple_set in = simplify(set);
-  static constexpr simple_set out = simplify(all_others(set));
+  static constexpr simple_set out =
+      in.cost() <= 1 ? all_sets : simplify(all_others(set));
 
-  /// Whether one comparison is enough.
-  static constexpr bool is_easy =
-      (in.kinds == 0 && in.count == 1) || (out.kinds == 0 && out.count == 1);
-
-  NOTRE_PART static bool has(unsigned char byte) {
-    if constexpr (in.count < 4 && in.cost() <= out.cost()) {
-      return is_one_of<&byte_test::in>(
-          byte, std::make_integer_sequence<int, in.count>());
-    } else if constexpr (out.count < 4) {
-      return !is_one_of<&byte_test::out>(
-          byte, std::make_integer_sequence<int, out.count>());
+  NOTRE_PART static constexpr bool has(char32_t c) {
+    constexpr bool is_simple = in.count < 4 || out.count < 4;
+    constexpr bool is_in = in.count < 4 && in.cost() <= out.cost();
+    constexpr simple_set all = is_in ? in : out;
+    if constexpr (is_simple) {
+      const auto byte = static_cast<unsigned char>(c);
+      return ((all.kinds != 0 && (kinds_table.of[byte] & all.kinds) != 0) ||
+              (all.count > 0 && all.ranges[0].has(byte)) ||
+              (all.count > 1 && all.ranges[1].has(byte)) ||
+              (all.count > 2 && all.ranges[2].has(byte))) == is_in;
     } else {
-      return ((set.words[byte / 64] >> (byte % 64)) & 1U) != 0;
+      return ((set.words[c / 64] >> (c % 64)) & 1U) != 0;
     }
-  }
-
-  /// A quick test, which misses some bytes of a set that isn't simple.
-  NOTRE_PART static bool surely_has(unsigned char byte) {
-    constexpr unsigned char kinds = simplify(set, true).kinds;
-    return (kinds_table.of[byte] & kinds) != 0;
-  }
-
-private:
-  template <const simple_set *Set, int... Is>
-  NOTRE_PART static bool is_one_of(unsigned char byte,
-                                   std::integer_sequence<int, Is...>) {
-    return ((Set->kinds != 0 && (kinds_table.of[byte] & Set->kinds) != 0) ||
-            ... || Set->ranges[Is].has(byte));
   }
 };
 

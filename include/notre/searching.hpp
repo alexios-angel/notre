@@ -15,23 +15,6 @@
 
 namespace notre::detail {
 
-/// Whether a text lies in memory byte by byte, so that needles can be found.
-template <typename It, typename End> constexpr bool is_row_of_bytes() {
-  using unit = typename std::iterator_traits<It>::value_type;
-  if constexpr (!std::is_same_v<It, End> || !std::is_integral_v<unit> ||
-                sizeof(unit) != 1) {
-    return false;
-  } else if constexpr (std::is_pointer_v<It>) {
-    return std::is_convertible_v<It, const void *>;
-  } else {
-#if defined(__cpp_lib_ranges)
-    return std::contiguous_iterator<It>;
-#else
-    return false;
-#endif
-  }
-}
-
 /// Finds out where matches of a pattern can begin.
 struct start_finder {
   const program &code;
@@ -124,11 +107,12 @@ private:
   /// Whether a match begins at start. A pattern that takes something is only
   /// tried where the first character is right.
   NOTRE_PART bool matches(spot &at, iterator start) const {
+    using first = typename parts::template test_of<root>;
     if (!plans.at[root].can_be_empty() &&
-        !pattern.simple.template is_next<root>(start)) {
+        !pattern.simple.template is_next<first>(start)) {
       return false;
     }
-    at = matcher_type::begin_at(start);
+    at = {{}, start};
     return pattern.match(at);
   }
 
@@ -170,7 +154,7 @@ private:
     constexpr int most = needles.before.most;
     iterator first = needle;
     while (first != next && (most == none || needle - first < most) &&
-           head::has(static_cast<unsigned char>(*(first - 1)))) {
+           head::has(code_of(*(first - 1)))) {
       --first;
     }
     return first;
@@ -184,7 +168,9 @@ private:
         return true;
       }
       if constexpr (run != none) {
-        pattern.simple.template skip<run, none>(start);
+        pattern.simple
+            .template take<typename parts::template test_of<run>, 0, none>(
+                start);
       }
       if (start != pattern.simple.text.end) {
         ++start;

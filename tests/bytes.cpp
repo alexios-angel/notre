@@ -34,9 +34,7 @@ template <unsigned Seed> bool is_right() {
       byte_test<set.words[0], set.words[1], set.words[2], set.words[3]>;
   bool all = true;
   for (unsigned byte = 0; byte < 256; ++byte) {
-    const auto c = static_cast<unsigned char>(byte);
-    all = all && test::has(c) == set.has(c) &&
-          (!test::surely_has(c) || set.has(c));
+    all = all && test::has(byte) == set.has(static_cast<unsigned char>(byte));
   }
   return all;
 }

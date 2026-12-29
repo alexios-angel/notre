@@ -1928,6 +1928,23 @@ struct node {
   int next;  ///< the part behind it, or ~the part around it when it is the last
 };
 
+/// The part with the smallest number inside of a part. All from there on are
+/// inside, too.
+constexpr int first_inside(const node *nodes, int part) {
+  while (nodes[part].first >= 0) {
+    part = nodes[part].first;
+  }
+  return part;
+}
+
+/// The part around a part. For the whole pattern that is itself.
+constexpr int part_around(const node *nodes, int part) {
+  while (nodes[part].next >= 0) {
+    part = nodes[part].next;
+  }
+  return ~nodes[part].next;
+}
+
 /// What an item of a set is.
 enum class item_kind : unsigned char {
   range,    ///< the characters from low to high
@@ -4782,9 +4799,14 @@ template <typename It> struct group_list<It, 0> {
   static constexpr group_state<It> *groups = nullptr;
 };
 
-/// How far a match has come.
+/// How far a match has come. The place alone is enough to go back to where no
+/// group has changed.
 template <typename It, int Groups> struct state : group_list<It, Groups> {
   It here;
+
+  operator It() const { return here; }
+  void go_back(It before) { here = before; }
+  void go_back(const state &before) { *this = before; }
 };
 
 /// States to go back to.
@@ -5116,6 +5138,23 @@ template <typename It>
 inline constexpr bool is_random_access =
     std::is_base_of_v<std::random_access_iterator_tag,
                       typename std::iterator_traits<It>::iterator_category>;
+
+/// Whether a text lies in memory byte by byte.
+template <typename It, typename End> constexpr bool is_row_of_bytes() {
+  using unit = typename std::iterator_traits<It>::value_type;
+  if constexpr (!std::is_same_v<It, End> || !std::is_integral_v<unit> ||
+                sizeof(unit) != 1) {
+    return false;
+  } else if constexpr (std::is_pointer_v<It>) {
+    return std::is_convertible_v<It, const void *>;
+  } else {
+#if defined(__cpp_lib_ranges)
+    return std::contiguous_iterator<It>;
+#else
+    return false;
+#endif
+  }
+}
 
 template <typename It> inline constexpr bool is_reverse = false;
 template <typename It>
@@ -5547,13 +5586,6 @@ private:
   /// The group that a call enters.
   constexpr int target(number call) const { return code.nodes[call].b; }
 
-  constexpr int first_inside(int i) const {
-    while (code.nodes[i].first >= 0) {
-      i = code.nodes[i].first;
-    }
-    return i;
-  }
-
   constexpr int enter_call(int i) {
     const int to = target(i);
     if (is_endless(to)) {
@@ -5562,7 +5594,7 @@ private:
     const number height = slots.size;
     save(frame);
     save(caller);
-    for (int k = first_inside(to); k <= to; ++k) {
+    for (int k = first_inside(code.nodes, to); k <= to; ++k) {
       save(k);
     }
     for (int k = groups + 2; k < frame; ++k) {
@@ -5577,7 +5609,7 @@ private:
     const auto call = slots[caller].n;
     const number first = slots[frame].n - 1;
     const number count =
-        2 + (to - first_inside(to) + 1) + 2 * code.count.groups;
+        2 + (to - first_inside(code.nodes, to) + 1) + 2 * code.count.groups;
     for (number k = first; k < first + count; ++k) {
       const reg old = slots[k];
       note(old.what, old.at, old.n);
@@ -6537,222 +6569,8 @@ using callout_caller_for =
 #ifndef NOTRE__COMPILED__HPP
 #define NOTRE__COMPILED__HPP
 
-#ifndef NOTRE__SIMPLE_PARTS__HPP
-#define NOTRE__SIMPLE_PARTS__HPP
-
-#ifndef NOTRE__BYTE_TEST__HPP
-#define NOTRE__BYTE_TEST__HPP
-
-
-#ifndef NOTRE_IN_A_MODULE
-#include <cstdint>
-#include <utility>
-#endif
-
-// Tests at run time whether a byte is in a set that is known while compiling.
-// Nearly every set, or all that is not in it, can be said with a few ranges
-// and some of eight kinds of bytes, for which all patterns share a table.
-
-namespace notre::detail {
-
-constexpr byte_set all_others(byte_set set) {
-  for (std::uint64_t &word : set.words) {
-    word = ~word;
-  }
-  return set;
-}
-
-/// Whether a set has all bytes of another one.
-constexpr bool has_all(const byte_set &set, const byte_set &other) {
-  bool all = true;
-  for (int i = 0; i < 4; ++i) {
-    all = all && (other.words[i] & ~set.words[i]) == 0;
-  }
-  return all;
-}
-
-constexpr void remove(byte_set &set, const byte_set &other) {
-  for (int i = 0; i < 4; ++i) {
-    set.words[i] &= ~other.words[i];
-  }
-}
-
-// Kinds of bytes
-
-inline constexpr code_range byte_kinds[8][2]{
-    {{U'0', U'9'}, {U'0', U'9'}}, {{U'a', U'f'}, {U'a', U'f'}},
-    {{U'g', U'z'}, {U'g', U'z'}}, {{U'A', U'F'}, {U'A', U'F'}},
-    {{U'G', U'Z'}, {U'G', U'Z'}}, {{U'_', U'_'}, {U'_', U'_'}},
-    {{0x09, 0x0D}, {U' ', U' '}}, {{0x80, 0xFF}, {0x80, 0xFF}}};
-
-/// Tables that all patterns share.
-struct kinds_of_bytes {
-  byte_set all[8];       ///< the bytes of each kind
-  unsigned char of[256]; ///< the kind of each byte, as a bit
-
-  constexpr kinds_of_bytes() : all{}, of{} {
-    for (int kind = 0; kind < 8; ++kind) {
-      add(kind, byte_kinds[kind][0]);
-      add(kind, byte_kinds[kind][1]);
-    }
-  }
-
-private:
-  constexpr void add(int kind, const code_range &more) {
-    all[kind].add(more);
-    for (char32_t c = more.low; c <= more.high; ++c) {
-      of[c] = static_cast<unsigned char>(1U << kind);
-    }
-  }
-};
-
-inline constexpr kinds_of_bytes kinds_table;
-
-// Ranges
-
-/// The bit in which upper and lower case differ, and some other pairs, too.
-inline constexpr unsigned char case_bit = 0x20;
-
-/// A range of bytes, after some of their bits are set.
-struct byte_range {
-  unsigned char bits;
-  unsigned char low;
-  unsigned char high;
-
-  NOTRE_PART constexpr bool has(unsigned char byte) const {
-    return static_cast<unsigned char>((byte | bits) - low) <= high - low;
-  }
-};
-
-/// The number of the lowest bit that is set. One has to be.
-constexpr char32_t lowest_bit(std::uint64_t word) {
-  char32_t bit = 0;
-  for (char32_t half = 32; half > 0; half /= 2) {
-    if (word << (64 - half) == 0) {
-      word >>= half;
-      bit += half;
-    }
-  }
-  return bit;
-}
-
-/// The first byte from a place on that is in the set, or 256.
-constexpr char32_t find_byte(const byte_set &set, char32_t from) {
-  for (; from < 256; from = (from / 64 + 1) * 64) {
-    const std::uint64_t rest = set.words[from / 64] >> (from % 64);
-    if (rest != 0) {
-      return from + lowest_bit(rest);
-    }
-  }
-  return 256;
-}
-
-/// Takes the first range out of a set, and with it the same range in the
-/// other case, if that is there.
-constexpr byte_range take_range(byte_set &set) {
-  const char32_t low = find_byte(set, 0);
-  const char32_t high = find_byte(all_others(set), low) - 1;
-  byte_set all{};
-  all.add({low, high});
-  remove(set, all);
-  byte_set other_case{};
-  other_case.add({low | case_bit, high | case_bit});
-  const bool has_both =
-      low / case_bit == high / case_bit && has_all(set, other_case);
-  if (has_both) {
-    remove(set, other_case);
-  }
-  const unsigned char bits = has_both ? case_bit : 0;
-  return {bits, static_cast<unsigned char>(low | bits),
-          static_cast<unsigned char>(high | bits)};
-}
-
-/// A set as kinds of bytes and ranges. More than three ranges are too many.
-struct simple_set {
-  unsigned char kinds;
-  int count;
-  byte_range ranges[3];
-
-  /// How many tests it takes.
-  constexpr int cost() const { return count + (kinds != 0 ? 1 : 0); }
-};
-
-constexpr simple_set simplify(byte_set set, bool with_kinds) {
-  simple_set all{};
-  for (int kind = 0; kind < 8 && with_kinds; ++kind) {
-    if (has_all(set, kinds_table.all[kind])) {
-      all.kinds = static_cast<unsigned char>(all.kinds | 1U << kind);
-      remove(set, kinds_table.all[kind]);
-    }
-  }
-  while (find_byte(set, 0) < 256 && all.count < 4) {
-    const byte_range one = take_range(set);
-    if (all.count < 3) {
-      all.ranges[all.count] = one;
-    }
-    ++all.count;
-  }
-  return all;
-}
-
-/// The simplest way to say a set.
-constexpr simple_set simplify(const byte_set &set) {
-  const simple_set ranges = simplify(set, false);
-  if (ranges.count <= 1) {
-    return ranges;
-  }
-  const simple_set kinds = simplify(set, true);
-  return ranges.count < 4 && ranges.cost() <= kinds.cost() ? ranges : kinds;
-}
-
-// The test
-
-/// Tests for the set of these four words.
-template <std::uint64_t A, std::uint64_t B, std::uint64_t C, std::uint64_t D>
-struct byte_test {
-  static constexpr byte_set set{{A, B, C, D}};
-  static constexpr simple_set in = simplify(set);
-  static constexpr simple_set out = simplify(all_others(set));
-
-  /// Whether one comparison is enough.
-  static constexpr bool is_easy =
-      (in.kinds == 0 && in.count == 1) || (out.kinds == 0 && out.count == 1);
-
-  NOTRE_PART static bool has(unsigned char byte) {
-    if constexpr (in.count < 4 && in.cost() <= out.cost()) {
-      return is_one_of<&byte_test::in>(
-          byte, std::make_integer_sequence<int, in.count>());
-    } else if constexpr (out.count < 4) {
-      return !is_one_of<&byte_test::out>(
-          byte, std::make_integer_sequence<int, out.count>());
-    } else {
-      return ((set.words[byte / 64] >> (byte % 64)) & 1U) != 0;
-    }
-  }
-
-  /// A quick test, which misses some bytes of a set that isn't simple.
-  NOTRE_PART static bool surely_has(unsigned char byte) {
-    constexpr unsigned char kinds = simplify(set, true).kinds;
-    return (kinds_table.of[byte] & kinds) != 0;
-  }
-
-private:
-  template <const simple_set *Set, int... Is>
-  NOTRE_PART static bool is_one_of(unsigned char byte,
-                                   std::integer_sequence<int, Is...>) {
-    return ((Set->kinds != 0 && (kinds_table.of[byte] & Set->kinds) != 0) ||
-            ... || Set->ranges[Is].has(byte));
-  }
-};
-
-} // namespace notre::detail
-
-#endif
-#ifndef NOTRE__PLAN__HPP
-#define NOTRE__PLAN__HPP
-
-#ifndef NOTRE__RIVALS__HPP
-#define NOTRE__RIVALS__HPP
+#ifndef NOTRE__ROUTE__HPP
+#define NOTRE__ROUTE__HPP
 
 #ifndef NOTRE__PART_PLAN__HPP
 #define NOTRE__PART_PLAN__HPP
@@ -6957,6 +6775,131 @@ constexpr next_set set_of(char32_t c, bool any_case) {
 } // namespace notre::detail
 
 #endif
+
+// Answers what the code for a pattern has to know about the plan: how far it
+// can go without asking, and where it comes to.
+
+namespace notre::detail {
+
+struct route {
+  const node *nodes;
+  const part_plan *plans;
+
+  // Steps are parts with one way through them. Several of them follow each
+  // other, and then comes ~the part around them or one with several ways.
+
+  constexpr bool is_step(int i) const {
+    return i >= 0 && plans[i].how != way::several;
+  }
+
+  /// The part that comes so many steps later.
+  constexpr int go_to(int i, int count) const {
+    for (; count > 0; --count) {
+      i = nodes[i].next;
+    }
+    return i;
+  }
+
+  /// How many steps there are from a part on. A compiler takes only so many at
+  /// once.
+  constexpr int count_steps(int i) const {
+    int count = 0;
+    for (; is_step(i) && count < 32; i = nodes[i].next) {
+      ++count;
+    }
+    return count;
+  }
+
+  /// What comes behind the last step.
+  constexpr int behind_steps(int i) const {
+    while (is_step(i)) {
+      i = nodes[i].next;
+    }
+    return i;
+  }
+
+  // Room: the characters that a part takes in any case
+
+  constexpr bool is_fixed(int i) const {
+    return plans[i].size.least == plans[i].size.most;
+  }
+
+  constexpr bool repeats_single(int i) const {
+    return is_over_single(nodes[i], nodes, plans);
+  }
+
+  /// How many characters to look for before a step, so that the parts from
+  /// there on don't have to do it one by one. They reach up to the first one
+  /// that can take more or fewer. The step before may have looked already.
+  constexpr int room_for(int first, int steps_before) const {
+    if (steps_before > 0 && is_fixed(go_to(first, steps_before - 1))) {
+      return 0;
+    }
+    length room = no_length;
+    for (int i = go_to(first, steps_before); is_step(i); i = nodes[i].next) {
+      if (!is_fixed(i)) {
+        return repeats_single(i) ? (room + plans[i].size).least : room.least;
+      }
+      room = room + plans[i].size;
+    }
+    return room.least;
+  }
+
+  // Loops and branches
+
+  /// A loop takes only as many rounds as it has to when nothing can fail
+  /// behind it.
+  constexpr int most_rounds(int i) const {
+    const node &me = nodes[i];
+    return plans[i].is_sure && (me.traits & lazy) != 0 ? me.a : me.b;
+  }
+
+  /// Whether a branch can take all characters that fit at once, because the
+  /// loop around it would come back to it for each.
+  constexpr bool takes_many(int branch) const {
+    const int either = nodes[branch].a;
+    const int loop = ~nodes[either].next;
+    return plans[branch].is_single && nodes[either].first == branch &&
+           loop >= 0 && nodes[loop].kind == part::loop &&
+           nodes[loop].first == either && nodes[loop].a <= 1 &&
+           plans[loop].how == way::only && most_rounds(loop) == none;
+  }
+
+  // Ways back
+
+  /// Whether a part may change a group. If not, a place is enough to go back
+  /// to where it began.
+  constexpr bool has_groups(int i) const {
+    bool found = false;
+    for (int k = first_inside(nodes, i); k < i; ++k) {
+      found = found || nodes[k].kind == part::group;
+    }
+    return found;
+  }
+
+  /// How many parts come behind a part, up to the end of the one around them
+  /// that keeps its first way. The parts inside have the lower numbers.
+  constexpr int count_behind(int i) const {
+    int last = part_around(nodes, i);
+    while (part_around(nodes, last) != last && plans[last].how != way::first) {
+      last = part_around(nodes, last);
+    }
+    return last - i;
+  }
+};
+
+} // namespace notre::detail
+
+#endif
+#ifndef NOTRE__SIMPLE_PARTS__HPP
+#define NOTRE__SIMPLE_PARTS__HPP
+
+#ifndef NOTRE__PLAN__HPP
+#define NOTRE__PLAN__HPP
+
+#ifndef NOTRE__RIVALS__HPP
+#define NOTRE__RIVALS__HPP
+
 
 // Finds out whether a part that has matched may still be the wrong choice,
 // because something else could have matched the same characters. To do so, it
@@ -7537,16 +7480,466 @@ constexpr auto make_plans(unsigned char mode, bool to_end) {
 } // namespace notre::detail
 
 #endif
+#ifndef NOTRE__SCANNER__HPP
+#define NOTRE__SCANNER__HPP
+
+#ifndef NOTRE__BYTE_TEST__HPP
+#define NOTRE__BYTE_TEST__HPP
+
+
+#ifndef NOTRE_IN_A_MODULE
+#include <cstdint>
+#include <utility>
+#endif
+
+// Tests at run time whether a byte is in a set that is known while compiling.
+// Nearly every set, or all that is not in it, can be said with a few ranges
+// and some of eight kinds of bytes, for which all patterns share a table.
+
+namespace notre::detail {
+
+constexpr byte_set all_others(byte_set set) {
+  for (std::uint64_t &word : set.words) {
+    word = ~word;
+  }
+  return set;
+}
+
+/// Whether a set has all bytes of another one.
+constexpr bool has_all(const byte_set &set, const byte_set &other) {
+  bool all = true;
+  for (int i = 0; i < 4; ++i) {
+    all = all && (other.words[i] & ~set.words[i]) == 0;
+  }
+  return all;
+}
+
+constexpr void remove(byte_set &set, const byte_set &other) {
+  for (int i = 0; i < 4; ++i) {
+    set.words[i] &= ~other.words[i];
+  }
+}
+
+// Kinds of bytes
+
+inline constexpr code_range byte_kinds[8][2]{
+    {{U'0', U'9'}, {U'0', U'9'}}, {{U'a', U'f'}, {U'a', U'f'}},
+    {{U'g', U'z'}, {U'g', U'z'}}, {{U'A', U'F'}, {U'A', U'F'}},
+    {{U'G', U'Z'}, {U'G', U'Z'}}, {{U'_', U'_'}, {U'_', U'_'}},
+    {{0x09, 0x0D}, {U' ', U' '}}, {{0x80, 0xFF}, {0x80, 0xFF}}};
+
+/// Tables that all patterns share.
+struct kinds_of_bytes {
+  byte_set all[8];       ///< the bytes of each kind
+  unsigned char of[256]; ///< the kind of each byte, as a bit
+
+  constexpr kinds_of_bytes() : all{}, of{} {
+    for (int kind = 0; kind < 8; ++kind) {
+      add(kind, byte_kinds[kind][0]);
+      add(kind, byte_kinds[kind][1]);
+    }
+  }
+
+private:
+  constexpr void add(int kind, const code_range &more) {
+    all[kind].add(more);
+    for (char32_t c = more.low; c <= more.high; ++c) {
+      of[c] = static_cast<unsigned char>(1U << kind);
+    }
+  }
+};
+
+inline constexpr kinds_of_bytes kinds_table;
+
+// Ranges
+
+/// The bit in which upper and lower case differ, and some other pairs, too.
+inline constexpr unsigned char case_bit = 0x20;
+
+/// A range of bytes, after some of their bits are set.
+struct byte_range {
+  unsigned char bits;
+  unsigned char low;
+  unsigned char high;
+
+  NOTRE_PART constexpr bool has(unsigned char byte) const {
+    return static_cast<unsigned char>((byte | bits) - low) <= high - low;
+  }
+};
+
+/// The number of the lowest bit that is set. One has to be.
+constexpr char32_t lowest_bit(std::uint64_t word) {
+  char32_t bit = 0;
+  for (char32_t half = 32; half > 0; half /= 2) {
+    if (word << (64 - half) == 0) {
+      word >>= half;
+      bit += half;
+    }
+  }
+  return bit;
+}
+
+/// The first byte from a place on that is in the set, or 256.
+constexpr char32_t find_byte(const byte_set &set, char32_t from) {
+  for (; from < 256; from = (from / 64 + 1) * 64) {
+    const std::uint64_t rest = set.words[from / 64] >> (from % 64);
+    if (rest != 0) {
+      return from + lowest_bit(rest);
+    }
+  }
+  return 256;
+}
+
+/// Takes the first range out of a set, and with it the same range in the
+/// other case, if that is there.
+constexpr byte_range take_range(byte_set &set) {
+  const char32_t low = find_byte(set, 0);
+  const char32_t high = find_byte(all_others(set), low) - 1;
+  byte_set all{};
+  all.add({low, high});
+  remove(set, all);
+  byte_set other_case{};
+  other_case.add({low | case_bit, high | case_bit});
+  const bool has_both =
+      low / case_bit == high / case_bit && has_all(set, other_case);
+  if (has_both) {
+    remove(set, other_case);
+  }
+  const unsigned char bits = has_both ? case_bit : 0;
+  return {bits, static_cast<unsigned char>(low | bits),
+          static_cast<unsigned char>(high | bits)};
+}
+
+/// A set as kinds of bytes and ranges. More than three ranges are too many.
+struct simple_set {
+  unsigned char kinds;
+  int count;
+  byte_range ranges[3];
+
+  /// How many tests it takes.
+  constexpr int cost() const { return count + (kinds != 0 ? 1 : 0); }
+};
+
+/// Stands for a set that would take too many tests.
+inline constexpr simple_set all_sets{0, 4, {}};
+
+constexpr simple_set simplify(byte_set set, bool with_kinds) {
+  simple_set all{};
+  for (int kind = 0; kind < 8 && with_kinds; ++kind) {
+    if (has_all(set, kinds_table.all[kind])) {
+      all.kinds = static_cast<unsigned char>(all.kinds | 1U << kind);
+      remove(set, kinds_table.all[kind]);
+    }
+  }
+  while (find_byte(set, 0) < 256 && all.count < 4) {
+    const byte_range one = take_range(set);
+    if (all.count < 3) {
+      all.ranges[all.count] = one;
+    }
+    ++all.count;
+  }
+  return all;
+}
+
+/// The simplest way to say a set.
+constexpr simple_set simplify(const byte_set &set) {
+  const simple_set ranges = simplify(set, false);
+  if (ranges.count <= 1) {
+    return ranges;
+  }
+  const simple_set kinds = simplify(set, true);
+  return ranges.count < 4 && ranges.cost() <= kinds.cost() ? ranges : kinds;
+}
+
+// The test
+
+/// Tests for the set of these four words. A character has to be below 256.
+template <std::uint64_t A, std::uint64_t B, std::uint64_t C, std::uint64_t D>
+struct byte_test {
+  static constexpr byte_set set{{A, B, C, D}};
+  static constexpr simple_set in = simplify(set);
+  static constexpr simple_set out =
+      in.cost() <= 1 ? all_sets : simplify(all_others(set));
+
+  NOTRE_PART static constexpr bool has(char32_t c) {
+    constexpr bool is_simple = in.count < 4 || out.count < 4;
+    constexpr bool is_in = in.count < 4 && in.cost() <= out.cost();
+    constexpr simple_set all = is_in ? in : out;
+    if constexpr (is_simple) {
+      const auto byte = static_cast<unsigned char>(c);
+      return ((all.kinds != 0 && (kinds_table.of[byte] & all.kinds) != 0) ||
+              (all.count > 0 && all.ranges[0].has(byte)) ||
+              (all.count > 1 && all.ranges[1].has(byte)) ||
+              (all.count > 2 && all.ranges[2].has(byte))) == is_in;
+    } else {
+      return ((set.words[c / 64] >> (c % 64)) & 1U) != 0;
+    }
+  }
+};
+
+} // namespace notre::detail
+
+#endif
 
 #ifndef NOTRE_IN_A_MODULE
 #include <cstddef>
-#include <iterator>
+#include <cstdint>
+#include <cstring>
 #include <type_traits>
 #include <utility>
 #endif
 
-// Matches parts of a pattern that have nothing inside at run time: characters,
-// runs of them, and places like the end of a word.
+// Reads the characters of a subject at run time. Nothing here knows the
+// pattern: a test is a type that says which characters are right, and patterns
+// share the code for the tests that they have in common.
+
+namespace notre::detail {
+
+// Tests
+
+/// Finds every character right.
+struct any_test {
+  static constexpr bool has(char32_t) { return true; }
+};
+
+/// Tests for characters that can be larger than a byte. Some of the large ones
+/// are only right if that says so.
+template <typename Bytes, share Others, typename Some> struct wide_test {
+  NOTRE_PART static constexpr bool has(char32_t c) {
+    if constexpr (Others == share::some) {
+      return c < 256 ? Bytes::has(c) : Some::has(c);
+    } else {
+      return c < 256 ? Bytes::has(c) : Others == share::all;
+    }
+  }
+};
+
+/// Tests for a character of a word, which is what \w has.
+struct word_test {
+  static constexpr bool has(char32_t c) {
+    constexpr unsigned kinds = 0x3F; // digits, letters and _
+    return c < 128 && (kinds_table.of[c] & kinds) != 0;
+  }
+};
+
+// Texts
+
+/// Bytes that are compared at once.
+struct letter_pack {
+  int offset;         ///< where they are in the text
+  std::uint64_t bits; ///< that are set in the subject first, to ignore case
+  std::uint64_t value;
+};
+
+/// A text of a pattern as packs that are as large as possible. The last one
+/// may have letters that the one before has, too.
+struct packed_text {
+  const char32_t *letters;
+  int count;
+  bool folds;
+
+  constexpr int pack_size() const {
+    return count >= 8 ? 8 : count >= 4 ? 4 : count >= 2 ? 2 : 1;
+  }
+
+  constexpr int pack_count() const {
+    return (count + pack_size() - 1) / pack_size();
+  }
+
+  constexpr letter_pack get(int pack) const {
+    const int last = count - pack_size();
+    letter_pack all{pack * pack_size() < last ? pack * pack_size() : last, 0,
+                    0};
+    for (int i = pack_size() - 1; i >= 0; --i) {
+      const char32_t c = letters[all.offset + i];
+      const char32_t bit = folds && other_case(c) != c ? case_bit : 0;
+      all.bits = all.bits << 8 | bit;
+      all.value = all.value << 8 | c | bit;
+    }
+    return all;
+  }
+
+  /// Whether the letters are bytes.
+  constexpr bool is_bytes() const {
+    bool all = true;
+    for (int i = 0; i < count; ++i) {
+      all = all && letters[i] < 256;
+    }
+    return all;
+  }
+};
+
+template <int Size>
+using word_of_size = std::conditional_t<
+    Size == 8, std::uint64_t,
+    std::conditional_t<
+        Size == 4, std::uint32_t,
+        std::conditional_t<Size == 2, std::uint16_t, std::uint8_t>>>;
+
+// The scanner
+
+template <typename Text> struct scanner {
+  using iterator = typename Text::iterator;
+
+  static constexpr bool is_bytes = sizeof(*std::declval<iterator>()) == 1;
+
+  /// Whether the length of the rest of the subject is known.
+  static constexpr bool knows_length =
+      std::is_same_v<iterator, decltype(Text::end)> &&
+      is_random_access<iterator>;
+
+  const Text &text;
+
+  /// Whether there are so many characters more. Where that takes long to find
+  /// out, each character is looked for when it is its turn.
+  template <int Count>
+  NOTRE_PART bool has_room([[maybe_unused]] iterator here) const {
+    if constexpr (!knows_length || Count == 0) {
+      return true;
+    } else if constexpr (Count == 1) {
+      return here != text.end;
+    } else {
+      return text.end - here >= Count;
+    }
+  }
+
+  /// Whether the next character is right.
+  template <typename Test> NOTRE_PART bool is_next(iterator here) const {
+    return here != text.end && Test::has(code_of(*here));
+  }
+
+  /// Takes right characters, at least Least and at most Most. For the least
+  /// ones, has_room() has to come first.
+  template <typename Test, int Least, int Most>
+  NOTRE_PART bool take(iterator &here) const {
+    for (int i = 0; i < Least; ++i) {
+      if ((!knows_length && here == text.end) || !Test::has(code_of(*here))) {
+        return false;
+      }
+      ++here;
+    }
+    if constexpr (Most == none) {
+      take_all<Test>(here);
+    } else if constexpr (Most > Least) {
+      for (int i = Least; i < Most && is_next<Test>(here); ++i) {
+        ++here;
+      }
+    }
+    return true;
+  }
+
+  /// Whether the letters of a pack are in the text that begins here.
+  template <typename Word>
+  NOTRE_PART static bool has_pack(iterator here, letter_pack pack) {
+    Word next{};
+    std::memcpy(&next, &here[pack.offset], sizeof(next));
+    return (next | static_cast<Word>(pack.bits)) ==
+           static_cast<Word>(pack.value);
+  }
+
+  /// Takes one letter. For it, too, has_room() has to come first.
+  NOTRE_PART bool take_letter(iterator &here, char32_t letter,
+                              bool folds) const {
+    if ((!knows_length && here == text.end) ||
+        !is_same(code_of(*here), letter, folds)) {
+      return false;
+    }
+    ++here;
+    return true;
+  }
+
+  /// Takes the same text again that a group has matched.
+  bool take_again(iterator &here, const group_state<iterator> &group,
+                  bool folds) const {
+    for (iterator i = group.begin; group.is_set != 0 && i != group.end; ++i) {
+      if (here == text.end || !is_same(code_of(*here), code_of(*i), folds)) {
+        return false;
+      }
+      ++here;
+    }
+    return group.is_set != 0;
+  }
+
+  /// Goes back by some characters, if there are so many.
+  NOTRE_PART bool go_back(iterator &here, int count) const {
+    while (count > 0 && here != text.begin) {
+      text.step_back(here);
+      --count;
+    }
+    return count == 0;
+  }
+
+  /// Whether a word begins or ends here.
+  template <typename Test> NOTRE_PART bool is_word_edge(iterator here) const {
+    const bool goes_on = is_next<Test>(here);
+    bool was_there = here != text.begin;
+    if (was_there) {
+      text.step_back(here);
+      was_there = Test::has(code_of(*here));
+    }
+    return was_there != goes_on;
+  }
+
+  /// Whether the character before this place ends a line.
+  bool is_behind_line_end(iterator here) const {
+    text.step_back(here);
+    return code_of(*here) == U'\n';
+  }
+
+  /// Whether this is the end, or a last line ends here.
+  bool is_at_last_line_end(iterator here) const {
+    return here == text.end || (code_of(*here) == U'\n' && ++here == text.end);
+  }
+
+private:
+  /// Takes right characters as long as there are some. Those of a set with
+  /// letters often come in long rows.
+  template <typename Test> NOTRE_PART void take_all(iterator &here) const {
+    if constexpr (knows_length && Test::has(U'e')) {
+      if (take_fours<Test>(here)) {
+        return;
+      }
+    }
+    while (is_next<Test>(here)) {
+      ++here;
+    }
+  }
+
+  /// Looks at four characters in each round. Says whether it has come to a
+  /// wrong one.
+  template <typename Test> NOTRE_PART bool take_fours(iterator &here) const {
+    for (; text.end - here >= 4; here += 4) {
+      const int count = count_right<Test>(here);
+      if (count < 4) {
+        here += count;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// How many of the next four characters are right, up to the first wrong one.
+  template <typename Test> NOTRE_PART static int count_right(iterator here) {
+    int count = 0;
+    while (count < 4 && Test::has(code_of(here[count]))) {
+      ++count;
+    }
+    return count;
+  }
+};
+
+} // namespace notre::detail
+
+#endif
+
+#ifndef NOTRE_IN_A_MODULE
+#include <type_traits>
+#include <utility>
+#endif
+
+// Matches parts of a pattern that have nothing inside at run time: texts, and
+// places like the end of a word. It also has the tests for the sets of a
+// pattern.
 
 namespace notre::detail {
 
@@ -7556,44 +7949,49 @@ inline constexpr auto plans_of = make_plans<T>(Mode, ToEnd);
 /// The simple parts of the pattern in the table T. I is always the number of a
 /// part.
 template <const auto &T, unsigned char Mode, bool ToEnd, typename Text>
-struct simple_parts {
-  using iterator = typename Text::iterator;
+struct simple_parts : scanner<Text> {
+  using chars = scanner<Text>;
+  using iterator = typename chars::iterator;
   using spot = state<iterator, T.count.groups>;
+  using chars::text;
 
   static constexpr const auto &plans = plans_of<T, Mode, ToEnd>;
 
-  /// Whether the length of the rest of the subject is known.
-  static constexpr bool knows_length =
-      std::is_same_v<iterator, decltype(Text::end)> &&
-      is_random_access<iterator>;
+  static constexpr bool folds_case(const node &me) {
+    return has_mode(me, Mode, folds, keeps_case);
+  }
 
-  static constexpr bool is_bytes = sizeof(*std::declval<iterator>()) == 1;
+  static constexpr bool knows_lines(const node &me) {
+    return has_mode(me, Mode, lines, no_lines);
+  }
 
-  const Text &text;
-
-  // Characters
-
-  /// Whether a character is in one of the sets of a plan.
-  template <int I, next_set part_plan::*Set>
-  NOTRE_PART static bool has(char32_t c) {
-    if constexpr (!is_bytes) {
-      if (c > 255) {
-        return has_other<I, (plans.at[I].*Set).others>(c);
+  /// Tests for the set of a part, or for any character if it has none.
+  template <int I> struct set_test {
+    static constexpr bool has([[maybe_unused]] char32_t c) {
+      constexpr node me = T.nodes[I];
+      if constexpr (me.kind == part::one_of || me.kind == part::word_edge) {
+        return is_in_set(T.view(), me.a, c, folds_case(me));
+      } else {
+        return true;
       }
     }
-    return test_of<I, Set>::has(static_cast<unsigned char>(c));
-  }
+  };
 
-  template <int I, share Others>
-  static bool has_other([[maybe_unused]] char32_t c) {
-    constexpr node me = T.nodes[I];
-    if constexpr (Others == share::some && me.kind == part::one_of) {
-      return is_in_set(T.view(), me.a, c,
-                       has_mode(me, Mode, folds, keeps_case));
-    } else {
-      return Others != share::nothing;
-    }
-  }
+  template <typename Bytes, share Others, typename Some>
+  using test_for_text = std::conditional_t<chars::is_bytes, Bytes,
+                                           wide_test<Bytes, Others, Some>>;
+
+  /// The test for one of the sets in the plan of a part.
+  template <int I, next_set part_plan::*Set, typename Some = any_test>
+  using plan_test = test_for_text<
+      byte_test<
+          (plans.at[I].*Set).bytes.words[0], (plans.at[I].*Set).bytes.words[1],
+          (plans.at[I].*Set).bytes.words[2], (plans.at[I].*Set).bytes.words[3]>,
+      (plans.at[I].*Set).others, Some>;
+
+  /// The test for what the part can begin with.
+  template <int I>
+  using test_of = plan_test<I, &part_plan::begins, set_test<I>>;
 
   /// Whether what comes next can come behind the part.
   template <int I>
@@ -7601,181 +7999,83 @@ struct simple_parts {
     if constexpr (is_anything(plans.at[I].behind)) {
       return true;
     } else {
-      return here == text.end ? plans.at[I].behind.end
-                              : has<I, &part_plan::behind>(code_of(*here));
+      return here == text.end
+                 ? plans.at[I].behind.end
+                 : plan_test<I, &part_plan::behind>::has(code_of(*here));
     }
   }
-
-  /// Whether the next character is right for the part.
-  template <int I> NOTRE_PART bool is_next(iterator here) const {
-    return here != text.end && has<I, &part_plan::begins>(code_of(*here));
-  }
-
-  /// Whether the subject has Count characters more, if its length is known.
-  template <int Count>
-  NOTRE_PART bool has_room([[maybe_unused]] iterator here) const {
-    if constexpr (knows_length) {
-      return text.end - here >= Count;
-    } else {
-      return true;
-    }
-  }
-
-  /// Takes Count characters that are right for the part.
-  template <int I, int Count> NOTRE_PART bool take(iterator &here) const {
-    if constexpr (Count == 0) {
-      return true;
-    } else {
-      int left = has_room<Count>(here) ? Count : -1;
-      while (left > 0 && (knows_length || here != text.end) &&
-             has<I, &part_plan::begins>(code_of(*here))) {
-        ++here;
-        --left;
-      }
-      return left == 0;
-    }
-  }
-
-  /// Goes over characters that are right for the part, as far as that goes,
-  /// but over no more than Most.
-  template <int I, int Most> NOTRE_PART void skip(iterator &here) const {
-    if constexpr (Most == none) {
-      if constexpr (knows_length && is_bytes && !test_of<I>::is_easy) {
-        skip_fours<test_of<I>>(here);
-      }
-      while (is_next<I>(here)) {
-        ++here;
-      }
-    } else {
-      for (int i = 0; i < Most && is_next<I>(here); ++i) {
-        ++here;
-      }
-    }
-  }
-
-  template <int I, next_set part_plan::*Set = &part_plan::begins>
-  using test_of = byte_test<
-      (plans.at[I].*Set).bytes.words[0], (plans.at[I].*Set).bytes.words[1],
-      (plans.at[I].*Set).bytes.words[2], (plans.at[I].*Set).bytes.words[3]>;
-
-  /// Goes over some characters by fours, as far as that is simple. Most runs
-  /// of a set that one comparison can test are too short for that.
-  template <typename Test> NOTRE_PART void skip_fours(iterator &here) const {
-    const auto fits = [&](int i) {
-      return Test::surely_has(static_cast<unsigned char>(here[i]));
-    };
-    while (text.end - here >= 4 && fits(0) && fits(1) && fits(2) && fits(3)) {
-      here += 4;
-    }
-  }
-
-  /// Whether a part that can be empty may match here, or must leave this to
-  /// others.
-  template <int I> NOTRE_PART bool can_begin(iterator here) const {
-    return !plans.at[I].can_be_empty() || is_right_behind<I>(here) ||
-           is_next<I>(here);
-  }
-
-  // Parts that are no characters
 
   /// Matches a part that has nothing inside.
   template <int I> NOTRE_PART bool passes(spot &at) const {
     constexpr node me = T.nodes[I];
     if constexpr (me.kind == part::text) {
-      return passes_text<I>(at.here, std::make_integer_sequence<int, me.b>());
+      return passes_text<I>(at.here);
     } else if constexpr (me.kind == part::again) {
-      return passes_again<I>(at);
+      return this->take_again(at.here, at.groups[me.a - 1], folds_case(me));
     } else if constexpr (me.kind == part::back) {
-      return passes_back<me.a>(at.here);
-    } else {
-      return is_here<I>(at.here);
-    }
-  }
-
-  template <int I> bool passes_again(spot &at) const {
-    constexpr node me = T.nodes[I];
-    constexpr bool any_case = has_mode(me, Mode, folds, keeps_case);
-    const group_state<iterator> &group = at.groups[me.a - 1];
-    for (iterator i = group.begin; group.is_set != 0 && i != group.end; ++i) {
-      if (at.here == text.end ||
-          !is_same(code_of(*at.here), code_of(*i), any_case)) {
-        return false;
-      }
-      ++at.here;
-    }
-    return group.is_set != 0;
-  }
-
-  template <int Count> NOTRE_PART bool passes_back(iterator &here) const {
-    int count = 0;
-    while (count != Count && here != text.begin) {
-      text.step_back(here);
-      ++count;
-    }
-    return count == Count;
-  }
-
-  /// Whether a part that looks at one place, and takes nothing, matches here.
-  template <int I>
-  NOTRE_PART bool is_here([[maybe_unused]] iterator here) const {
-    constexpr node me = T.nodes[I];
-    if constexpr (me.kind == part::word_edge) {
-      return is_word_edge<I>(here);
+      return this->go_back(at.here, me.a);
+    } else if constexpr (me.kind == part::word_edge) {
+      return this->template is_word_edge<edge_test<I>>(at.here) !=
+             ((me.traits & negative) != 0);
     } else if constexpr (me.kind == part::subject_begin) {
-      return here == text.begin;
+      return at.here == text.begin;
     } else if constexpr (me.kind == part::subject_end) {
-      return here == text.end;
+      return at.here == text.end;
     } else if constexpr (me.kind == part::last_line_end) {
-      return here == text.end ||
-             (code_of(*here) == U'\n' && ++here == text.end);
+      return this->is_at_last_line_end(at.here);
     } else if constexpr (me.kind == part::line_begin) {
-      return here == text.begin ||
-             (has_mode(me, Mode, lines, no_lines) && here != text.end &&
-              is_behind_line_end(here));
+      return at.here == text.begin || (knows_lines(me) && at.here != text.end &&
+                                       this->is_behind_line_end(at.here));
     } else if constexpr (me.kind == part::line_end) {
-      return here == text.end ||
-             (has_mode(me, Mode, lines, no_lines) && code_of(*here) == U'\n');
+      return at.here == text.end ||
+             (knows_lines(me) && code_of(*at.here) == U'\n');
     } else {
       return true;
     }
   }
 
-  bool is_behind_line_end(iterator here) const {
-    text.step_back(here);
-    return code_of(*here) == U'\n';
+private:
+  /// The test for the characters of a word at its edge.
+  template <int I>
+  using edge_test =
+      std::conditional_t<T.nodes[I].a == none, word_test, set_test<I>>;
+
+  static constexpr packed_text pack(const node &me) {
+    return {&T.units[me.a], me.b, folds_case(me)};
   }
 
-  template <int I> NOTRE_PART bool is_word_edge(iterator here) const {
-    const bool is_after = here != text.end && is_in_word<I>(code_of(*here));
-    bool is_before = here != text.begin;
-    if (is_before) {
-      text.step_back(here);
-      is_before = is_in_word<I>(code_of(*here));
-    }
-    return (is_before != is_after) != ((T.nodes[I].traits & negative) != 0);
-  }
-
-  template <int I> NOTRE_PART static bool is_in_word(char32_t c) {
+  template <int I> NOTRE_PART bool passes_text(iterator &here) const {
     constexpr node me = T.nodes[I];
-    if constexpr (me.a == none) {
-      return is_word(c);
-    } else {
-      return is_in_set(T.view(), me.a, c,
-                       has_mode(me, Mode, folds, keeps_case));
+#if defined(_MSC_VER) || __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    if constexpr (is_row_of_bytes<iterator, decltype(Text::end)>() &&
+                  pack(me).is_bytes()) {
+      return passes_packs<I>(
+          here, std::make_integer_sequence<int, pack(me).pack_count()>());
+    } else
+#endif
+    {
+      return passes_letters<I>(here, std::make_integer_sequence<int, me.b>());
     }
   }
 
   template <int I, int... Is>
-  NOTRE_PART bool passes_text(iterator &here,
-                              std::integer_sequence<int, Is...>) const {
+  NOTRE_PART bool passes_packs(iterator &here,
+                               std::integer_sequence<int, Is...>) const {
+    constexpr packed_text all = pack(T.nodes[I]);
+    constexpr letter_pack packs[]{all.get(Is)...};
+    using word = word_of_size<all.pack_size()>;
+    const iterator from = here;
+    here += all.count;
+    return (chars::template has_pack<word>(from, packs[Is]) && ...);
+  }
+
+  template <int I, int... Is>
+  NOTRE_PART bool passes_letters(iterator &here,
+                                 std::integer_sequence<int, Is...>) const {
     constexpr node me = T.nodes[I];
-    constexpr bool any_case = has_mode(me, Mode, folds, keeps_case);
-    const char32_t letters[]{T.units[me.a + Is]...};
-    return has_room<me.b>(here) &&
-           (((knows_length || here != text.end) &&
-             is_same(code_of(*here), letters[Is], any_case) &&
-             (static_cast<void>(++here), true)) &&
-            ...);
+    constexpr bool any_case = folds_case(me);
+    constexpr char32_t letters[]{T.units[me.a + Is]...};
+    return (this->take_letter(here, letters[Is], any_case) && ...);
   }
 };
 
@@ -7805,166 +8105,148 @@ struct compiled {
   using spot = typename parts::spot;
 
   static constexpr const auto &plans = parts::plans;
+  static constexpr route path{T.nodes, plans.at};
   static constexpr int root = T.count.nodes - 1;
 
   parts simple;
 
-  /// The state in which a match begins.
-  static spot begin_at(iterator start) {
-    spot at{};
-    at.here = start;
-    return at;
-  }
-
   /// Matches where the state is. Moves it behind the match.
   NOTRE_WHOLE bool match(spot &at) const {
+    constexpr int first = T.nodes[root].first;
     if constexpr (plans.at[root].how == way::first) {
-      return step<root>(at);
+      return run<first>(at);
     } else {
-      return row<T.nodes[root].first>(at) &&
+      return row<first, false>(at, steps_of<first>()) &&
              simple.template is_right_behind<root>(at.here);
     }
   }
 
 private:
+  template <int I> using test_of = typename parts::template test_of<I>;
+
   // Steps: parts with one way through them
 
-  /// Some parts behind each other that are steps.
-  struct steps_ahead {
-    int count;
-    int next; ///< the part behind them, or ~ the one around them
-  };
-
-  /// The steps from a part on. A compiler takes only so many at once.
-  static constexpr steps_ahead steps_from(int i) {
-    int count = 0;
-    while (i >= 0 && plans.at[i].how != way::several && count < 32) {
-      i = T.nodes[i].next;
-      ++count;
-    }
-    return {count, i};
-  }
-
-  static constexpr int go_to(int i, int count) {
-    for (; count > 0; --count) {
-      i = T.nodes[i].next;
-    }
-    return i;
-  }
+  template <int I>
+  using steps_of = std::make_integer_sequence<int, path.count_steps(I)>;
 
   /// Matches the steps from the part on. They aren't inside of each other, for
   /// then a compiler would work on the last one again for each before it.
-  template <int I, int... Is>
-  NOTRE_PART bool steps([[maybe_unused]] spot &at,
-                        std::integer_sequence<int, Is...>) const {
-    return (step<go_to(I, Is)>(at) && ...);
-  }
-
-  /// Matches parts that come behind each other, from this one on.
-  template <int I> NOTRE_PART bool row(spot &at) const {
-    constexpr steps_ahead mine = steps_from(I);
+  /// HasRoom says that somebody has already looked for enough characters, or
+  /// that the match has gone back over as many.
+  template <int I, bool HasRoom, int... Is>
+  NOTRE_PART bool row([[maybe_unused]] spot &at,
+                      std::integer_sequence<int, Is...>) const {
+    constexpr int next = path.go_to(I, static_cast<int>(sizeof...(Is)));
+    constexpr bool is_there =
+        HasRoom || (I >= 0 && T.nodes[I].kind == part::back);
     const bool found =
-        steps<I>(at, std::make_integer_sequence<int, mine.count>());
-    if constexpr (mine.next < 0) {
-      return found;
+        ((simple.template has_room<is_there ? 0 : path.room_for(I, Is)>(
+              at.here) &&
+          step<path.go_to(I, Is), is_there>(at)) &&
+         ...);
+    if constexpr (path.is_step(next)) {
+      return found && row<next, is_there>(at, steps_of<next>());
     } else {
-      return found && row<mine.next>(at);
+      return found;
     }
   }
 
-  template <int I> NOTRE_PART bool step(spot &at) const {
+  template <int I, bool HasRoom> NOTRE_PART bool step(spot &at) const {
     constexpr node me = T.nodes[I];
+    [[maybe_unused]] constexpr bool is_there = HasRoom || path.is_fixed(I);
     if constexpr (plans.at[I].is_single) {
-      return simple.template take<I, 1>(at.here);
+      return simple.template take<test_of<I>, 1, 1>(at.here);
+    } else if constexpr (path.repeats_single(I)) {
+      return simple.template take<test_of<me.first>, me.a, path.most_rounds(I)>(
+          at.here);
     } else if constexpr (me.kind == part::look) {
       return step_look<I>(at);
     } else if constexpr (plans.at[I].how == way::first) {
       return run_inside<I>(at);
     } else if constexpr (me.kind == part::loop) {
-      return step_loop<I>(at);
+      return step_loop<I, is_there>(at);
     } else if constexpr (me.kind == part::either) {
-      return step_branches<me.first>(at);
+      return step_branches<me.first, is_there>(at);
     } else if constexpr (me.kind == part::group) {
       const iterator begin = at.here;
-      const bool found = row<me.first>(at);
+      if (!row<me.first, is_there>(at, steps_of<me.first>())) {
+        return false;
+      }
       at.groups[me.a - 1] = {begin, at.here, 1};
-      return found;
+      return true;
     } else if constexpr (me.kind == part::atomic) {
-      return row<me.first>(at);
+      return row<me.first, is_there>(at, steps_of<me.first>());
     } else {
       return simple.template passes<I>(at);
     }
   }
 
+  // Where a part fails, others go on from the state before it. When there are
+  // no groups inside of the part, that is only a place.
+
+  template <int I>
+  using state_before = std::conditional_t<path.has_groups(I), spot, iterator>;
+
   template <int I> NOTRE_PART bool step_look(spot &at) const {
     constexpr node me = T.nodes[I];
-    spot inside = at;
+    constexpr bool goes_back = (me.traits & behind) != 0;
+    const state_before<I> before = at;
     bool found = false;
     if constexpr (plans.at[I].how == way::first) {
-      found = run_inside<I>(inside);
+      found = run_inside<I>(at);
     } else {
-      found = row<me.first>(inside);
+      found = row<me.first, goes_back>(at, steps_of<me.first>());
     }
-    if constexpr ((me.traits & behind) != 0 && !Text::can_step_back) {
-      found = found && inside.here == at.here;
+    if constexpr (goes_back && !Text::can_step_back) {
+      found = found && at.here == static_cast<iterator>(before);
     }
     if constexpr ((me.traits & negative) != 0) {
+      at.go_back(before);
       return !found;
     } else {
-      inside.here = at.here;
-      at = inside;
+      at.here = before;
       return found;
     }
   }
 
-  template <int I> NOTRE_PART bool step_loop(spot &at) const {
+  template <int I, bool HasRoom> NOTRE_PART bool step_loop(spot &at) const {
     constexpr node me = T.nodes[I];
-    constexpr bool takes_least = plans.at[I].is_sure && (me.traits & lazy) != 0;
-    constexpr int most = takes_least ? me.a : me.b;
-    if constexpr (is_over_single(me)) {
-      if (!simple.template take<me.first, me.a>(at.here)) {
-        return false;
+    for (std::ptrdiff_t rounds = 0; rounds != path.most_rounds(I); ++rounds) {
+      const state_before<I> before = at;
+      if (!row<me.first, HasRoom>(at, steps_of<me.first>())) {
+        at.go_back(before);
+        return rounds >= me.a;
       }
-      simple.template skip<me.first, most == none ? none : most - me.a>(
-          at.here);
-      return true;
-    } else {
-      std::ptrdiff_t rounds = 0;
-      for (spot next = at; rounds != most && row<me.first>(next); ++rounds) {
-        at = next;
-      }
-      return rounds >= me.a;
     }
-  }
-
-  /// Whether all that a loop repeats is one character.
-  static constexpr bool is_over_single(const node &loop) {
-    return loop.first >= 0 && T.nodes[loop.first].next < 0 &&
-           plans.at[loop.first].is_single;
+    return true;
   }
 
   /// Takes the branch or one behind it. An empty branch matches everywhere, so
   /// there what comes next has to be right for it.
-  template <int I> NOTRE_PART bool step_branches(spot &at) const {
+  template <int I, bool HasRoom> NOTRE_PART bool step_branches(spot &at) const {
     constexpr node me = T.nodes[I];
-    if constexpr (me.next < 0) {
-      return step_branch<I>(at);
-    } else {
-      spot end = at;
-      if (simple.template can_begin<I>(at.here) && step_branch<I>(end)) {
-        at = end;
-        return true;
-      }
-      return step_branches<me.next>(at);
+    [[maybe_unused]] const state_before<I> before = at;
+    bool found = true;
+    if constexpr (me.next >= 0 && plans.at[I].can_be_empty()) {
+      found = simple.template is_right_behind<I>(at.here) ||
+              simple.template is_next<test_of<I>>(at.here);
     }
-  }
-
-  template <int I> NOTRE_PART bool step_branch(spot &at) const {
     if constexpr (plans.at[I].how == way::first) {
-      return run<T.nodes[I].first>(at);
+      found = found && run<me.first>(at);
     } else {
-      return row<T.nodes[I].first>(at);
+      found = found && row<me.first, HasRoom>(at, steps_of<me.first>());
     }
+    if constexpr (path.takes_many(I)) {
+      found =
+          found && simple.template take<test_of<me.first>, 0, none>(at.here);
+    }
+    if constexpr (me.next >= 0) {
+      if (!found) {
+        at.go_back(before);
+        return step_branches<me.next, HasRoom>(at);
+      }
+    }
+    return found;
   }
 
   // Runs: they match a part and everything that comes behind it, up to the end
@@ -7976,9 +8258,7 @@ private:
     } else if constexpr (plans.at[I].how == way::several) {
       return run_inside<I>(at);
     } else {
-      constexpr steps_ahead mine = steps_from(I);
-      return steps<I>(at, std::make_integer_sequence<int, mine.count>()) &&
-             run<mine.next>(at);
+      return row<I, false>(at, steps_of<I>()) && run<path.behind_steps(I)>(at);
     }
   }
 
@@ -8027,10 +8307,9 @@ private:
   }
 
   /// The same for parts that have several ways to their end. What comes behind
-  /// them isn't there once for each way, unless it is little. The parts inside
-  /// have the lower numbers.
+  /// them isn't there once for each way, unless it is little.
   template <int I> NOTRE_PART bool share(spot &at) const {
-    if constexpr (root - I < 8) {
+    if constexpr (path.count_behind(I) < 8) {
       return go_on<I>(at);
     } else {
       return go_on_once<I>(at);
@@ -8073,7 +8352,7 @@ private:
       return run_once<I>(at);
     } else if constexpr ((me.traits & lazy) != 0) {
       return run_lazy<I>(at);
-    } else if constexpr (is_over_single(me) && Text::can_step_back) {
+    } else if constexpr (path.repeats_single(I) && Text::can_step_back) {
       return run_characters<I>(at);
     } else {
       return run_rounds<I>(at);
@@ -8101,7 +8380,7 @@ private:
         at = next;
         return true;
       }
-      if (rounds == me.b || !row<me.first>(at)) {
+      if (rounds == me.b || !row<me.first, false>(at, steps_of<me.first>())) {
         return false;
       }
     }
@@ -8110,11 +8389,13 @@ private:
   /// Goes as far as it can, and then back by one character each time.
   template <int I> NOTRE_PART bool run_characters(spot &at) const {
     constexpr node me = T.nodes[I];
-    if (!simple.template take<me.first, me.a>(at.here)) {
+    using test = test_of<me.first>;
+    if (!simple.template has_room<me.a>(at.here) ||
+        !simple.template take<test, me.a, me.a>(at.here)) {
       return false;
     }
     const iterator least = at.here;
-    simple.template skip<me.first, me.b == none ? none : me.b - me.a>(at.here);
+    simple.template take<test, 0, me.b == none ? none : me.b - me.a>(at.here);
     for (;; --at.here) {
       spot next = at;
       if (go_on<I>(next)) {
@@ -8133,7 +8414,9 @@ private:
     constexpr node me = T.nodes[I];
     way_back<spot> before;
     std::ptrdiff_t rounds = 0;
-    for (spot next = at; rounds != me.b && row<me.first>(next); ++rounds) {
+    for (spot next = at;
+         rounds != me.b && row<me.first, false>(next, steps_of<me.first>());
+         ++rounds) {
       if (rounds >= me.a && simple.template is_right_behind<I>(at.here)) {
         before.push(at);
       }
@@ -8626,23 +8909,6 @@ find_needle(const unsigned char *from, const unsigned char *end,
 
 namespace notre::detail {
 
-/// Whether a text lies in memory byte by byte, so that needles can be found.
-template <typename It, typename End> constexpr bool is_row_of_bytes() {
-  using unit = typename std::iterator_traits<It>::value_type;
-  if constexpr (!std::is_same_v<It, End> || !std::is_integral_v<unit> ||
-                sizeof(unit) != 1) {
-    return false;
-  } else if constexpr (std::is_pointer_v<It>) {
-    return std::is_convertible_v<It, const void *>;
-  } else {
-#if defined(__cpp_lib_ranges)
-    return std::contiguous_iterator<It>;
-#else
-    return false;
-#endif
-  }
-}
-
 /// Finds out where matches of a pattern can begin.
 struct start_finder {
   const program &code;
@@ -8735,11 +9001,12 @@ private:
   /// Whether a match begins at start. A pattern that takes something is only
   /// tried where the first character is right.
   NOTRE_PART bool matches(spot &at, iterator start) const {
+    using first = typename parts::template test_of<root>;
     if (!plans.at[root].can_be_empty() &&
-        !pattern.simple.template is_next<root>(start)) {
+        !pattern.simple.template is_next<first>(start)) {
       return false;
     }
-    at = matcher_type::begin_at(start);
+    at = {{}, start};
     return pattern.match(at);
   }
 
@@ -8781,7 +9048,7 @@ private:
     constexpr int most = needles.before.most;
     iterator first = needle;
     while (first != next && (most == none || needle - first < most) &&
-           head::has(static_cast<unsigned char>(*(first - 1)))) {
+           head::has(code_of(*(first - 1)))) {
       --first;
     }
     return first;
@@ -8795,7 +9062,9 @@ private:
         return true;
       }
       if constexpr (run != none) {
-        pattern.simple.template skip<run, none>(start);
+        pattern.simple
+            .template take<typename parts::template test_of<run>, 0, none>(
+                start);
       }
       if (start != pattern.simple.text.end) {
         ++start;
@@ -8866,18 +9135,18 @@ using return_type = decltype(matcher<RE>::template make_result<ResultIterator>(
 
 /// Makes a result, whose iterator may be another one than that of the search.
 template <typename ResultIterator, typename Result, typename It, int Groups>
-constexpr void fill(Result &result, const group_state<It> &whole,
-                    const group_list<It, Groups> &inside) {
+constexpr Result make_result(const group_state<It> &whole,
+                             const group_list<It, Groups> &inside) {
   if constexpr (std::is_same_v<ResultIterator, It>) {
-    result = Result(captured_text<It>(whole), inside);
+    return Result(captured_text<It>(whole), inside);
   } else {
     group_list<ResultIterator, Groups> all{};
     for (int i = 0; i < Groups; ++i) {
       all.groups[i] = {inside.groups[i].begin, inside.groups[i].end,
                        inside.groups[i].is_set};
     }
-    result =
-        Result(captured_text<ResultIterator>({whole.begin, whole.end, 1}), all);
+    return Result(captured_text<ResultIterator>({whole.begin, whole.end, 1}),
+                  all);
   }
 }
 
@@ -8896,13 +9165,14 @@ constexpr part_plan make_whole_plan() {
 
 /// Matches with compiled code.
 template <goal What, typename RE, unsigned char Mode, typename ResultIterator,
-          typename Result, typename Text>
-NOTRE_FORCE_INLINE void find_compiled(Result &result, const Text &text) {
+          typename Text>
+NOTRE_FORCE_INLINE auto find_compiled(const Text &text) {
   using pattern = matcher<RE>;
   using code = compiled<pattern::table, Mode, What == goal::match, Text>;
-  const code all{{text}};
+  using result = return_type<ResultIterator, RE>;
+  const code all{{{text}}};
   auto start = text.from;
-  auto at = code::begin_at(start);
+  typename code::spot at{{}, start};
   bool found = false;
   if constexpr (What == goal::search) {
     found = searcher<pattern::table, Mode, Text>{all}.search(at, start);
@@ -8910,25 +9180,28 @@ NOTRE_FORCE_INLINE void find_compiled(Result &result, const Text &text) {
     found = all.match(at);
   }
   if (found) {
-    fill<ResultIterator>(result, {start, at.here, 1}, at);
+    return make_result<ResultIterator, result>({start, at.here, 1}, at);
   }
+  return result();
 }
 
 /// Matches with the machine.
 template <goal What, typename RE, typename Modifier, typename ResultIterator,
-          typename Result, typename It, typename End>
-constexpr void find_with_machine(Result &result, const subject<It, End> &text,
+          typename It, typename End>
+constexpr auto find_with_machine(const subject<It, End> &text,
                                  bool not_empty = false) {
   using pattern = matcher<RE>;
   using caller = callout_caller_for<pattern::table, Modifier>;
+  using result = return_type<ResultIterator, RE>;
   group_state<It> whole{};
   group_list<It, pattern::table.count.groups> groups{};
   const options how{get_mode(flags(Modifier())), What == goal::match,
                     not_empty};
   if (run_machine<caller>(pattern::table.view(), text, how,
                           What == goal::search, whole, groups.groups)) {
-    fill<ResultIterator>(result, whole, groups);
+    return make_result<ResultIterator, result>(whole, groups);
   }
+  return result();
 }
 
 /// Looks for a pattern from a place of the subject on.
@@ -8941,15 +9214,12 @@ constexpr NOTRE_FORCE_INLINE auto find(It begin, It from, End end) {
       make_whole_plan<pattern::table, mode, What == goal::match>();
   pattern::template check_iterator<It>();
   const subject<It, End> text{begin, from, end};
-  return_type<ResultIterator, RE> result;
   if constexpr (plan.how != way::unknown) {
     if (!is_constant_evaluated()) {
-      find_compiled<What, RE, mode, ResultIterator>(result, text);
-      return result;
+      return find_compiled<What, RE, mode, ResultIterator>(text);
     }
   }
-  find_with_machine<What, RE, Modifier, ResultIterator>(result, text);
-  return result;
+  return find_with_machine<What, RE, Modifier, ResultIterator>(text);
 }
 
 /// Looks for the match behind an empty one. An empty one at the same place
@@ -8957,10 +9227,10 @@ constexpr NOTRE_FORCE_INLINE auto find(It begin, It from, End end) {
 template <goal What, typename RE, typename Modifier, typename ResultIterator,
           typename It, typename End>
 constexpr auto find_behind_empty(It begin, It from, End end) {
-  return_type<ResultIterator, RE> result;
   const subject<It, End> text{begin, from, end};
-  find_with_machine<goal::starts_with, RE, Modifier, ResultIterator>(
-      result, text, true);
+  const auto result =
+      find_with_machine<goal::starts_with, RE, Modifier, ResultIterator>(text,
+                                                                         true);
   if (result || What != goal::search || from == end) {
     return result;
   }

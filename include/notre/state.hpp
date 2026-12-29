@@ -26,9 +26,14 @@ template <typename It> struct group_list<It, 0> {
   static constexpr group_state<It> *groups = nullptr;
 };
 
-/// How far a match has come.
+/// How far a match has come. The place alone is enough to go back to where no
+/// group has changed.
 template <typename It, int Groups> struct state : group_list<It, Groups> {
   It here;
+
+  operator It() const { return here; }
+  void go_back(It before) { here = before; }
+  void go_back(const state &before) { *this = before; }
 };
 
 /// States to go back to.

@@ -75,6 +75,23 @@ struct node {
   int next;  ///< the part behind it, or ~the part around it when it is the last
 };
 
+/// The part with the smallest number inside of a part. All from there on are
+/// inside, too.
+constexpr int first_inside(const node *nodes, int part) {
+  while (nodes[part].first >= 0) {
+    part = nodes[part].first;
+  }
+  return part;
+}
+
+/// The part around a part. For the whole pattern that is itself.
+constexpr int part_around(const node *nodes, int part) {
+  while (nodes[part].next >= 0) {
+    part = nodes[part].next;
+  }
+  return ~nodes[part].next;
+}
+
 /// What an item of a set is.
 enum class item_kind : unsigned char {
   range,    ///< the characters from low to high

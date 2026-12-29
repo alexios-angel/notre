@@ -398,13 +398,6 @@ private:
   /// The group that a call enters.
   constexpr int target(number call) const { return code.nodes[call].b; }
 
-  constexpr int first_inside(int i) const {
-    while (code.nodes[i].first >= 0) {
-      i = code.nodes[i].first;
-    }
-    return i;
-  }
-
   constexpr int enter_call(int i) {
     const int to = target(i);
     if (is_endless(to)) {
@@ -413,7 +406,7 @@ private:
     const number height = slots.size;
     save(frame);
     save(caller);
-    for (int k = first_inside(to); k <= to; ++k) {
+    for (int k = first_inside(code.nodes, to); k <= to; ++k) {
       save(k);
     }
     for (int k = groups + 2; k < frame; ++k) {
@@ -428,7 +421,7 @@ private:
     const auto call = slots[caller].n;
     const number first = slots[frame].n - 1;
     const number count =
-        2 + (to - first_inside(to) + 1) + 2 * code.count.groups;
+        2 + (to - first_inside(code.nodes, to) + 1) + 2 * code.count.groups;
     for (number k = first; k < first + count; ++k) {
       const reg old = slots[k];
       note(old.what, old.at, old.n);

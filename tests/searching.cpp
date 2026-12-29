@@ -28,11 +28,9 @@ template <ctll::fixed_string Pattern>
 auto ask_machine(std::string_view in, iterator from) {
   using namespace notre::detail;
   using pattern = typename notre::regex_builder<Pattern>::type;
-  return_type<iterator, pattern> result;
-  find_with_machine<goal::search, pattern, ctll::list<notre::singleline>,
-                    iterator>(
-      result, subject<iterator, iterator>{in.begin(), from, in.end()});
-  return result;
+  return find_with_machine<goal::search, pattern, ctll::list<notre::singleline>,
+                           iterator>(
+      subject<iterator, iterator>{in.begin(), from, in.end()});
 }
 
 /// Compares all matches in one text, and counts them. It says -1 when one is

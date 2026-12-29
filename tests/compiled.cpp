@@ -165,6 +165,12 @@ CHECK(find<"(?<!a)b">("abcb") == "3,4");
 CHECK(find<"(?<=ab|c)d">("adabd") == "4,5");
 CHECK(find<"(?<=(\\w))\\d">("a1") == "1,2 0,1");
 CHECK(find<"(?<!\\w)b\\w*">("ab bc") == "3,5");
+CHECK(find<"(?<=(ab)|(c))">("xab") == "3,3 1,3 -");
+CHECK(find<"(?<=a|bc)">("xbc") == "3,3");
+CHECK(find<".*+(?<=cd|ab)">("xcd") == "0,3");
+CHECK(find<"(?<!ab|cd)$">("cab") == "");
+CHECK(find<"(?<!ab|cd)$">("cabx") == "4,4");
+CHECK(find<"(?<=x(?:ab|a[bc])c)">("xacc") == "4,4");
 CHECK(find<"x(?=\\d$)">("x12x3") == "3,4");
 
 // places
@@ -184,6 +190,9 @@ CHECK(find<"(\\w)\\1">("abccd") == "2,4 2,3");
 CHECK(find<"(?i)(ab)-\\1">("aB-Ab") == "0,5 0,2");
 CHECK(find<"(a)?\\1b">("b") == "");
 CHECK(find<"(?:(a)|b)\\1">("aba") == "");
+CHECK(find<"(?:(a)b|a(c))">("ac") == "0,2 - 1,2");
+CHECK(find<"(?:(a)b)*ac">("abac") == "0,4 0,1");
+CHECK(find<"(?:(a)b|a)c">("ac") == "0,2 -");
 CHECK(find<"(a|ab)-\\1c">("ab-abc") == "0,6 0,2");
 
 // upper and lower case
