@@ -24,15 +24,11 @@ time.
 
 ## Building
 
-```bash
-make        # build everything
-make run    # build and run everything
-make clean
-```
-
-All examples build in C++20 mode except `cxx17-syntax.cpp`, which builds
-with `-std=c++17` to demonstrate the C++17 API. Individual example:
+The build with CMake makes a test of each, so `ctest` runs them. To build one
+alone:
 
 ```bash
 clang++ -std=c++20 -I../include search-all.cpp -o search-all && ./search-all
 ```
+
+`cxx17-syntax.cpp` shows the API for C++17. The others need C++20.
