@@ -1,138 +1,90 @@
-#ifndef NOTRE_V2__NOTRE__LITERALS__HPP
-#define NOTRE_V2__NOTRE__LITERALS__HPP
+#ifndef NOTRE__LITERALS__HPP
+#define NOTRE__LITERALS__HPP
 
-#include "../ctll.hpp"
-#include "pcre_parser.hpp"
-#include "wrapper.hpp"
 #include "id.hpp"
+#include "regex_builder.hpp"
+#include "regular_expression.hpp"
 
-#ifndef __EDG__
+// Patterns as literals, as in "[a-z]+"_notre.match(text).
 
-namespace notre {
+// In C++20 the operator of a literal gets the whole text as one argument.
+// Before that, clang and GCC can give it character by character, but the
+// standard doesn't know this. GCC warns about it, so there a program has to ask
+// for literals with NOTRE_ENABLE_LITERALS.
+#if !defined(NOTRE_ENABLE_LITERALS) && !defined(__EDG__) &&                    \
+    (NOTRE_CNTTP_COMPILER_CHECK || defined(__clang__))
+#define NOTRE_ENABLE_LITERALS
+#endif
 
-// in C++17 (clang & gcc with gnu extension) we need translate character pack into ctll::fixed_string
-// in C++20 we have `class nontype template parameters`
-
-#if !NOTRE_CNTTP_COMPILER_CHECK
-template <typename CharT, CharT... input> static inline constexpr auto _fixed_string_reference = ctll::fixed_string< sizeof...(input)>({input...});
-#endif	
-
-namespace literals {
-	
-// clang and GCC <9 supports LITERALS with packs
+#if defined(NOTRE_ENABLE_LITERALS) && !defined(__EDG__)
 
 #ifdef __clang__
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wgnu-string-literal-operator-template"
-#define NOTRE_ENABLE_LITERALS
-#endif
-  
-#ifdef _MSC_VER
-#ifdef _MSVC_LANG
-#if _MSVC_LANG >= 202002L
-#define NOTRE_ENABLE_LITERALS
-#endif
-#else
-#define NOTRE_ENABLE_LITERALS
-#endif
 #endif
 
-#ifdef __INTEL_COMPILER
-// not enable literals
-#elif defined __GNUC__
-#if __GNUC__ < 9
-#define NOTRE_ENABLE_LITERALS
-#elif __GNUC__ >= 10
-#if !NOTRE_CNTTP_COMPILER_CHECK 
-// newer versions of GCC will give error when trying to use GNU extension
+#if NOTRE_CNTTP_COMPILER_CHECK
+#define NOTRE_LITERAL template <ctll::fixed_string input>
+#define NOTRE_LITERAL_TEXT input
 #else
-#define NOTRE_ENABLE_LITERALS
-#endif	
-#endif
+#define NOTRE_LITERAL template <typename CharT, CharT... units>
+#define NOTRE_LITERAL_TEXT _fixed_string_reference<CharT, units...>
 #endif
 
-#ifdef NOTRE_ENABLE_LITERALS
-	
-// add this when we will have concepts
-// requires ctll::parser<notre::pcre, _fixed_string_reference<CharT, charpack...>, notre::pcre_actions>::template correct_with<pcre_context<>>
+namespace notre {
 
 #if !NOTRE_CNTTP_COMPILER_CHECK
-template <typename CharT, CharT... charpack> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto operator""_notre() noexcept {
-	constexpr auto & _input = _fixed_string_reference<CharT, charpack...>;
-#else
-template <ctll::fixed_string input> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto operator""_notre() noexcept {
-	constexpr auto _input = input; // workaround for GCC 9 bug 88092
+template <typename CharT, CharT... units>
+inline constexpr auto _fixed_string_reference =
+    ctll::fixed_string<sizeof...(units)>({units...});
 #endif
-	using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
-	static_assert(tmp(), "Regular Expression contains syntax error.");
-	if constexpr (tmp()) {
-		using re = detail::parsed<tmp::pattern>;
-		return notre::regular_expression(re());
-	} else {
-		return notre::regular_expression(reject());
-	}
+
+namespace literals {
+
+/// A pattern as an object, which has all functions as members.
+NOTRE_LITERAL constexpr auto operator""_notre() noexcept {
+  return regular_expression<typename regex_builder<NOTRE_LITERAL_TEXT>::type>();
 }
 
-
-
-// this will need to be fixed with C++20
 #if !NOTRE_CNTTP_COMPILER_CHECK
-template <typename CharT, CharT... charpack> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto operator""_notre_id() noexcept {
-	return id<charpack...>();
+/// The name of a group.
+NOTRE_LITERAL constexpr auto operator""_notre_id() noexcept {
+  return id<units...>();
 }
 #endif
 
-#endif // NOTRE_ENABLE_LITERALS
+} // namespace literals
 
-}
-
+// What tests ask about a pattern.
 namespace test_literals {
-	
-#ifdef NOTRE_ENABLE_LITERALS
 
-#if !NOTRE_CNTTP_COMPILER_CHECK
-template <typename CharT, CharT... charpack> NOTRE_FLATTEN constexpr inline auto operator""_notre_test() noexcept {
-	constexpr auto & _input = _fixed_string_reference<CharT, charpack...>;
-#else
-template <ctll::fixed_string input> NOTRE_FLATTEN constexpr inline auto operator""_notre_test() noexcept {
-	constexpr auto _input = input; // workaround for GCC 9 bug 88092
-#endif
-	return ctll::parser<notre::pcre, _input>::template correct_with<>;
+/// Whether the text is a pattern. It can still name groups and properties that
+/// don't exist.
+NOTRE_LITERAL constexpr auto operator""_notre_test() noexcept {
+  return ctll::parser<pcre, NOTRE_LITERAL_TEXT>::template correct_with<>;
 }
 
-#if !NOTRE_CNTTP_COMPILER_CHECK
-template <typename CharT, CharT... charpack> NOTRE_FLATTEN constexpr inline auto operator""_notre_gen() noexcept {
-	constexpr auto & _input = _fixed_string_reference<CharT, charpack...>;
-#else
-template <ctll::fixed_string input> NOTRE_FLATTEN constexpr inline auto operator""_notre_gen() noexcept {
-	constexpr auto _input = input; // workaround for GCC 9 bug 88092
-#endif
-	using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
-	static_assert(tmp(), "Regular Expression contains syntax error.");
-	return typename tmp::output_type::stack_type();
+/// Whether the text is a pattern without any mistake.
+NOTRE_LITERAL constexpr auto operator""_notre_syntax() noexcept {
+  return ctll::parser<pcre, NOTRE_LITERAL_TEXT,
+                      pcre_actions>::template correct_with<pcre_context<>>;
 }
 
-
-#if !NOTRE_CNTTP_COMPILER_CHECK
-template <typename CharT, CharT... charpack> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto operator""_notre_syntax() noexcept {
-	constexpr auto & _input = _fixed_string_reference<CharT, charpack...>;
-#else
-template <ctll::fixed_string input> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto operator""_notre_syntax() noexcept {
-	constexpr auto _input = input; // workaround for GCC 9 bug 88092
-#endif
-	return ctll::parser<notre::pcre, _input, notre::pcre_actions>::template correct_with<pcre_context<>>;
+/// What a pattern is made of, as a list of types.
+NOTRE_LITERAL constexpr auto operator""_notre_gen() noexcept {
+  using result = typename regex_builder<NOTRE_LITERAL_TEXT>::result;
+  return typename result::output_type::stack_type();
 }
 
+} // namespace test_literals
+} // namespace notre
 
-#endif
+#undef NOTRE_LITERAL
+#undef NOTRE_LITERAL_TEXT
 
 #ifdef __clang__
 #pragma clang diagnostic pop
 #endif
-
-} // literals
-
-} // notre
 
 #endif
 

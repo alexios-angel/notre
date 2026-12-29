@@ -1,47 +1,148 @@
-#ifndef NOTRE_V2__NOTRE__FUNCTIONS__HPP
-#define NOTRE_V2__NOTRE__FUNCTIONS__HPP
+#ifndef NOTRE__FUNCTIONS__HPP
+#define NOTRE__FUNCTIONS__HPP
 
-#include "../ctll.hpp"
-#include "pcre_parser.hpp"
-#include "wrapper.hpp"
-#include "id.hpp"
+#include "flags_and_modes.hpp"
+#include "regex_builder.hpp"
+#include "regular_expression.hpp"
+
+// What users call. Every function takes a pattern and, behind it, options such
+// as case_insensitive. The subject can be a string or string_view of any kind
+// of characters, a C string, a range of characters, or two iterators.
 
 namespace notre {
+namespace detail {
+
+template <NOTRE_REGEX_INPUT_TYPE input, typename Method, typename... Modifiers>
+using regex_for = regular_expression<typename regex_builder<input>::type,
+                                     Method, ctll::list<Modifiers...>>;
+
+} // namespace detail
+
+/// Matches the whole subject: match<"[a-z]+">("abc") is true.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto match =
+    detail::regex_for<input, match_method, singleline, Modifiers...>();
+
+/// Finds the first match in the subject.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto search =
+    detail::regex_for<input, search_method, singleline, Modifiers...>();
+
+/// Finds a match that begins where the subject begins.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto starts_with =
+    detail::regex_for<input, starts_with_method, singleline, Modifiers...>();
+
+/// Gives a range of all matches. Each is found when a loop comes to it.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto search_all =
+    detail::regex_for<input, range_method, singleline, Modifiers...>();
+
+/// The old name of search_all.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+[[deprecated("use search_all")]] constexpr auto range =
+    detail::regex_for<input, range_method, singleline, Modifiers...>();
+
+/// Gives a range of the pieces between the matches.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto split =
+    detail::regex_for<input, split_method, singleline, Modifiers...>();
+
+/// Gives a range of matches of which each begins where the one before it ends.
+/// It stops at the first place where nothing matches.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto tokenize =
+    detail::regex_for<input, tokenize_method, singleline, Modifiers...>();
+
+/// Gives an iterator that goes from match to match, until it is equal to
+/// sentinel.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto iterator =
+    detail::regex_for<input, iterator_method, singleline, Modifiers...>();
+
+/// The end of every iterator.
+NOTRE_EXPORT constexpr auto sentinel = regex_end_iterator();
+
+// The same functions for texts with lines: ^ and $ match at the begin and end
+// of each line, and . doesn't match a line end.
+
+/// Matches the whole subject, line by line.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_match =
+    detail::regex_for<input, match_method, multiline, Modifiers...>();
+
+/// Finds the first match in a subject with lines.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_search =
+    detail::regex_for<input, search_method, multiline, Modifiers...>();
+
+/// Finds a match that begins where a subject with lines begins.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_starts_with =
+    detail::regex_for<input, starts_with_method, multiline, Modifiers...>();
+
+/// Gives a range of all matches in a subject with lines.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_search_all =
+    detail::regex_for<input, range_method, multiline, Modifiers...>();
+
+/// The old name of multiline_search_all.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+[[deprecated("use multiline_search_all")]] constexpr auto multiline_range =
+    detail::regex_for<input, range_method, multiline, Modifiers...>();
+
+/// Gives a range of the pieces between the matches in a subject with lines.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_split =
+    detail::regex_for<input, split_method, multiline, Modifiers...>();
+
+/// Gives a range of matches that follow each other in a subject with lines.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_tokenize =
+    detail::regex_for<input, tokenize_method, multiline, Modifiers...>();
+
+/// Gives an iterator over the matches in a subject with lines.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_iterator =
+    detail::regex_for<input, iterator_method, multiline, Modifiers...>();
+
+/// The same as sentinel.
+NOTRE_EXPORT constexpr auto multiline_sentinel = regex_end_iterator();
+
+/// Gives a pattern as an object, which has all functions as members:
+/// re<"[a-z]+">().match("abc").
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename Method = void>
+constexpr auto re() noexcept {
+  return regular_expression<typename regex_builder<input>::type, Method>();
+}
 
 #if !NOTRE_CNTTP_COMPILER_CHECK
-// avoiding CTAD limitation in C++17
-template <typename CharT, size_t N> class pattern: public ctll::fixed_string<N> {
-	using parent = ctll::fixed_string<N>;
+
+/// The text of a pattern, for a variable that is given to a function:
+/// static constexpr notre::pattern letters = "[a-z]+";
+template <typename CharT, size_t N>
+class pattern : public ctll::fixed_string<N> {
 public:
-	constexpr pattern(const CharT (&input)[N]) noexcept: parent(input) { }
+  constexpr pattern(const CharT (&input)[N]) noexcept
+      : ctll::fixed_string<N>(input) {}
 };
 
-template <typename CharT, size_t N> pattern(const CharT (&)[N]) -> pattern<CharT, N>;
+template <typename CharT, size_t N>
+pattern(const CharT (&)[N]) -> pattern<CharT, N>;
 
-// for better examples
-template <typename CharT, size_t N> class fixed_string: public ctll::fixed_string<N> {
-	using parent = ctll::fixed_string<N>;
+/// The same with another name.
+template <typename CharT, size_t N>
+class fixed_string : public ctll::fixed_string<N> {
 public:
-	constexpr fixed_string(const CharT (&input)[N]) noexcept: parent(input) { }
+  constexpr fixed_string(const CharT (&input)[N]) noexcept
+      : ctll::fixed_string<N>(input) {}
 };
 
-template <typename CharT, size_t N> fixed_string(const CharT (&)[N]) -> fixed_string<CharT, N>;
+template <typename CharT, size_t N>
+fixed_string(const CharT (&)[N]) -> fixed_string<CharT, N>;
+
 #endif
 
-#if NOTRE_CNTTP_COMPILER_CHECK
-template <ctll::fixed_string input, typename Modifier = void> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto re() noexcept {
-constexpr auto _input = input; // workaround for GCC 9 bug 88092
-#else
-template <auto & input, typename Modifier = void> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto re() noexcept {	
-constexpr auto & _input = input; 
-#endif
-	
-	using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
-	static_assert(tmp(), "Regular Expression contains syntax error.");
-	using regex = detail::parsed<tmp::pattern>;
-	return notre::regular_expression<regex, Modifier, singleline>();
-}
-
-}
+} // namespace notre
 
 #endif

@@ -2,6 +2,7 @@
 #define NOTRE__DIAGNOSTICS__HPP
 
 #include "pcre_parser.hpp"
+#include "source_position.hpp"
 #include "utility.hpp"
 #ifndef NOTRE_IN_A_MODULE
 #include <cstddef>
@@ -47,29 +48,6 @@ NOTRE_EXPORT enum class error_kind : unsigned char { none, syntax };
 
 NOTRE_EXPORT constexpr std::string_view to_string(error_kind k) noexcept {
 	return k == error_kind::none ? std::string_view{"none"} : std::string_view{"syntax error"};
-}
-
-// a position in the pattern resolved to a 1-based line and column
-// (patterns are usually one line; (?x) extended mode can span several)
-NOTRE_EXPORT struct source_position {
-	size_t offset = 0;
-	size_t line = 1;
-	size_t column = 1;
-};
-
-NOTRE_EXPORT constexpr source_position locate(std::string_view text, size_t offset) noexcept {
-	source_position p{};
-	if (offset > text.size()) { offset = text.size(); }
-	p.offset = offset;
-	for (size_t i = 0; i < offset; ++i) {
-		if (text[i] == '\n') {
-			++p.line;
-			p.column = 1;
-		} else {
-			++p.column;
-		}
-	}
-	return p;
 }
 
 NOTRE_EXPORT struct error_info_t {

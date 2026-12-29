@@ -165,11 +165,15 @@ constexpr auto find_behind_empty(It begin, It from, End end) {
   return find<What, RE, Modifier, ResultIterator>(begin, ++from, end);
 }
 
-/// Looks for the match behind another one.
+/// Looks for the match behind another one. When it has to begin there, as a
+/// token does, there is none at the end of the subject.
 template <goal What, typename RE, typename Modifier, typename ResultIterator,
           typename It, typename End>
 constexpr auto find_next(It begin, It from, End end,
                          [[maybe_unused]] bool is_behind_empty) {
+  if (What == goal::starts_with && from == end) {
+    return return_type<ResultIterator, RE>();
+  }
   constexpr unsigned char mode = get_mode(flags(Modifier()));
   constexpr part_plan plan =
       make_whole_plan<matcher<RE>::table, mode, What == goal::match>();

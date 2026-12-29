@@ -11,7 +11,48 @@
 
 // The text in which a pattern is searched.
 
-namespace notre::detail {
+namespace notre {
+
+/// The end of a C string, which is where its first zero is.
+struct zero_terminated_string_end_iterator {
+  using self_type = zero_terminated_string_end_iterator;
+  using value_type = char;
+  using reference = char &;
+  using pointer = const char *;
+  using iterator_category = std::bidirectional_iterator_tag;
+  using difference_type = int;
+
+  // Nobody calls these, but std::make_reverse_iterator() wants them to exist.
+  self_type &operator++() noexcept;
+  self_type operator++(int) noexcept;
+  self_type &operator--() noexcept;
+  self_type operator--(int) noexcept;
+  reference operator*() noexcept;
+  friend bool operator==(self_type, self_type) noexcept;
+
+  template <typename CharT>
+  friend constexpr NOTRE_FORCE_INLINE bool operator==(const CharT *at,
+                                                      self_type) noexcept {
+    return *at == CharT();
+  }
+  template <typename CharT>
+  friend constexpr NOTRE_FORCE_INLINE bool
+  operator==(self_type, const CharT *at) noexcept {
+    return *at == CharT();
+  }
+  template <typename CharT>
+  friend constexpr NOTRE_FORCE_INLINE bool operator!=(const CharT *at,
+                                                      self_type) noexcept {
+    return *at != CharT();
+  }
+  template <typename CharT>
+  friend constexpr NOTRE_FORCE_INLINE bool
+  operator!=(self_type, const CharT *at) noexcept {
+    return *at != CharT();
+  }
+};
+
+namespace detail {
 
 template <typename It>
 inline constexpr bool goes_back =
@@ -86,6 +127,7 @@ template <typename It, typename End> struct subject {
   }
 };
 
-} // namespace notre::detail
+} // namespace detail
+} // namespace notre
 
 #endif

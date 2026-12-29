@@ -219,26 +219,73 @@ prospectively choose to deem waived or otherwise exclude such Section(s) of
 the License, but only in their entirety and only with respect to the Combined
 Software.
 */
-#ifndef NOTRE_V2__NOTRE__HPP
-#define NOTRE_V2__NOTRE__HPP
+#ifndef NOTRE__HPP
+#define NOTRE__HPP
 
-#ifndef NOTRE_V2__NOTRE__LITERALS__HPP
-#define NOTRE_V2__NOTRE__LITERALS__HPP
+#ifndef NOTRE__ASSERT__HPP
+#define NOTRE__ASSERT__HPP
 
-#ifndef NOTRE_V2__CTLL__HPP
-#define NOTRE_V2__CTLL__HPP
+#ifndef NOTRE_IN_A_MODULE
+#include <cstdlib>
+#endif
 
-#ifndef CTLL__PARSER__HPP
-#define CTLL__PARSER__HPP
+// Internal invariant checks that also work during constant evaluation.
+//
+// Define NOTRE_DEBUG to enable them. When a check fails while the
+// compiler is evaluating a constexpr match, evaluation stops with an
+// error pointing at the NOTRE_CONSTEXPR_ASSERT line: the call to
+// constexpr_assert_failed is the diagnostic, because that function is
+// deliberately not constexpr and the compiler quotes the call - with
+// the message literal - when it rejects it in a constant expression.
+// The same check running at runtime aborts. Without NOTRE_DEBUG the
+// checks compile away entirely.
 
-#ifndef CTLL__ACTIONS__HPP
-#define CTLL__ACTIONS__HPP
+namespace notre::detail {
 
-#ifndef CTLL__GRAMMARS__HPP
-#define CTLL__GRAMMARS__HPP
+// not constexpr, on purpose: reaching this call during constant
+// evaluation is what produces the compiler error
+[[noreturn]] inline void constexpr_assert_failed(const char * /*msg*/) noexcept {
+	std::abort();
+}
 
-#ifndef CTLL__TYPE_STACK__HPP
-#define CTLL__TYPE_STACK__HPP
+} // namespace notre::detail
+
+#ifdef NOTRE_DEBUG
+#define NOTRE_CONSTEXPR_ASSERT(cond, msg) \
+	do { \
+		if (!(cond)) { ::notre::detail::constexpr_assert_failed(msg); } \
+	} while (false)
+#else
+#define NOTRE_CONSTEXPR_ASSERT(cond, msg) ((void)0)
+#endif
+
+#endif
+#ifndef NOTRE__DEBUG__HPP
+#define NOTRE__DEBUG__HPP
+
+#ifndef NOTRE__DIAGNOSTICS__HPP
+#define NOTRE__DIAGNOSTICS__HPP
+
+#ifndef NOTRE__PCRE_PARSER__HPP
+#define NOTRE__PCRE_PARSER__HPP
+
+#ifndef NOTRE__AST__HPP
+#define NOTRE__AST__HPP
+
+#ifndef NOTRE__AST_SETS__HPP
+#define NOTRE__AST_SETS__HPP
+
+#ifndef NOTRE__AST_ROWS__HPP
+#define NOTRE__AST_ROWS__HPP
+
+#ifndef NOTRE__ATOMS__HPP
+#define NOTRE__ATOMS__HPP
+
+#ifndef NOTRE__ATOMS_CHARACTERS__HPP
+#define NOTRE__ATOMS_CHARACTERS__HPP
+
+#ifndef NOTRE__UTILITY__HPP
+#define NOTRE__UTILITY__HPP
 
 #ifndef CTLL__UTILITIES__HPP
 #define CTLL__UTILITIES__HPP
@@ -308,6 +355,104 @@ using conditional = typename conditional_helper<V>::template type<A, B>;
 } // namespace ctll
 
 #endif
+
+#ifndef NOTRE_IN_A_MODULE
+// This has all that is needed for iterators in every standard library. The
+// header <iterator> has streams, too, which cost a compiler a twelfth of all
+// the time that it needs for this library.
+#include <string_view>
+#endif
+
+#define NOTRE_CNTTP_COMPILER_CHECK CTLL_CNTTP_COMPILER_CHECK
+
+#ifdef NOTRE_IN_A_MODULE
+#define NOTRE_EXPORT export
+#else
+#define NOTRE_EXPORT 
+#endif
+
+#if __GNUC__ > 9
+#if __has_cpp_attribute(likely)
+#define NOTRE_LIKELY [[likely]]
+#else
+#define NOTRE_LIKELY
+#endif
+
+#if __has_cpp_attribute(unlikely)
+#define NOTRE_UNLIKELY [[unlikely]]
+#else
+#define NOTRE_UNLIKELY
+#endif
+#else
+#define NOTRE_LIKELY
+#define NOTRE_UNLIKELY
+#endif
+
+// How far a match may go while the compiler does it. Compilers have limits of
+// their own, but their messages don't say what to do.
+#ifndef NOTRE_MAX_CONSTEXPR_STEPS
+#define NOTRE_MAX_CONSTEXPR_STEPS 50000
+#endif
+
+namespace notre {
+
+/// std::is_constant_evaluated() for C++17 too.
+constexpr bool is_constant_evaluated() noexcept {
+  return __builtin_is_constant_evaluated();
+}
+
+} // namespace notre
+
+#ifdef _MSC_VER
+#define NOTRE_FORCE_INLINE __forceinline
+#define NOTRE_NEVER_INLINE __declspec(noinline)
+#if __has_cpp_attribute(msvc::flatten)
+#define NOTRE_FLATTEN [[msvc::flatten]]
+#elif _MSC_VER >= 1930 && !defined(__clang__)
+#define NOTRE_FLATTEN [[msvc::flatten]]
+#else
+#define NOTRE_FLATTEN
+#endif
+#else
+#define NOTRE_FORCE_INLINE inline __attribute__((always_inline))
+#define NOTRE_NEVER_INLINE __attribute__((noinline))
+#define NOTRE_FLATTEN __attribute__((flatten))
+#endif
+
+// Functions that are parts of a whole. GCC would work on each part again
+// wherever it puts it, so it has to put all of them together at once. Other
+// compilers put the whole into its caller, too, so that no name with the whole
+// pattern in it is left in the object file.
+#if defined(__GNUC__) && !defined(__clang__)
+#define NOTRE_PART inline
+#define NOTRE_WHOLE NOTRE_FLATTEN
+#else
+#define NOTRE_PART NOTRE_FORCE_INLINE
+#define NOTRE_WHOLE NOTRE_FORCE_INLINE
+#endif
+
+#endif
+#ifndef NOTRE_V2__NOTRE__FLAGS_AND_MODES__HPP
+#define NOTRE_V2__NOTRE__FLAGS_AND_MODES__HPP
+
+#ifndef NOTRE__PCRE__HPP
+#define NOTRE__PCRE__HPP
+
+#ifndef NOTRE_V2__CTLL__HPP
+#define NOTRE_V2__CTLL__HPP
+
+#ifndef CTLL__PARSER__HPP
+#define CTLL__PARSER__HPP
+
+#ifndef CTLL__ACTIONS__HPP
+#define CTLL__ACTIONS__HPP
+
+#ifndef CTLL__GRAMMARS__HPP
+#define CTLL__GRAMMARS__HPP
+
+#ifndef CTLL__TYPE_STACK__HPP
+#define CTLL__TYPE_STACK__HPP
+
 
 #ifndef CTLL_IN_A_MODULE
 #include <type_traits>
@@ -1264,110 +1409,6 @@ struct parser {
 #endif
 
 #endif
-#ifndef NOTRE__PCRE_PARSER__HPP
-#define NOTRE__PCRE_PARSER__HPP
-
-#ifndef NOTRE__AST__HPP
-#define NOTRE__AST__HPP
-
-#ifndef NOTRE__AST_SETS__HPP
-#define NOTRE__AST_SETS__HPP
-
-#ifndef NOTRE__AST_ROWS__HPP
-#define NOTRE__AST_ROWS__HPP
-
-#ifndef NOTRE__ATOMS__HPP
-#define NOTRE__ATOMS__HPP
-
-#ifndef NOTRE__ATOMS_CHARACTERS__HPP
-#define NOTRE__ATOMS_CHARACTERS__HPP
-
-#ifndef NOTRE__UTILITY__HPP
-#define NOTRE__UTILITY__HPP
-
-
-#ifndef NOTRE_IN_A_MODULE
-// This has all that is needed for iterators in every standard library. The
-// header <iterator> has streams, too, which cost a compiler a twelfth of all
-// the time that it needs for this library.
-#include <string_view>
-#endif
-
-#define NOTRE_CNTTP_COMPILER_CHECK CTLL_CNTTP_COMPILER_CHECK
-
-#ifdef NOTRE_IN_A_MODULE
-#define NOTRE_EXPORT export
-#else
-#define NOTRE_EXPORT 
-#endif
-
-#if __GNUC__ > 9
-#if __has_cpp_attribute(likely)
-#define NOTRE_LIKELY [[likely]]
-#else
-#define NOTRE_LIKELY
-#endif
-
-#if __has_cpp_attribute(unlikely)
-#define NOTRE_UNLIKELY [[unlikely]]
-#else
-#define NOTRE_UNLIKELY
-#endif
-#else
-#define NOTRE_LIKELY
-#define NOTRE_UNLIKELY
-#endif
-
-// How far a match may go while the compiler does it. Compilers have limits of
-// their own, but their messages don't say what to do.
-#ifndef NOTRE_MAX_CONSTEXPR_STEPS
-#define NOTRE_MAX_CONSTEXPR_STEPS 50000
-#endif
-
-namespace notre {
-
-/// std::is_constant_evaluated() for C++17 too.
-constexpr bool is_constant_evaluated() noexcept {
-  return __builtin_is_constant_evaluated();
-}
-
-} // namespace notre
-
-#ifdef _MSC_VER
-#define NOTRE_FORCE_INLINE __forceinline
-#define NOTRE_NEVER_INLINE __declspec(noinline)
-#if __has_cpp_attribute(msvc::flatten)
-#define NOTRE_FLATTEN [[msvc::flatten]]
-#elif _MSC_VER >= 1930 && !defined(__clang__)
-#define NOTRE_FLATTEN [[msvc::flatten]]
-#else
-#define NOTRE_FLATTEN
-#endif
-#else
-#define NOTRE_FORCE_INLINE inline __attribute__((always_inline))
-#define NOTRE_NEVER_INLINE __attribute__((noinline))
-#define NOTRE_FLATTEN __attribute__((flatten))
-#endif
-
-// Functions that are parts of a whole. GCC would work on each part again
-// wherever it puts it, so it has to put all of them together at once. Other
-// compilers put the whole into its caller, too, so that no name with the whole
-// pattern in it is left in the object file.
-#if defined(__GNUC__) && !defined(__clang__)
-#define NOTRE_PART inline
-#define NOTRE_WHOLE NOTRE_FLATTEN
-#else
-#define NOTRE_PART NOTRE_FORCE_INLINE
-#define NOTRE_WHOLE NOTRE_FORCE_INLINE
-#endif
-
-#endif
-#ifndef NOTRE_V2__NOTRE__FLAGS_AND_MODES__HPP
-#define NOTRE_V2__NOTRE__FLAGS_AND_MODES__HPP
-
-#ifndef NOTRE__PCRE__HPP
-#define NOTRE__PCRE__HPP
-
 
 namespace notre {
 
@@ -2725,26 +2766,36 @@ private:
 #ifndef NOTRE__ID__HPP
 #define NOTRE__ID__HPP
 
+
 #ifndef NOTRE_IN_A_MODULE
 #include <type_traits>
 #endif
 
 namespace notre {
-	
+
+/// The name of a group, as a type that is made of its characters.
 template <auto... Name> struct id {
-	static constexpr auto name = ctll::fixed_string<sizeof...(Name)>{{Name...}};
-	
-	friend constexpr auto operator==(id<Name...>, id<Name...>) noexcept -> std::true_type { return {}; }
-
-	template <auto... Other> friend constexpr auto operator==(id<Name...>, id<Other...>) noexcept -> std::false_type { return {}; }
-	
-	template <typename T> friend constexpr auto operator==(id<Name...>, T) noexcept -> std::false_type { return {}; }
-
-	template <typename T> friend constexpr auto operator==(T, id<Name...>) noexcept -> std::false_type { return {}; }
+  static constexpr auto name = ctll::fixed_string<sizeof...(Name)>{{Name...}};
 };
 
+template <auto... Left, auto... Right>
+constexpr std::bool_constant<std::is_same_v<id<Left...>, id<Right...>>>
+operator==(id<Left...>, id<Right...>) noexcept {
+  return {};
 }
 
+// Nothing else is equal to a name.
+
+template <auto... Name, typename T>
+constexpr std::false_type operator==(id<Name...>, T) noexcept {
+  return {};
+}
+template <typename T, auto... Name>
+constexpr std::false_type operator==(T, id<Name...>) noexcept {
+  return {};
+}
+
+} // namespace notre
 
 #endif
 #ifndef NOTRE__SETS__HPP
@@ -4603,8 +4654,899 @@ struct parser<notre::pcre, input, ActionSelector, IgnoreUnknownActions> {
 } // namespace ctll
 
 #endif
-#ifndef NOTRE__WRAPPER__HPP
-#define NOTRE__WRAPPER__HPP
+#ifndef NOTRE__SOURCE_POSITION__HPP
+#define NOTRE__SOURCE_POSITION__HPP
+
+
+#ifndef NOTRE_IN_A_MODULE
+#include <cstddef>
+#include <string_view>
+#endif
+
+namespace notre {
+
+/// A place in a pattern. Lines and columns begin with 1.
+NOTRE_EXPORT struct source_position {
+  size_t offset = 0;
+  size_t line = 1;
+  size_t column = 1;
+};
+
+namespace detail {
+
+template <typename Text>
+constexpr source_position find_position(const Text &text,
+                                        size_t offset) noexcept {
+  source_position at{offset < text.size() ? offset : text.size()};
+  for (size_t i = 0; i < at.offset; ++i) {
+    if (text[i] == '\n') {
+      ++at.line;
+      at.column = 0;
+    }
+    ++at.column;
+  }
+  return at;
+}
+
+} // namespace detail
+
+/// Gives the line and column of a place.
+NOTRE_EXPORT constexpr source_position locate(std::string_view text,
+                                              size_t offset) noexcept {
+  return detail::find_position(text, offset);
+}
+
+} // namespace notre
+
+#endif
+#ifndef NOTRE_IN_A_MODULE
+#include <cstddef>
+#include <string_view>
+#endif
+
+// Included as a leaf at the end of notre.hpp: it relies on ctll (parser,
+// list, fixed_string) already being available from the core headers,
+// exactly as the rest of this library's headers do, so it adds no new
+// edges to the amalgamated single-header include graph.
+
+// Queryable diagnostics for a regular expression that fails to compile.
+//
+// notre::match<"...">() and friends turn a malformed pattern into a hard
+// static_assert. These queries never hard-error: they run the same CTLL
+// parse without the assert and report WHERE the pattern broke.
+//
+//   static_assert(notre::valid<"[a-z]+">);            // a bool, never an error
+//   constexpr auto e = notre::error_info<"a(b|c">();  // .position/.line/.column
+//   constexpr auto m = notre::error_message<"a(b|c">();
+//   //   notre: regex syntax error at position 5 (line 1, column 6)
+//   //     a(b|c
+//   //          ^
+//
+// error_message() renders into static storage, so it can be
+// static_assert-ed, printed at runtime, or shown in your own tooling.
+// Define NOTRE_VERBOSE_ERRORS to also surface the position, line and
+// column directly in the compiler's backtrace for a failed match<>().
+
+namespace notre {
+
+#if NOTRE_CNTTP_COMPILER_CHECK
+#define NOTRE_PATTERN_INPUT ctll::fixed_string
+#define NOTRE_PATTERN_COPY auto
+#else
+// C++17: pass a constexpr ctll::fixed_string variable with linkage
+#define NOTRE_PATTERN_INPUT const auto &
+#define NOTRE_PATTERN_COPY const auto &
+#endif
+
+// a regex either compiles or has a syntax error at a position
+NOTRE_EXPORT enum class error_kind : unsigned char { none, syntax };
+
+NOTRE_EXPORT constexpr std::string_view to_string(error_kind k) noexcept {
+	return k == error_kind::none ? std::string_view{"none"} : std::string_view{"syntax error"};
+}
+
+NOTRE_EXPORT struct error_info_t {
+	error_kind kind = error_kind::none;
+	size_t position = 0;
+	size_t line = 1;
+	size_t column = 1;
+
+	constexpr bool ok() const noexcept {
+		return kind == error_kind::none;
+	}
+};
+
+namespace detail {
+
+// run the CTLL parse of a pattern WITHOUT the hard static_assert that
+// regex_builder carries, so the outcome can be queried
+template <NOTRE_PATTERN_COPY input> struct parse_probe {
+	static constexpr auto _input = input;
+	using result = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
+	static constexpr bool ok = result::is_correct;
+	// where the parse stopped: end of pattern when correct, else the
+	// rejecting position
+	static constexpr size_t position = result::is_correct ? _input.size() : result::position;
+};
+
+// the pattern's code units as bytes in static storage. In the default
+// (byte) build a UTF-8 pattern is preserved verbatim, so a multi-byte
+// character reproduces exactly and composes to one glyph; with
+// NOTRE_STRING_IS_UTF8 the input is decoded and each code point is
+// truncated to one byte here. render_snippet accounts for both when it
+// places the caret.
+template <NOTRE_PATTERN_COPY input> struct pattern_bytes {
+	static constexpr size_t length = input.size();
+	struct out_t {
+		char content[length + 1]{};
+	};
+	static constexpr out_t make() noexcept {
+		out_t o{};
+		for (size_t i = 0; i < length; ++i) { o.content[i] = static_cast<char>(input[i]); }
+		return o;
+	}
+	static constexpr out_t content = make();
+	static constexpr std::string_view view{content.content, length};
+};
+
+// two sinks driving the size pass and the fill pass of the renderer
+struct diag_count {
+	size_t at = 0;
+	constexpr void put(std::string_view s) noexcept {
+		at += s.size();
+	}
+};
+struct diag_fill {
+	char * out;
+	size_t at = 0;
+	constexpr void put(std::string_view s) noexcept {
+		for (const char c : s) { out[at++] = c; }
+	}
+};
+
+template <typename Sink> constexpr void put_uint(Sink & s, size_t v) noexcept {
+	char buf[20]{};
+	size_t n = 0;
+	do {
+		buf[n++] = static_cast<char>('0' + v % 10);
+		v /= 10;
+	} while (v > 0);
+	for (size_t i = 0; i < n / 2; ++i) {
+		const char t = buf[i];
+		buf[i] = buf[n - 1 - i];
+		buf[n - 1 - i] = t;
+	}
+	s.put(std::string_view{buf, n});
+}
+
+inline constexpr size_t snippet_width = 72;
+inline constexpr size_t snippet_caret_max = 60;
+
+// the pattern line around pos, windowed so the caret is always visible
+template <typename Sink>
+constexpr void render_snippet(Sink & s, std::string_view text, size_t pos) noexcept {
+	if (pos > text.size()) { pos = text.size(); }
+	size_t ls = pos;
+	while (ls > 0 && text[ls - 1] != '\n') { --ls; }
+	size_t le = pos;
+	while (le < text.size() && text[le] != '\n') { ++le; }
+	size_t ws = ls;
+	if (pos - ws > snippet_caret_max) { ws = pos - snippet_caret_max; }
+	size_t we = le;
+	if (we - ws > snippet_width) { we = ws + snippet_width; }
+	s.put("\n  ");
+	for (size_t i = ws; i < we; ++i) {
+		const char c = text[i];
+		s.put((c == '\t' || c == '\r') ? std::string_view{" "} : text.substr(i, 1));
+	}
+	s.put("\n  ");
+	for (size_t i = ws; i < pos; ++i) {
+#ifndef NOTRE_STRING_IS_UTF8
+		// byte mode: the snippet holds raw UTF-8, so a multi-byte code
+		// point renders as one glyph - count one caret cell per lead byte
+		// (skip 10xxxxxx continuation bytes) so the caret lands under it
+		if ((static_cast<unsigned char>(text[i]) & 0xC0) == 0x80) { continue; }
+#endif
+		s.put(" ");
+	}
+	s.put("^");
+}
+
+template <NOTRE_PATTERN_COPY input, typename Sink> constexpr void render_error(Sink & s) noexcept {
+	using probe = parse_probe<input>;
+	if (probe::ok) { return; }
+	const std::string_view text = pattern_bytes<input>::view;
+	const source_position at = locate(text, probe::position);
+	s.put("notre: regex syntax error at position ");
+	put_uint(s, probe::position);
+	s.put(" (line ");
+	put_uint(s, at.line);
+	s.put(", column ");
+	put_uint(s, at.column);
+	s.put(")");
+	render_snippet(s, text, probe::position);
+}
+
+template <NOTRE_PATTERN_COPY input> struct message_storage {
+	static constexpr size_t measure() noexcept {
+		diag_count c{};
+		render_error<input>(c);
+		return c.at;
+	}
+	static constexpr size_t length = measure();
+	struct out_t {
+		char content[length + 1]{};
+	};
+	static constexpr out_t compute() noexcept {
+		out_t o{};
+		diag_fill s{o.content};
+		render_error<input>(s);
+		return o;
+	}
+	static constexpr out_t content = compute();
+	static constexpr std::string_view view{content.content, length};
+};
+
+} // namespace detail
+
+// does the pattern compile? (a bool, never a compile error - the
+// counterpart to match<>() which hard-errors on a bad pattern)
+NOTRE_EXPORT template <NOTRE_PATTERN_INPUT pattern> constexpr bool valid = detail::parse_probe<pattern>::ok;
+
+// what failed and where: kind, byte offset, line and column
+// (kind == error_kind::none when the pattern is valid). Any arguments
+// are ignored - these queries are about the PATTERN, not a subject - so
+// you can debug a failing match by swapping match<P>(args...) for
+// error_info<P>(args...) / error_message<P>(args...) without touching
+// the call.
+NOTRE_EXPORT template <NOTRE_PATTERN_INPUT pattern, typename... Subject>
+constexpr error_info_t error_info(const Subject &...) noexcept {
+	using probe = detail::parse_probe<pattern>;
+	error_info_t e{};
+	if (!probe::ok) {
+		e.kind = error_kind::syntax;
+		const source_position at = locate(detail::pattern_bytes<pattern>::view, probe::position);
+		e.position = probe::position;
+		e.line = at.line;
+		e.column = at.column;
+	}
+	return e;
+}
+
+// the rendered diagnostic - position, line/column, and the pattern with
+// a caret - as a static string ("" when the pattern is valid). Any
+// arguments are ignored (see error_info above).
+NOTRE_EXPORT template <NOTRE_PATTERN_INPUT pattern, typename... Subject>
+constexpr std::string_view error_message(const Subject &...) noexcept {
+	if constexpr (detail::parse_probe<pattern>::ok) {
+		return std::string_view{};
+	} else {
+		return detail::message_storage<pattern>::view;
+	}
+}
+
+} // namespace notre
+
+#endif
+#ifndef NOTRE_IN_A_MODULE
+#include <cstddef>
+#include <string_view>
+#endif
+
+// Tools for debugging a regular expression at compile time.
+//
+//   notre::debug::dump_ast<"a(b|c)+\\d">()
+//
+// renders the COMPILED form of the pattern - the atom tree the matcher
+// actually walks, after desugaring, quantifier lowering, alternation
+// and subroutine resolution - as an indented, static-storage string:
+//
+//   sequence
+//     character 'a'
+//     + (one or more) greedy
+//       capture #1
+//         alternation
+//           character 'b'
+//           character 'c'
+//     set [...]
+//       range '0'-'9'
+//
+// This is the regex analogue of a "show me what my pattern compiled to"
+// tool: the single most useful thing when a pattern does not behave the
+// way you read it. Matching itself already runs both at compile time
+// and at runtime (that is notre's whole design), so to step through the
+// matcher in a debugger you just call it on a runtime string in a normal
+// build - no separate tracing facility is needed. See NOTRE_DEBUG /
+// NOTRE_CONSTEXPR_ASSERT in assert.hpp for internal invariant checks.
+
+namespace notre::debug {
+
+namespace detail {
+
+using notre::detail::diag_count;
+using notre::detail::diag_fill;
+using notre::detail::put_uint;
+
+// --- the parsed atom tree of a pattern
+
+template <NOTRE_PATTERN_COPY input> struct ast_of {
+	using probe = notre::detail::parse_probe<input>;
+	using type = decltype(ctll::front(typename probe::result::output_type::stack_type()));
+};
+
+// --- rendering primitives
+
+template <typename Sink> constexpr void indent(Sink & s, size_t n) noexcept {
+	for (size_t i = 0; i < n; ++i) { s.put(" "); }
+}
+
+// one readable code point. `delim` is the surrounding quote character to
+// escape (' for character<>/ranges, " for string<>, 0 for bare names);
+// only that delimiter is escaped, so the output is never malformed and
+// never spuriously escapes the other quote.
+template <typename Sink> constexpr void put_cp(Sink & s, char32_t v, char delim = '\'') noexcept {
+	switch (v) {
+		case U'\n': s.put("\\n"); return;
+		case U'\t': s.put("\\t"); return;
+		case U'\r': s.put("\\r"); return;
+		case U'\f': s.put("\\f"); return;
+		case U'\v': s.put("\\v"); return;
+		case U'\0': s.put("\\0"); return;
+		case U'\\': s.put("\\\\"); return;
+		default: break;
+	}
+	if (delim != 0 && v == static_cast<char32_t>(static_cast<unsigned char>(delim))) {
+		const char d = delim;
+		s.put("\\");
+		s.put(std::string_view{&d, 1});
+		return;
+	}
+	if (v >= 0x20 && v < 0x7f) {
+		const char c = static_cast<char>(v);
+		s.put(std::string_view{&c, 1});
+		return;
+	}
+	// non-printable / non-ASCII: \xHH or \u{HHHH}
+	s.put(v < 0x100 ? std::string_view{"\\x"} : std::string_view{"\\u{"});
+	const int digits = v < 0x100 ? 2 : (v < 0x10000 ? 4 : 6);
+	for (int i = digits - 1; i >= 0; --i) {
+		const unsigned nib = (static_cast<unsigned>(v) >> (4 * i)) & 0xF;
+		const char hc = static_cast<char>(nib < 10 ? '0' + nib : 'a' + (nib - 10));
+		s.put(std::string_view{&hc, 1});
+	}
+	if (v >= 0x100) { s.put("}"); }
+}
+
+// a name captured as id<chars...>
+template <typename Sink, typename Name> constexpr void put_name(Sink & s, Name) noexcept;
+template <typename Sink, auto... Cs> constexpr void put_name(Sink & s, notre::id<Cs...>) noexcept {
+	(put_cp(s, static_cast<char32_t>(Cs), '\0'), ...); // bare name, no quote to escape
+}
+template <typename Sink, typename Name> constexpr void put_name(Sink & s, Name) noexcept {
+	s.put("?");
+}
+
+// --- the node renderer: one dispatch per atom kind
+
+template <typename Node> struct ast_node;
+
+// the free dispatch is named differently from the members' render() to
+// avoid unqualified-name collisions when a member calls it recursively
+template <typename Node, typename Sink> constexpr void emit(Sink & s, size_t ind) noexcept {
+	ast_node<Node>::render(s, ind);
+}
+template <typename Sink, typename... Cs> constexpr void render_children(Sink & s, size_t ind) noexcept {
+	(emit<Cs>(s, ind), ...);
+}
+
+// a labelled line: <indent><label>\n
+template <typename Sink> constexpr void line(Sink & s, size_t ind, std::string_view label) noexcept {
+	indent(s, ind);
+	s.put(label);
+	s.put("\n");
+}
+
+// the quantifier label for repeat<A,B,...>: b==0 means unbounded
+template <typename Sink> constexpr void quant_label(Sink & s, size_t a, size_t b) noexcept {
+	if (a == 0 && b == 0) {
+		s.put("* (zero or more)");
+	} else if (a == 1 && b == 0) {
+		s.put("+ (one or more)");
+	} else if (a == 0 && b == 1) {
+		s.put("? (optional)");
+	} else if (b == 0) {
+		s.put("{");
+		put_uint(s, a);
+		s.put(",} (at least ");
+		put_uint(s, a);
+		s.put(")");
+	} else if (a == b) {
+		s.put("{");
+		put_uint(s, a);
+		s.put("} (exactly ");
+		put_uint(s, a);
+		s.put(")");
+	} else {
+		s.put("{");
+		put_uint(s, a);
+		s.put(",");
+		put_uint(s, b);
+		s.put("}");
+	}
+}
+
+template <typename Sink> constexpr void render_repeat(Sink & s, size_t ind, size_t a, size_t b,
+                                                      std::string_view kind) noexcept {
+	indent(s, ind);
+	quant_label(s, a, b);
+	s.put(" ");
+	s.put(kind);
+	s.put("\n");
+}
+
+// fallback: an atom we do not have a specialization for
+template <typename Node> struct ast_node {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "<atom>");
+	}
+};
+
+// structural
+template <typename... Cs> struct ast_node<notre::sequence<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "sequence");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <typename... Cs> struct ast_node<notre::select<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "alternation");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <typename... Cs> struct ast_node<ctll::list<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "list");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <> struct ast_node<notre::empty> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "empty");
+	}
+};
+template <> struct ast_node<notre::reject> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "reject");
+	}
+};
+template <> struct ast_node<notre::any> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, ". (any character)");
+	}
+};
+
+// literals
+template <auto V> struct ast_node<notre::character<V>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("character '");
+		put_cp(s, static_cast<char32_t>(V));
+		s.put("'\n");
+	}
+};
+template <auto... Str> struct ast_node<notre::string<Str...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("string \"");
+		(put_cp(s, static_cast<char32_t>(Str), '"'), ...);
+		s.put("\"\n");
+	}
+};
+
+// quantifiers (plus/star/optional are aliases of these)
+template <size_t A, size_t B, typename... Cs> struct ast_node<notre::repeat<A, B, Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		render_repeat(s, ind, A, B, "greedy");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <size_t A, size_t B, typename... Cs> struct ast_node<notre::lazy_repeat<A, B, Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		render_repeat(s, ind, A, B, "lazy");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <size_t A, size_t B, typename... Cs> struct ast_node<notre::possessive_repeat<A, B, Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		render_repeat(s, ind, A, B, "possessive");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+
+// captures and references
+template <size_t Idx, typename... Cs> struct ast_node<notre::capture<Idx, Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("capture #");
+		put_uint(s, Idx);
+		s.put("\n");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <size_t Idx, typename Name, typename... Cs> struct ast_node<notre::capture_with_name<Idx, Name, Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("capture #");
+		put_uint(s, Idx);
+		s.put(" <");
+		put_name(s, Name{});
+		s.put(">\n");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <size_t Idx> struct ast_node<notre::back_reference<Idx>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("back-reference \\");
+		put_uint(s, Idx);
+		s.put("\n");
+	}
+};
+template <typename Name> struct ast_node<notre::back_reference_with_name<Name>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("back-reference \\k<");
+		put_name(s, Name{});
+		s.put(">\n");
+	}
+};
+template <size_t Idx> struct ast_node<notre::subroutine_call<Idx>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("subroutine (?");
+		put_uint(s, Idx);
+		s.put(")\n");
+	}
+};
+template <typename Name> struct ast_node<notre::subroutine_call_with_name<Name>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("subroutine (?&");
+		put_name(s, Name{});
+		s.put(")\n");
+	}
+};
+template <size_t Idx, typename Yes, typename No> struct ast_node<notre::condition_capture<Idx, Yes, No>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("conditional on capture #");
+		put_uint(s, Idx);
+		s.put("\n");
+		line(s, ind + 2, "if-matched:");
+		emit<Yes>(s, ind + 4);
+		line(s, ind + 2, "else:");
+		emit<No>(s, ind + 4);
+	}
+};
+template <typename Name, typename Yes, typename No>
+struct ast_node<notre::condition_capture_with_name<Name, Yes, No>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("conditional on capture <");
+		put_name(s, Name{});
+		s.put(">\n");
+		line(s, ind + 2, "if-matched:");
+		emit<Yes>(s, ind + 4);
+		line(s, ind + 2, "else:");
+		emit<No>(s, ind + 4);
+	}
+};
+
+// groups and look-arounds
+template <typename... Cs> struct ast_node<notre::atomic_group<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "atomic group (?>...)");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <typename... Cs> struct ast_node<notre::lookahead_positive<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "lookahead (?=...)");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <typename... Cs> struct ast_node<notre::lookahead_negative<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "negative lookahead (?!...)");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <typename... Cs> struct ast_node<notre::lookbehind_positive<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "lookbehind (?<=...)");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <typename... Cs> struct ast_node<notre::lookbehind_negative<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "negative lookbehind (?<!...)");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <typename... Cs> struct ast_node<notre::define_group<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "define (?(DEFINE)...)");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+
+// anchors and marks
+template <> struct ast_node<notre::assert_subject_begin> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "anchor \\A (subject begin)");
+	}
+};
+template <> struct ast_node<notre::assert_subject_end> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "anchor \\z (subject end)");
+	}
+};
+template <> struct ast_node<notre::assert_subject_end_line> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "anchor \\Z (subject end, before a final newline)");
+	}
+};
+template <> struct ast_node<notre::assert_line_begin> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "anchor ^ (line begin)");
+	}
+};
+template <> struct ast_node<notre::assert_line_end> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "anchor $ (line end)");
+	}
+};
+template <> struct ast_node<notre::match_point_reset> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "match reset \\K");
+	}
+};
+
+// \b and \B get a label instead of the character-set subtree below them
+template <> struct ast_node<notre::word_boundary> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "word boundary \\b");
+	}
+};
+template <> struct ast_node<notre::not_word_boundary> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "not a word boundary \\B");
+	}
+};
+template <typename... Cs> struct ast_node<notre::boundary<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "boundary");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <typename... Cs> struct ast_node<notre::not_boundary<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "not-boundary");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+
+// character classes
+template <typename... Cs> struct ast_node<notre::set<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "set [...]");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <typename... Cs> struct ast_node<notre::negative_set<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "negated set [^...]");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <typename... Cs> struct ast_node<notre::negate<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "negate");
+		render_children<Sink, Cs...>(s, ind + 2);
+	}
+};
+template <auto A, auto B> struct ast_node<notre::char_range<A, B>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("range '");
+		put_cp(s, static_cast<char32_t>(A));
+		s.put("'-'");
+		put_cp(s, static_cast<char32_t>(B));
+		s.put("'\n");
+	}
+};
+template <auto... Cs> struct ast_node<notre::enumeration<Cs...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("one of '");
+		(put_cp(s, static_cast<char32_t>(Cs)), ...);
+		s.put("'\n");
+	}
+};
+
+// inline mode switches, e.g. (?i)
+template <typename T> struct ast_node<notre::mode_switch<T>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "mode switch");
+	}
+};
+
+// callouts (?C1) / (?C'name')
+template <size_t N> struct ast_node<notre::callout_numbered<N>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("callout (?C");
+		put_uint(s, N);
+		s.put(")\n");
+	}
+};
+template <typename Name> struct ast_node<notre::callout_named<Name>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("callout (?C'");
+		put_name(s, Name{});
+		s.put("')\n");
+	}
+};
+
+// unicode properties \p{...} (rendered generically; the property enum
+// values do not carry a constexpr-printable name here)
+template <auto... S> struct ast_node<notre::property_name<S...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("property name '");
+		(put_cp(s, static_cast<char32_t>(S)), ...);
+		s.put("'\n");
+	}
+};
+template <auto... S> struct ast_node<notre::property_value<S...>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		indent(s, ind);
+		s.put("property value '");
+		(put_cp(s, static_cast<char32_t>(S)), ...);
+		s.put("'\n");
+	}
+};
+template <typename T, T Type> struct ast_node<notre::binary_property<T, Type>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "unicode property \\p{...}");
+	}
+};
+template <typename T, T Type, auto Value> struct ast_node<notre::property<T, Type, Value>> {
+	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
+		line(s, ind, "unicode property \\p{...=...}");
+	}
+};
+
+// --- storage: measure then fill
+
+template <NOTRE_PATTERN_COPY input> struct ast_storage {
+	using node = typename ast_of<input>::type;
+	static constexpr size_t measure() noexcept {
+		diag_count c{};
+		emit<node>(c, 0);
+		return c.at;
+	}
+	static constexpr size_t length = measure();
+	struct out_t {
+		char content[length + 1]{};
+	};
+	static constexpr out_t compute() noexcept {
+		out_t o{};
+		diag_fill s{o.content};
+		emit<node>(s, 0);
+		return o;
+	}
+	static constexpr out_t content = compute();
+	static constexpr std::string_view view{content.content, length};
+};
+
+} // namespace detail
+
+// the compiled atom tree of a pattern as an indented static string; for
+// a pattern that does not compile, the diagnostic from error_message()
+NOTRE_EXPORT template <NOTRE_PATTERN_INPUT pattern> constexpr std::string_view dump_ast() noexcept {
+	if constexpr (notre::detail::parse_probe<pattern>::ok) {
+		return detail::ast_storage<pattern>::view;
+	} else {
+		return notre::error_message<pattern>();
+	}
+}
+
+} // namespace notre::debug
+
+#endif
+#ifndef NOTRE__FUNCTIONS__HPP
+#define NOTRE__FUNCTIONS__HPP
+
+#ifndef NOTRE__REGEX_BUILDER__HPP
+#define NOTRE__REGEX_BUILDER__HPP
+
+
+// Turns the text of a pattern into a type. When the text has a mistake, the
+// compiler says so, and where.
+
+// How a pattern is given to a template: as itself, or before C++20 as a
+// variable.
+#if NOTRE_CNTTP_COMPILER_CHECK
+#define NOTRE_REGEX_INPUT_TYPE ctll::fixed_string
+#define NOTRE_REGEX_TEMPLATE_COPY_TYPE auto
+#else
+#define NOTRE_REGEX_INPUT_TYPE const auto &
+#define NOTRE_REGEX_TEMPLATE_COPY_TYPE const auto &
+#endif
+
+namespace notre {
+
+/// Shows the place of a mistake in the message of a compiler. That is why it
+/// has no definition for any place.
+template <size_t> struct problem_at_position;
+
+/// There is no mistake.
+template <> struct problem_at_position<~static_cast<size_t>(0)> {
+  constexpr operator bool() const noexcept { return true; }
+};
+
+#ifdef NOTRE_VERBOSE_ERRORS
+/// Shows the line and column, too.
+template <size_t Position, size_t Line, size_t Column>
+struct verbose_regex_error {
+  static constexpr bool instantiated = true;
+  static_assert(Position == ~static_cast<size_t>(0),
+                "notre: the regular expression has a syntax error. Its "
+                "position, line and column are the template arguments of "
+                "verbose_regex_error<...> in this message.");
+};
+#endif
+
+/// Reads a pattern. The type of what is read is `type`.
+template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct regex_builder {
+  static constexpr auto _input = input;
+  using result =
+      typename ctll::parser<pcre, _input,
+                            pcre_actions>::template output<pcre_context<>>;
+
+  /// The place of a mistake.
+  static constexpr size_t n =
+      result::is_correct ? ~static_cast<size_t>(0) : result::position;
+  static constexpr bool syntax_ok = result::is_correct;
+
+  // The place comes first, for clang goes no further than the first assertion
+  // that fails.
+#ifdef NOTRE_VERBOSE_ERRORS
+  static_assert(syntax_ok ||
+                verbose_regex_error<
+                    n, detail::find_position(_input, n).line,
+                    detail::find_position(_input, n).column>::instantiated);
+#endif
+  static_assert(syntax_ok || problem_at_position<n>{});
+  static_assert(syntax_ok,
+                "notre: the regular expression has a syntax error. The N in "
+                "problem_at_position<N> above is its place. "
+                "notre::error_message<pattern>() shows it in the pattern, and "
+                "with NOTRE_VERBOSE_ERRORS its line and column are shown "
+                "here.");
+
+  using type =
+      ctll::conditional<syntax_ok, detail::parsed<result::pattern>, reject>;
+};
+
+} // namespace notre
+
+#endif
+#ifndef NOTRE__REGULAR_EXPRESSION__HPP
+#define NOTRE__REGULAR_EXPRESSION__HPP
 
 #ifndef NOTRE__MATCHING__HPP
 #define NOTRE__MATCHING__HPP
@@ -5240,7 +6182,48 @@ struct utf8_range {
 
 // The text in which a pattern is searched.
 
-namespace notre::detail {
+namespace notre {
+
+/// The end of a C string, which is where its first zero is.
+struct zero_terminated_string_end_iterator {
+  using self_type = zero_terminated_string_end_iterator;
+  using value_type = char;
+  using reference = char &;
+  using pointer = const char *;
+  using iterator_category = std::bidirectional_iterator_tag;
+  using difference_type = int;
+
+  // Nobody calls these, but std::make_reverse_iterator() wants them to exist.
+  self_type &operator++() noexcept;
+  self_type operator++(int) noexcept;
+  self_type &operator--() noexcept;
+  self_type operator--(int) noexcept;
+  reference operator*() noexcept;
+  friend bool operator==(self_type, self_type) noexcept;
+
+  template <typename CharT>
+  friend constexpr NOTRE_FORCE_INLINE bool operator==(const CharT *at,
+                                                      self_type) noexcept {
+    return *at == CharT();
+  }
+  template <typename CharT>
+  friend constexpr NOTRE_FORCE_INLINE bool
+  operator==(self_type, const CharT *at) noexcept {
+    return *at == CharT();
+  }
+  template <typename CharT>
+  friend constexpr NOTRE_FORCE_INLINE bool operator!=(const CharT *at,
+                                                      self_type) noexcept {
+    return *at != CharT();
+  }
+  template <typename CharT>
+  friend constexpr NOTRE_FORCE_INLINE bool
+  operator!=(self_type, const CharT *at) noexcept {
+    return *at != CharT();
+  }
+};
+
+namespace detail {
 
 template <typename It>
 inline constexpr bool goes_back =
@@ -5315,7 +6298,8 @@ template <typename It, typename End> struct subject {
   }
 };
 
-} // namespace notre::detail
+} // namespace detail
+} // namespace notre
 
 #endif
 
@@ -9498,11 +10482,15 @@ constexpr auto find_behind_empty(It begin, It from, End end) {
   return find<What, RE, Modifier, ResultIterator>(begin, ++from, end);
 }
 
-/// Looks for the match behind another one.
+/// Looks for the match behind another one. When it has to begin there, as a
+/// token does, there is none at the end of the subject.
 template <goal What, typename RE, typename Modifier, typename ResultIterator,
           typename It, typename End>
 constexpr auto find_next(It begin, It from, End end,
                          [[maybe_unused]] bool is_behind_empty) {
+  if (What == goal::starts_with && from == end) {
+    return return_type<ResultIterator, RE>();
+  }
   constexpr unsigned char mode = get_mode(flags(Modifier()));
   constexpr part_plan plan =
       make_whole_plan<matcher<RE>::table, mode, What == goal::match>();
@@ -9878,1423 +10866,551 @@ inline constexpr bool enable_view<::notre::multi_subject_range<Range, RE>> =
 #endif
 
 #endif
+
 #ifndef NOTRE_IN_A_MODULE
 #include <string_view>
+#include <type_traits>
+#include <utility>
 #endif
+
+// Patterns as objects. Such an object is empty, for its type says all: RE is
+// the pattern, Method what a call does, and Modifier the options.
 
 namespace notre {
 
-NOTRE_EXPORT template <typename RE, typename Method = void, typename Modifier = singleline> struct regular_expression;
+NOTRE_EXPORT template <typename RE, typename Method = void,
+                       typename Modifier = singleline>
+struct regular_expression;
 
-struct zero_terminated_string_end_iterator {
-	// this is here only because I want to support std::make_reverse_iterator
-	using self_type = zero_terminated_string_end_iterator;
-	using value_type = char;
-	using reference = char &;
-	using pointer = const char *;
-	using iterator_category = std::bidirectional_iterator_tag;
-	using difference_type = int;
+namespace detail {
 
-	// it's just sentinel it won't be ever called
-	auto operator++() noexcept -> self_type &;
-	auto operator++(int) noexcept -> self_type;
-	auto operator--() noexcept -> self_type &;
-	auto operator--(int) noexcept -> self_type;
-	friend auto operator==(self_type, self_type) noexcept -> bool;
-	auto operator*() noexcept -> reference;
+template <typename T, typename = void>
+inline constexpr bool has_begin_and_end = false;
+template <typename T>
+inline constexpr bool has_begin_and_end<
+    T, std::void_t<decltype(std::declval<const T &>().begin()),
+                   decltype(std::declval<const T &>().end())>> = true;
 
-	constexpr NOTRE_FORCE_INLINE friend bool operator==(const char * ptr, zero_terminated_string_end_iterator) noexcept {
-		return *ptr == '\0';
-	}
-	constexpr NOTRE_FORCE_INLINE friend bool operator==(const wchar_t * ptr, zero_terminated_string_end_iterator) noexcept {
-		return *ptr == 0;
-	}
-	constexpr NOTRE_FORCE_INLINE friend bool operator!=(const char * ptr, zero_terminated_string_end_iterator) noexcept {
-		return *ptr != '\0';
-	}
-	constexpr NOTRE_FORCE_INLINE friend bool operator!=(const wchar_t * ptr, zero_terminated_string_end_iterator) noexcept {
-		return *ptr != 0;
-	}
-	constexpr NOTRE_FORCE_INLINE friend bool operator==(zero_terminated_string_end_iterator, const char * ptr) noexcept {
-		return *ptr == '\0';
-	}
-	constexpr NOTRE_FORCE_INLINE friend bool operator==(zero_terminated_string_end_iterator, const wchar_t * ptr) noexcept {
-		return *ptr == 0;
-	}
-	constexpr NOTRE_FORCE_INLINE friend bool operator!=(zero_terminated_string_end_iterator, const char * ptr) noexcept {
-		return *ptr != '\0';
-	}
-	constexpr NOTRE_FORCE_INLINE friend bool operator!=(zero_terminated_string_end_iterator, const wchar_t * ptr) noexcept {
-		return *ptr != 0;
-	}
+/// The iterator of a result: the one that was asked for, or that of the
+/// subject.
+template <typename Asked, typename It>
+using result_iterator = std::conditional_t<std::is_void_v<Asked>, It, Asked>;
+
+/// Calls that look for one match. A search can begin behind the begin of the
+/// subject. What lies between is seen by \b and by looks.
+template <goal What> struct find_method {
+  template <typename Modifier = singleline, typename ResultIterator = void,
+            typename RE, typename It, typename End>
+  static constexpr NOTRE_FORCE_INLINE auto exec(It orig_begin, It begin,
+                                                End end, RE) noexcept {
+    return find<What, RE, Modifier, result_iterator<ResultIterator, It>>(
+        orig_begin, begin, end);
+  }
+
+  template <typename Modifier = singleline, typename ResultIterator = void,
+            typename RE, typename It, typename End>
+  static constexpr NOTRE_FORCE_INLINE auto exec(It begin, End end,
+                                                RE) noexcept {
+    return find<What, RE, Modifier, result_iterator<ResultIterator, It>>(
+        begin, begin, end);
+  }
+
+  /// Looks for the match behind another one.
+  template <typename Modifier, typename ResultIterator, typename RE,
+            typename It, typename End>
+  static constexpr NOTRE_FORCE_INLINE auto
+  next(It orig_begin, It begin, End end, bool is_behind_empty) noexcept {
+    return find_next<What, RE, Modifier, ResultIterator>(orig_begin, begin, end,
+                                                         is_behind_empty);
+  }
 };
 
-template <typename T> class RangeLikeType {
-	template <typename Y> static auto test(Y *) -> decltype(std::declval<const Y &>().begin(), std::declval<const Y &>().end(), std::true_type());
-	template <typename> static auto test(...) -> std::false_type;
+/// Calls that give a Range, or an iterator, over what calls of Method find.
+template <template <typename...> class Range, typename Method>
+struct range_over {
+  template <typename Modifier = singleline, typename ResultIterator = void,
+            typename RE, typename It, typename End>
+  static constexpr NOTRE_FORCE_INLINE auto exec(It begin, End end,
+                                                RE) noexcept {
+    return Range<It, End, regular_expression<RE, Method, Modifier>,
+                 result_iterator<ResultIterator, It>>(begin, end);
+  }
+};
+
+} // namespace detail
+
+/// A match has to be the whole subject.
+struct match_method : detail::find_method<detail::goal::match> {};
+/// A match can lie anywhere.
+struct search_method : detail::find_method<detail::goal::search> {};
+/// A match has to begin where the subject begins.
+struct starts_with_method : detail::find_method<detail::goal::starts_with> {};
+
+/// All matches.
+struct range_method : detail::range_over<regex_range, search_method> {};
+/// Matches that follow each other without a gap.
+struct tokenize_method : detail::range_over<regex_range, starts_with_method> {};
+/// The pieces between the matches.
+struct split_method : detail::range_over<regex_split_range, search_method> {};
+/// An iterator over all matches. A call without a subject gives its end.
+struct iterator_method : detail::range_over<regex_iterator, search_method> {
+  using detail::range_over<regex_iterator, search_method>::exec;
+  static constexpr auto exec() noexcept { return regex_end_iterator{}; }
+};
+
+/// A pattern that can be called with a subject. This can be two iterators, a
+/// range of characters, a string_view of any kind, or a C string.
+template <typename RE, typename Method, typename Modifier>
+struct regular_expression {
+  constexpr regular_expression() noexcept {}
+  constexpr regular_expression(RE) noexcept {}
+
+  static constexpr auto exec() noexcept { return Method::exec(); }
+
+  template <typename It, typename End>
+  static constexpr NOTRE_FORCE_INLINE auto exec(It begin, End end) noexcept {
+    return Method::template exec<Modifier>(begin, end, RE{});
+  }
+  static constexpr NOTRE_FORCE_INLINE auto exec(const char *text) noexcept {
+    return exec(text, zero_terminated_string_end_iterator());
+  }
+  static constexpr NOTRE_FORCE_INLINE auto exec(const wchar_t *text) noexcept {
+    return exec(text, zero_terminated_string_end_iterator());
+  }
+  static constexpr NOTRE_FORCE_INLINE auto
+  exec(std::string_view text) noexcept {
+    return exec(text.begin(), text.end());
+  }
+  static constexpr NOTRE_FORCE_INLINE auto
+  exec(std::wstring_view text) noexcept {
+    return exec(text.begin(), text.end());
+  }
+#ifdef NOTRE_ENABLE_UTF8_RANGE
+  static constexpr NOTRE_FORCE_INLINE auto
+  exec(std::u8string_view text) noexcept {
+    const utf8_range all(text);
+    return exec_with_result_iterator<const char8_t *>(all.begin(), all.end());
+  }
+#endif
+  static constexpr NOTRE_FORCE_INLINE auto
+  exec(std::u16string_view text) noexcept {
+    return exec(text.begin(), text.end());
+  }
+  static constexpr NOTRE_FORCE_INLINE auto
+  exec(std::u32string_view text) noexcept {
+    return exec(text.begin(), text.end());
+  }
+  template <typename Range,
+            typename = std::enable_if_t<
+                detail::has_begin_and_end<std::remove_reference_t<Range>>>>
+  static constexpr NOTRE_FORCE_INLINE auto exec(Range &&range) noexcept {
+    return exec(std::begin(range), std::end(range));
+  }
+
+  /// The same as exec().
+  template <typename... Args>
+  constexpr NOTRE_FORCE_INLINE auto operator()(Args &&...args) const noexcept {
+    return exec(std::forward<Args>(args)...);
+  }
+  /// The same as exec(), with the name that pattern matching wants.
+  template <typename... Args>
+  constexpr NOTRE_FORCE_INLINE auto try_extract(Args &&...args) const noexcept {
+    return exec(std::forward<Args>(args)...);
+  }
+
+  /// Gives a result with other iterators than those of the subject.
+  template <typename ResultIterator, typename It, typename End>
+  static constexpr NOTRE_FORCE_INLINE auto
+  exec_with_result_iterator(It orig_begin, It begin, End end) noexcept {
+    return Method::template exec<Modifier, ResultIterator>(orig_begin, begin,
+                                                           end, RE{});
+  }
+  template <typename ResultIterator, typename It, typename End>
+  static constexpr NOTRE_FORCE_INLINE auto
+  exec_with_result_iterator(It begin, End end) noexcept {
+    return Method::template exec<Modifier, ResultIterator>(begin, end, RE{});
+  }
+
+  /// Looks for the match behind another one.
+  template <typename ResultIterator, typename It, typename End>
+  static constexpr NOTRE_FORCE_INLINE auto
+  next(It orig_begin, It begin, End end, bool is_behind_empty) noexcept {
+    return Method::template next<Modifier, ResultIterator, RE>(
+        orig_begin, begin, end, is_behind_empty);
+  }
+
+  /// Calls this with each subject of a range.
+  template <typename Range>
+  static constexpr NOTRE_FORCE_INLINE auto multi_exec(Range &&range) noexcept {
+    return multi_subject_range<Range, regular_expression>{
+        std::forward<Range>(range)};
+  }
+
+  // Every pattern can do what the functions with these names do, whatever its
+  // own method is.
+
+private:
+  template <typename Other, typename Lines = singleline>
+  using with = regular_expression<RE, Other, Lines>;
 
 public:
-	static constexpr bool value = decltype(test<std::remove_reference_t<std::remove_const_t<T>>>(nullptr))::value;
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto match(Args &&...args) noexcept {
+    return with<match_method>::exec(std::forward<Args>(args)...);
+  }
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto search(Args &&...args) noexcept {
+    return with<search_method>::exec(std::forward<Args>(args)...);
+  }
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto
+  starts_with(Args &&...args) noexcept {
+    return with<starts_with_method>::exec(std::forward<Args>(args)...);
+  }
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto range(Args &&...args) noexcept {
+    return with<range_method>::exec(std::forward<Args>(args)...);
+  }
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto split(Args &&...args) noexcept {
+    return with<split_method>::exec(std::forward<Args>(args)...);
+  }
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto tokenize(Args &&...args) noexcept {
+    return with<tokenize_method>::exec(std::forward<Args>(args)...);
+  }
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto iterator(Args &&...args) noexcept {
+    return with<iterator_method>::exec(std::forward<Args>(args)...);
+  }
+
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto
+  multiline_match(Args &&...args) noexcept {
+    return with<match_method, multiline>::exec(std::forward<Args>(args)...);
+  }
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto
+  multiline_search(Args &&...args) noexcept {
+    return with<search_method, multiline>::exec(std::forward<Args>(args)...);
+  }
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto
+  multiline_starts_with(Args &&...args) noexcept {
+    return with<starts_with_method, multiline>::exec(
+        std::forward<Args>(args)...);
+  }
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto
+  multiline_range(Args &&...args) noexcept {
+    return with<range_method, multiline>::exec(std::forward<Args>(args)...);
+  }
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto
+  multiline_split(Args &&...args) noexcept {
+    return with<split_method, multiline>::exec(std::forward<Args>(args)...);
+  }
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto
+  multiline_tokenize(Args &&...args) noexcept {
+    return with<tokenize_method, multiline>::exec(std::forward<Args>(args)...);
+  }
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto
+  multiline_iterator(Args &&...args) noexcept {
+    return with<iterator_method, multiline>::exec(std::forward<Args>(args)...);
+  }
 };
 
-struct match_method {
-	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, RE) noexcept {
-		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
+template <typename RE> regular_expression(RE) -> regular_expression<RE>;
 
-		return detail::find<detail::goal::match, RE, Modifier, result_iterator>(orig_begin, begin, end);
-	}
-
-	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
-		return exec<Modifier, ResultIterator>(begin, begin, end, RE{});
-	}
-};
-
-struct search_method {
-	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, RE) noexcept {
-		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
-
-		return detail::find<detail::goal::search, RE, Modifier, result_iterator>(orig_begin, begin, end);
-	}
-
-	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
-		return exec<Modifier, ResultIterator>(begin, begin, end, RE{});
-	}
-
-	// the match behind another one
-	template <typename Modifier, typename ResultIterator, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr static auto next(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, bool is_behind_empty) noexcept {
-		return detail::find_next<detail::goal::search, RE, Modifier, ResultIterator>(orig_begin, begin, end, is_behind_empty);
-	}
-};
-
-struct starts_with_method {
-	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, RE) noexcept {
-		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
-
-		return detail::find<detail::goal::starts_with, RE, Modifier, result_iterator>(orig_begin, begin, end);
-	}
-
-	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
-		return exec<Modifier, ResultIterator>(begin, begin, end, RE{});
-	}
-
-	// the token behind another one: there is none at the end of the subject
-	template <typename Modifier, typename ResultIterator, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr static auto next(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, bool is_behind_empty) noexcept {
-		if (begin == end) return detail::return_type<ResultIterator, RE>{};
-		return detail::find_next<detail::goal::starts_with, RE, Modifier, ResultIterator>(orig_begin, begin, end, is_behind_empty);
-	}
-};
-
-// wrapper which calls search on input
-struct range_method {
-	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
-		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
-		using wrapped_regex = regular_expression<RE, search_method, Modifier>;
-
-		return regex_range<IteratorBegin, IteratorEnd, wrapped_regex, result_iterator>(begin, end);
-	}
-};
-
-struct tokenize_method {
-	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
-		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
-		using wrapped_regex = regular_expression<RE, starts_with_method, Modifier>;
-
-		return regex_range<IteratorBegin, IteratorEnd, wrapped_regex, result_iterator>(begin, end);
-	}
-};
-
-struct split_method {
-	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
-		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
-		using wrapped_regex = regular_expression<RE, search_method, Modifier>;
-
-		return regex_split_range<IteratorBegin, IteratorEnd, wrapped_regex, result_iterator>(begin, end);
-	}
-};
-
-struct iterator_method {
-	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
-		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
-		using wrapped_regex = regular_expression<RE, search_method, Modifier>;
-
-		return regex_iterator<IteratorBegin, IteratorEnd, wrapped_regex, result_iterator>(begin, end);
-	}
-	constexpr NOTRE_FORCE_INLINE static auto exec() noexcept {
-		return regex_end_iterator{};
-	}
-};
-
-NOTRE_EXPORT template <typename RE, typename Method, typename Modifier> struct regular_expression {
-	constexpr NOTRE_FORCE_INLINE regular_expression() noexcept { }
-	constexpr NOTRE_FORCE_INLINE regular_expression(RE) noexcept { }
-
-	template <typename ResultIterator, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec_with_result_iterator(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end) noexcept {
-		return Method::template exec<Modifier, ResultIterator>(orig_begin, begin, end, RE{});
-	}
-	template <typename ResultIterator, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec_with_result_iterator(IteratorBegin begin, IteratorEnd end) noexcept {
-		return Method::template exec<Modifier, ResultIterator>(begin, end, RE{});
-	}
-	template <typename ResultIterator, typename IteratorBegin, typename IteratorEnd> constexpr static auto next(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, bool is_behind_empty) noexcept {
-		return Method::template next<Modifier, ResultIterator, RE>(orig_begin, begin, end, is_behind_empty);
-	}
-	template <typename Range> constexpr NOTRE_FORCE_INLINE static auto multi_exec(Range && range) noexcept {
-		return multi_subject_range<Range, regular_expression>{std::forward<Range>(range)};
-	}
-	constexpr NOTRE_FORCE_INLINE static auto exec() noexcept {
-		return Method::exec();
-	}
-	template <typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end) noexcept {
-		return Method::template exec<Modifier>(begin, end, RE{});
-	}
-	static constexpr NOTRE_FORCE_INLINE auto exec(const char * s) noexcept {
-		return Method::template exec<Modifier>(s, zero_terminated_string_end_iterator(), RE{});
-	}
-	static constexpr NOTRE_FORCE_INLINE auto exec(const wchar_t * s) noexcept {
-		return Method::template exec<Modifier>(s, zero_terminated_string_end_iterator(), RE{});
-	}
-	static constexpr NOTRE_FORCE_INLINE auto exec(std::string_view sv) noexcept {
-		return exec(sv.begin(), sv.end());
-	}
-	static constexpr NOTRE_FORCE_INLINE auto exec(std::wstring_view sv) noexcept {
-		return exec(sv.begin(), sv.end());
-	}
-#ifdef NOTRE_ENABLE_UTF8_RANGE
-	static constexpr NOTRE_FORCE_INLINE auto exec(std::u8string_view sv) noexcept {
-		return exec_with_result_iterator<const char8_t *>(utf8_range(sv).begin(), utf8_range(sv).end());
-	}
-#endif
-	static constexpr NOTRE_FORCE_INLINE auto exec(std::u16string_view sv) noexcept {
-		return exec(sv.begin(), sv.end());
-	}
-	static constexpr NOTRE_FORCE_INLINE auto exec(std::u32string_view sv) noexcept {
-		return exec(sv.begin(), sv.end());
-	}
-	template <typename Range, typename = typename std::enable_if<RangeLikeType<Range>::value>::type> static constexpr NOTRE_FORCE_INLINE auto exec(Range && range) noexcept {
-		return exec(std::begin(range), std::end(range));
-	}
-
-	// another api
-	template <typename... Args> NOTRE_FORCE_INLINE constexpr auto operator()(Args &&... args) const noexcept {
-		return exec(std::forward<Args>(args)...);
-	}
-	// api for pattern matching
-	template <typename... Args> NOTRE_FORCE_INLINE constexpr auto try_extract(Args &&... args) const noexcept {
-		return exec(std::forward<Args>(args)...);
-	}
-
-	// for compatibility with _notre literal
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto match(Args &&... args) noexcept {
-		return regular_expression<RE, match_method, singleline>::exec(std::forward<Args>(args)...);
-	}
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto search(Args &&... args) noexcept {
-		return regular_expression<RE, search_method, singleline>::exec(std::forward<Args>(args)...);
-	}
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto starts_with(Args &&... args) noexcept {
-		return regular_expression<RE, starts_with_method, singleline>::exec(std::forward<Args>(args)...);
-	}
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto range(Args &&... args) noexcept {
-		return regular_expression<RE, range_method, singleline>::exec(std::forward<Args>(args)...);
-	}
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto split(Args &&... args) noexcept {
-		return regular_expression<RE, split_method, singleline>::exec(std::forward<Args>(args)...);
-	}
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto tokenize(Args &&... args) noexcept {
-		return regular_expression<RE, tokenize_method, singleline>::exec(std::forward<Args>(args)...);
-	}
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto iterator(Args &&... args) noexcept {
-		return regular_expression<RE, iterator_method, singleline>::exec(std::forward<Args>(args)...);
-	}
-
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto multiline_match(Args &&... args) noexcept {
-		return regular_expression<RE, match_method, multiline>::exec(std::forward<Args>(args)...);
-	}
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto multiline_search(Args &&... args) noexcept {
-		return regular_expression<RE, search_method, multiline>::exec(std::forward<Args>(args)...);
-	}
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto multiline_starts_with(Args &&... args) noexcept {
-		return regular_expression<RE, starts_with_method, multiline>::exec(std::forward<Args>(args)...);
-	}
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto multiline_range(Args &&... args) noexcept {
-		return regular_expression<RE, range_method, multiline>::exec(std::forward<Args>(args)...);
-	}
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto multiline_split(Args &&... args) noexcept {
-		return regular_expression<RE, split_method, multiline>::exec(std::forward<Args>(args)...);
-	}
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto multiline_tokenize(Args &&... args) noexcept {
-		return regular_expression<RE, tokenize_method, multiline>::exec(std::forward<Args>(args)...);
-	}
-	template <typename... Args> static constexpr NOTRE_FORCE_INLINE auto multiline_iterator(Args &&... args) noexcept {
-		return regular_expression<RE, iterator_method, multiline>::exec(std::forward<Args>(args)...);
-	}
-};
-
-// range style API support for tokenize/range/split operations
-template <typename Range, typename RE, typename Modifier> constexpr auto operator|(Range && range, regular_expression<RE, range_method, Modifier> re) noexcept {
-	return re.exec(std::forward<Range>(range));
+/// Pipes a subject into a pattern that gives a range, as text | split<",">.
+template <typename Range, typename RE, typename Modifier>
+constexpr auto
+operator|(Range &&range,
+          regular_expression<RE, range_method, Modifier> re) noexcept {
+  return re.exec(std::forward<Range>(range));
 }
-
-template <typename Range, typename RE, typename Modifier> constexpr auto operator|(Range && range, regular_expression<RE, tokenize_method, Modifier> re) noexcept {
-	return re.exec(std::forward<Range>(range));
+template <typename Range, typename RE, typename Modifier>
+constexpr auto
+operator|(Range &&range,
+          regular_expression<RE, tokenize_method, Modifier> re) noexcept {
+  return re.exec(std::forward<Range>(range));
 }
-
-template <typename Range, typename RE, typename Modifier> constexpr auto operator|(Range && range, regular_expression<RE, split_method, Modifier> re) noexcept {
-	return re.exec(std::forward<Range>(range));
+template <typename Range, typename RE, typename Modifier>
+constexpr auto
+operator|(Range &&range,
+          regular_expression<RE, split_method, Modifier> re) noexcept {
+  return re.exec(std::forward<Range>(range));
 }
+template <typename Range, typename RE, typename Modifier>
+constexpr auto operator|(
+    Range &&range,
+    regular_expression<RE, iterator_method, Modifier> re) noexcept = delete;
 
-template <typename Range, typename RE, typename Modifier> constexpr auto operator|(Range && range, regular_expression<RE, iterator_method, Modifier> re) noexcept = delete;
-
-template <typename Range, typename RE, typename Method, typename Modifier> constexpr auto operator|(Range && range, regular_expression<RE, Method, Modifier> re) noexcept {
-	return re.multi_exec(std::forward<Range>(range));
+/// Pipes a range of subjects into a pattern that gives one match.
+template <typename Range, typename RE, typename Method, typename Modifier>
+constexpr auto operator|(Range &&range,
+                         regular_expression<RE, Method, Modifier> re) noexcept {
+  return re.multi_exec(std::forward<Range>(range));
 }
-
-// error reporting of problematic position in a regex
-template <size_t> struct problem_at_position; // do not define!
-
-template <> struct problem_at_position<~static_cast<size_t>(0)> {
-	constexpr operator bool() const noexcept {
-		return true;
-	}
-};
-
-#ifdef NOTRE_VERBOSE_ERRORS
-// with NOTRE_VERBOSE_ERRORS the position, line and column of a syntax
-// error appear as template arguments in the compiler's backtrace. Kept
-// self-contained here (no diagnostics.hpp dependency) so the core
-// include graph is unchanged; see diagnostics.hpp for the full caret
-// rendering via error_message<>().
-template <size_t Position, size_t Line, size_t Column> struct verbose_regex_error {
-	static_assert(Position == ~static_cast<size_t>(0),
-	              "notre: the regular expression has a syntax error - its position, line and column "
-	              "are the template arguments of verbose_regex_error<...> in this diagnostic");
-	static constexpr bool instantiated = true;
-};
-template <typename FS> constexpr size_t verbose_line_of(const FS & s, size_t off) noexcept {
-	size_t line = 1;
-	for (size_t i = 0; i < off && i < s.size(); ++i) {
-		if (s[i] == static_cast<decltype(s[i])>('\n')) { ++line; }
-	}
-	return line;
-}
-template <typename FS> constexpr size_t verbose_column_of(const FS & s, size_t off) noexcept {
-	size_t column = 1;
-	for (size_t i = 0; i < off && i < s.size(); ++i) {
-		if (s[i] == static_cast<decltype(s[i])>('\n')) {
-			column = 1;
-		} else {
-			++column;
-		}
-	}
-	return column;
-}
-#endif
-
-#if NOTRE_CNTTP_COMPILER_CHECK
-#define NOTRE_REGEX_INPUT_TYPE ctll::fixed_string
-#define NOTRE_REGEX_TEMPLATE_COPY_TYPE auto
-#else
-#define NOTRE_REGEX_INPUT_TYPE const auto &
-#define NOTRE_REGEX_TEMPLATE_COPY_TYPE const auto &
-#endif
-
-template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct regex_builder {
-	static constexpr auto _input = input;
-	using result = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
-
-	static constexpr auto n = result::is_correct ? ~static_cast<size_t>(0) : result::position;
-
-	// A plain bool, so the message-bearing static_assert below prints just
-	// its message instead of dumping the whole parser result type.
-	static constexpr bool syntax_ok = result::is_correct;
-
-	// The readable message goes on its OWN static_assert so the compiler
-	// actually prints it. The problem_at_position<N> trigger below is an
-	// incomplete type on failure, so a static_assert whose *condition*
-	// mentions it is reported as "incomplete type" and its message is
-	// swallowed - which is why this one only tests syntax_ok.
-	static_assert(syntax_ok,
-	              "notre: the regular expression has a syntax error - the failing offset is the N "
-	              "in problem_at_position<N> below; call notre::error_message<pattern>() for a caret "
-	              "at that spot, or define NOTRE_VERBOSE_ERRORS to see the line and column here."
-                  "You can also call notre::debug::dump_ast<pattern>() to get useful debug info.");
-
-	// the classic position-bearing trigger: names the failing offset N in
-	// the diagnostic (problem_at_position<N> is left undefined on purpose)
-	static_assert(syntax_ok || problem_at_position<n>{});
-
-#ifdef NOTRE_VERBOSE_ERRORS
-	static_assert(result::is_correct
-	              || verbose_regex_error<n, verbose_line_of(_input, n), verbose_column_of(_input, n)>::instantiated);
-#endif
-
-	using type = ctll::conditional<result::is_correct, detail::parsed<result::pattern>, reject>;
-};
-
-// case-sensitive
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto match = regular_expression<typename regex_builder<input>::type, match_method, ctll::list<singleline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto search = regular_expression<typename regex_builder<input>::type, search_method, ctll::list<singleline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto starts_with = regular_expression<typename regex_builder<input>::type, starts_with_method, ctll::list<singleline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto search_all = regular_expression<typename regex_builder<input>::type, range_method, ctll::list<singleline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> [[deprecated("use search_all")]] constexpr auto range = regular_expression<typename regex_builder<input>::type, range_method, ctll::list<singleline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto split = regular_expression<typename regex_builder<input>::type, split_method, ctll::list<singleline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto tokenize = regular_expression<typename regex_builder<input>::type, tokenize_method, ctll::list<singleline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto iterator = regular_expression<typename regex_builder<input>::type, iterator_method, ctll::list<singleline, Modifiers...>>();
-
-NOTRE_EXPORT constexpr auto sentinel = regex_end_iterator();
-
-// multiline
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_match = regular_expression<typename regex_builder<input>::type, match_method, ctll::list<multiline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_search = regular_expression<typename regex_builder<input>::type, search_method, ctll::list<multiline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_starts_with = regular_expression<typename regex_builder<input>::type, starts_with_method, ctll::list<multiline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_search_all = regular_expression<typename regex_builder<input>::type, range_method, ctll::list<multiline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> [[deprecated("use multiline_search_all")]] constexpr auto multiline_range = regular_expression<typename regex_builder<input>::type, range_method, ctll::list<multiline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_split = regular_expression<typename regex_builder<input>::type, split_method, ctll::list<multiline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_tokenize = regular_expression<typename regex_builder<input>::type, tokenize_method, ctll::list<multiline, Modifiers...>>();
-
-NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers> constexpr auto multiline_iterator = regular_expression<typename regex_builder<input>::type, iterator_method, ctll::list<multiline, Modifiers...>>();
-
-NOTRE_EXPORT constexpr auto multiline_sentinel = regex_end_iterator();
 
 } // namespace notre
 
+#endif
+
+// What users call. Every function takes a pattern and, behind it, options such
+// as case_insensitive. The subject can be a string or string_view of any kind
+// of characters, a C string, a range of characters, or two iterators.
+
+namespace notre {
+namespace detail {
+
+template <NOTRE_REGEX_INPUT_TYPE input, typename Method, typename... Modifiers>
+using regex_for = regular_expression<typename regex_builder<input>::type,
+                                     Method, ctll::list<Modifiers...>>;
+
+} // namespace detail
+
+/// Matches the whole subject: match<"[a-z]+">("abc") is true.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto match =
+    detail::regex_for<input, match_method, singleline, Modifiers...>();
+
+/// Finds the first match in the subject.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto search =
+    detail::regex_for<input, search_method, singleline, Modifiers...>();
+
+/// Finds a match that begins where the subject begins.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto starts_with =
+    detail::regex_for<input, starts_with_method, singleline, Modifiers...>();
+
+/// Gives a range of all matches. Each is found when a loop comes to it.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto search_all =
+    detail::regex_for<input, range_method, singleline, Modifiers...>();
+
+/// The old name of search_all.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+[[deprecated("use search_all")]] constexpr auto range =
+    detail::regex_for<input, range_method, singleline, Modifiers...>();
+
+/// Gives a range of the pieces between the matches.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto split =
+    detail::regex_for<input, split_method, singleline, Modifiers...>();
+
+/// Gives a range of matches of which each begins where the one before it ends.
+/// It stops at the first place where nothing matches.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto tokenize =
+    detail::regex_for<input, tokenize_method, singleline, Modifiers...>();
+
+/// Gives an iterator that goes from match to match, until it is equal to
+/// sentinel.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto iterator =
+    detail::regex_for<input, iterator_method, singleline, Modifiers...>();
+
+/// The end of every iterator.
+NOTRE_EXPORT constexpr auto sentinel = regex_end_iterator();
+
+// The same functions for texts with lines: ^ and $ match at the begin and end
+// of each line, and . doesn't match a line end.
+
+/// Matches the whole subject, line by line.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_match =
+    detail::regex_for<input, match_method, multiline, Modifiers...>();
+
+/// Finds the first match in a subject with lines.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_search =
+    detail::regex_for<input, search_method, multiline, Modifiers...>();
+
+/// Finds a match that begins where a subject with lines begins.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_starts_with =
+    detail::regex_for<input, starts_with_method, multiline, Modifiers...>();
+
+/// Gives a range of all matches in a subject with lines.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_search_all =
+    detail::regex_for<input, range_method, multiline, Modifiers...>();
+
+/// The old name of multiline_search_all.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+[[deprecated("use multiline_search_all")]] constexpr auto multiline_range =
+    detail::regex_for<input, range_method, multiline, Modifiers...>();
+
+/// Gives a range of the pieces between the matches in a subject with lines.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_split =
+    detail::regex_for<input, split_method, multiline, Modifiers...>();
+
+/// Gives a range of matches that follow each other in a subject with lines.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_tokenize =
+    detail::regex_for<input, tokenize_method, multiline, Modifiers...>();
+
+/// Gives an iterator over the matches in a subject with lines.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_iterator =
+    detail::regex_for<input, iterator_method, multiline, Modifiers...>();
+
+/// The same as sentinel.
+NOTRE_EXPORT constexpr auto multiline_sentinel = regex_end_iterator();
+
+/// Gives a pattern as an object, which has all functions as members:
+/// re<"[a-z]+">().match("abc").
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename Method = void>
+constexpr auto re() noexcept {
+  return regular_expression<typename regex_builder<input>::type, Method>();
+}
+
+#if !NOTRE_CNTTP_COMPILER_CHECK
+
+/// The text of a pattern, for a variable that is given to a function:
+/// static constexpr notre::pattern letters = "[a-z]+";
+template <typename CharT, size_t N>
+class pattern : public ctll::fixed_string<N> {
+public:
+  constexpr pattern(const CharT (&input)[N]) noexcept
+      : ctll::fixed_string<N>(input) {}
+};
+
+template <typename CharT, size_t N>
+pattern(const CharT (&)[N]) -> pattern<CharT, N>;
+
+/// The same with another name.
+template <typename CharT, size_t N>
+class fixed_string : public ctll::fixed_string<N> {
+public:
+  constexpr fixed_string(const CharT (&input)[N]) noexcept
+      : ctll::fixed_string<N>(input) {}
+};
+
+template <typename CharT, size_t N>
+fixed_string(const CharT (&)[N]) -> fixed_string<CharT, N>;
 
 #endif
 
-#ifndef __EDG__
+} // namespace notre
 
-namespace notre {
+#endif
+#ifndef NOTRE__LITERALS__HPP
+#define NOTRE__LITERALS__HPP
 
-// in C++17 (clang & gcc with gnu extension) we need translate character pack into ctll::fixed_string
-// in C++20 we have `class nontype template parameters`
 
-#if !NOTRE_CNTTP_COMPILER_CHECK
-template <typename CharT, CharT... input> static inline constexpr auto _fixed_string_reference = ctll::fixed_string< sizeof...(input)>({input...});
-#endif	
+// Patterns as literals, as in "[a-z]+"_notre.match(text).
 
-namespace literals {
-	
-// clang and GCC <9 supports LITERALS with packs
+// In C++20 the operator of a literal gets the whole text as one argument.
+// Before that, clang and GCC can give it character by character, but the
+// standard doesn't know this. GCC warns about it, so there a program has to ask
+// for literals with NOTRE_ENABLE_LITERALS.
+#if !defined(NOTRE_ENABLE_LITERALS) && !defined(__EDG__) &&                    \
+    (NOTRE_CNTTP_COMPILER_CHECK || defined(__clang__))
+#define NOTRE_ENABLE_LITERALS
+#endif
+
+#if defined(NOTRE_ENABLE_LITERALS) && !defined(__EDG__)
 
 #ifdef __clang__
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wgnu-string-literal-operator-template"
-#define NOTRE_ENABLE_LITERALS
-#endif
-  
-#ifdef _MSC_VER
-#ifdef _MSVC_LANG
-#if _MSVC_LANG >= 202002L
-#define NOTRE_ENABLE_LITERALS
-#endif
-#else
-#define NOTRE_ENABLE_LITERALS
-#endif
 #endif
 
-#ifdef __INTEL_COMPILER
-// not enable literals
-#elif defined __GNUC__
-#if __GNUC__ < 9
-#define NOTRE_ENABLE_LITERALS
-#elif __GNUC__ >= 10
-#if !NOTRE_CNTTP_COMPILER_CHECK 
-// newer versions of GCC will give error when trying to use GNU extension
+#if NOTRE_CNTTP_COMPILER_CHECK
+#define NOTRE_LITERAL template <ctll::fixed_string input>
+#define NOTRE_LITERAL_TEXT input
 #else
-#define NOTRE_ENABLE_LITERALS
-#endif	
-#endif
+#define NOTRE_LITERAL template <typename CharT, CharT... units>
+#define NOTRE_LITERAL_TEXT _fixed_string_reference<CharT, units...>
 #endif
 
-#ifdef NOTRE_ENABLE_LITERALS
-	
-// add this when we will have concepts
-// requires ctll::parser<notre::pcre, _fixed_string_reference<CharT, charpack...>, notre::pcre_actions>::template correct_with<pcre_context<>>
+namespace notre {
 
 #if !NOTRE_CNTTP_COMPILER_CHECK
-template <typename CharT, CharT... charpack> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto operator""_notre() noexcept {
-	constexpr auto & _input = _fixed_string_reference<CharT, charpack...>;
-#else
-template <ctll::fixed_string input> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto operator""_notre() noexcept {
-	constexpr auto _input = input; // workaround for GCC 9 bug 88092
+template <typename CharT, CharT... units>
+inline constexpr auto _fixed_string_reference =
+    ctll::fixed_string<sizeof...(units)>({units...});
 #endif
-	using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
-	static_assert(tmp(), "Regular Expression contains syntax error.");
-	if constexpr (tmp()) {
-		using re = detail::parsed<tmp::pattern>;
-		return notre::regular_expression(re());
-	} else {
-		return notre::regular_expression(reject());
-	}
+
+namespace literals {
+
+/// A pattern as an object, which has all functions as members.
+NOTRE_LITERAL constexpr auto operator""_notre() noexcept {
+  return regular_expression<typename regex_builder<NOTRE_LITERAL_TEXT>::type>();
 }
 
-
-
-// this will need to be fixed with C++20
 #if !NOTRE_CNTTP_COMPILER_CHECK
-template <typename CharT, CharT... charpack> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto operator""_notre_id() noexcept {
-	return id<charpack...>();
+/// The name of a group.
+NOTRE_LITERAL constexpr auto operator""_notre_id() noexcept {
+  return id<units...>();
 }
 #endif
 
-#endif // NOTRE_ENABLE_LITERALS
+} // namespace literals
 
-}
-
+// What tests ask about a pattern.
 namespace test_literals {
-	
-#ifdef NOTRE_ENABLE_LITERALS
 
-#if !NOTRE_CNTTP_COMPILER_CHECK
-template <typename CharT, CharT... charpack> NOTRE_FLATTEN constexpr inline auto operator""_notre_test() noexcept {
-	constexpr auto & _input = _fixed_string_reference<CharT, charpack...>;
-#else
-template <ctll::fixed_string input> NOTRE_FLATTEN constexpr inline auto operator""_notre_test() noexcept {
-	constexpr auto _input = input; // workaround for GCC 9 bug 88092
-#endif
-	return ctll::parser<notre::pcre, _input>::template correct_with<>;
+/// Whether the text is a pattern. It can still name groups and properties that
+/// don't exist.
+NOTRE_LITERAL constexpr auto operator""_notre_test() noexcept {
+  return ctll::parser<pcre, NOTRE_LITERAL_TEXT>::template correct_with<>;
 }
 
-#if !NOTRE_CNTTP_COMPILER_CHECK
-template <typename CharT, CharT... charpack> NOTRE_FLATTEN constexpr inline auto operator""_notre_gen() noexcept {
-	constexpr auto & _input = _fixed_string_reference<CharT, charpack...>;
-#else
-template <ctll::fixed_string input> NOTRE_FLATTEN constexpr inline auto operator""_notre_gen() noexcept {
-	constexpr auto _input = input; // workaround for GCC 9 bug 88092
-#endif
-	using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
-	static_assert(tmp(), "Regular Expression contains syntax error.");
-	return typename tmp::output_type::stack_type();
+/// Whether the text is a pattern without any mistake.
+NOTRE_LITERAL constexpr auto operator""_notre_syntax() noexcept {
+  return ctll::parser<pcre, NOTRE_LITERAL_TEXT,
+                      pcre_actions>::template correct_with<pcre_context<>>;
 }
 
-
-#if !NOTRE_CNTTP_COMPILER_CHECK
-template <typename CharT, CharT... charpack> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto operator""_notre_syntax() noexcept {
-	constexpr auto & _input = _fixed_string_reference<CharT, charpack...>;
-#else
-template <ctll::fixed_string input> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto operator""_notre_syntax() noexcept {
-	constexpr auto _input = input; // workaround for GCC 9 bug 88092
-#endif
-	return ctll::parser<notre::pcre, _input, notre::pcre_actions>::template correct_with<pcre_context<>>;
+/// What a pattern is made of, as a list of types.
+NOTRE_LITERAL constexpr auto operator""_notre_gen() noexcept {
+  using result = typename regex_builder<NOTRE_LITERAL_TEXT>::result;
+  return typename result::output_type::stack_type();
 }
 
+} // namespace test_literals
+} // namespace notre
 
-#endif
+#undef NOTRE_LITERAL
+#undef NOTRE_LITERAL_TEXT
 
 #ifdef __clang__
 #pragma clang diagnostic pop
 #endif
 
-} // literals
-
-} // notre
-
 #endif
 
 #endif
-#ifndef NOTRE_V2__NOTRE__FUNCTIONS__HPP
-#define NOTRE_V2__NOTRE__FUNCTIONS__HPP
+#ifndef NOTRE__OPERATORS__HPP
+#define NOTRE__OPERATORS__HPP
 
+
+// Patterns that are made of two others.
 
 namespace notre {
 
-#if !NOTRE_CNTTP_COMPILER_CHECK
-// avoiding CTAD limitation in C++17
-template <typename CharT, size_t N> class pattern: public ctll::fixed_string<N> {
-	using parent = ctll::fixed_string<N>;
-public:
-	constexpr pattern(const CharT (&input)[N]) noexcept: parent(input) { }
-};
-
-template <typename CharT, size_t N> pattern(const CharT (&)[N]) -> pattern<CharT, N>;
-
-// for better examples
-template <typename CharT, size_t N> class fixed_string: public ctll::fixed_string<N> {
-	using parent = ctll::fixed_string<N>;
-public:
-	constexpr fixed_string(const CharT (&input)[N]) noexcept: parent(input) { }
-};
-
-template <typename CharT, size_t N> fixed_string(const CharT (&)[N]) -> fixed_string<CharT, N>;
-#endif
-
-#if NOTRE_CNTTP_COMPILER_CHECK
-template <ctll::fixed_string input, typename Modifier = void> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto re() noexcept {
-constexpr auto _input = input; // workaround for GCC 9 bug 88092
-#else
-template <auto & input, typename Modifier = void> NOTRE_FLATTEN constexpr NOTRE_FORCE_INLINE auto re() noexcept {	
-constexpr auto & _input = input; 
-#endif
-	
-	using tmp = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
-	static_assert(tmp(), "Regular Expression contains syntax error.");
-	using regex = detail::parsed<tmp::pattern>;
-	return notre::regular_expression<regex, Modifier, singleline>();
+/// Matches what one pattern matches, or else what the other does.
+template <typename A, typename B>
+constexpr regular_expression<select<A, B>>
+operator|(regular_expression<A>, regular_expression<B>) noexcept {
+  return {};
 }
 
-}
-
-#endif
-#ifndef NOTRE_V2__NOTRE__OPERATORS__HPP
-#define NOTRE_V2__NOTRE__OPERATORS__HPP
-
-template <typename A, typename B> constexpr auto operator|(notre::regular_expression<A>, notre::regular_expression<B>) -> notre::regular_expression<notre::select<A,B>> {
-	return {};
-}
-
-template <typename A, typename B> constexpr auto operator>>(notre::regular_expression<A>, notre::regular_expression<B>) -> notre::regular_expression<notre::sequence<A,B>> {
-	return {};
-}
-
-#endif
-// diagnostics and debugging tools - leaf headers, included last so they
-// rely on the core (ctll, pcre, atoms) already being available
-#ifndef NOTRE__ASSERT__HPP
-#define NOTRE__ASSERT__HPP
-
-#ifndef NOTRE_IN_A_MODULE
-#include <cstdlib>
-#endif
-
-// Internal invariant checks that also work during constant evaluation.
-//
-// Define NOTRE_DEBUG to enable them. When a check fails while the
-// compiler is evaluating a constexpr match, evaluation stops with an
-// error pointing at the NOTRE_CONSTEXPR_ASSERT line: the call to
-// constexpr_assert_failed is the diagnostic, because that function is
-// deliberately not constexpr and the compiler quotes the call - with
-// the message literal - when it rejects it in a constant expression.
-// The same check running at runtime aborts. Without NOTRE_DEBUG the
-// checks compile away entirely.
-
-namespace notre::detail {
-
-// not constexpr, on purpose: reaching this call during constant
-// evaluation is what produces the compiler error
-[[noreturn]] inline void constexpr_assert_failed(const char * /*msg*/) noexcept {
-	std::abort();
-}
-
-} // namespace notre::detail
-
-#ifdef NOTRE_DEBUG
-#define NOTRE_CONSTEXPR_ASSERT(cond, msg) \
-	do { \
-		if (!(cond)) { ::notre::detail::constexpr_assert_failed(msg); } \
-	} while (false)
-#else
-#define NOTRE_CONSTEXPR_ASSERT(cond, msg) ((void)0)
-#endif
-
-#endif
-#ifndef NOTRE__DIAGNOSTICS__HPP
-#define NOTRE__DIAGNOSTICS__HPP
-
-#ifndef NOTRE_IN_A_MODULE
-#include <cstddef>
-#include <string_view>
-#endif
-
-// Included as a leaf at the end of notre.hpp: it relies on ctll (parser,
-// list, fixed_string) already being available from the core headers,
-// exactly as the rest of this library's headers do, so it adds no new
-// edges to the amalgamated single-header include graph.
-
-// Queryable diagnostics for a regular expression that fails to compile.
-//
-// notre::match<"...">() and friends turn a malformed pattern into a hard
-// static_assert. These queries never hard-error: they run the same CTLL
-// parse without the assert and report WHERE the pattern broke.
-//
-//   static_assert(notre::valid<"[a-z]+">);            // a bool, never an error
-//   constexpr auto e = notre::error_info<"a(b|c">();  // .position/.line/.column
-//   constexpr auto m = notre::error_message<"a(b|c">();
-//   //   notre: regex syntax error at position 5 (line 1, column 6)
-//   //     a(b|c
-//   //          ^
-//
-// error_message() renders into static storage, so it can be
-// static_assert-ed, printed at runtime, or shown in your own tooling.
-// Define NOTRE_VERBOSE_ERRORS to also surface the position, line and
-// column directly in the compiler's backtrace for a failed match<>().
-
-namespace notre {
-
-#if NOTRE_CNTTP_COMPILER_CHECK
-#define NOTRE_PATTERN_INPUT ctll::fixed_string
-#define NOTRE_PATTERN_COPY auto
-#else
-// C++17: pass a constexpr ctll::fixed_string variable with linkage
-#define NOTRE_PATTERN_INPUT const auto &
-#define NOTRE_PATTERN_COPY const auto &
-#endif
-
-// a regex either compiles or has a syntax error at a position
-NOTRE_EXPORT enum class error_kind : unsigned char { none, syntax };
-
-NOTRE_EXPORT constexpr std::string_view to_string(error_kind k) noexcept {
-	return k == error_kind::none ? std::string_view{"none"} : std::string_view{"syntax error"};
-}
-
-// a position in the pattern resolved to a 1-based line and column
-// (patterns are usually one line; (?x) extended mode can span several)
-NOTRE_EXPORT struct source_position {
-	size_t offset = 0;
-	size_t line = 1;
-	size_t column = 1;
-};
-
-NOTRE_EXPORT constexpr source_position locate(std::string_view text, size_t offset) noexcept {
-	source_position p{};
-	if (offset > text.size()) { offset = text.size(); }
-	p.offset = offset;
-	for (size_t i = 0; i < offset; ++i) {
-		if (text[i] == '\n') {
-			++p.line;
-			p.column = 1;
-		} else {
-			++p.column;
-		}
-	}
-	return p;
-}
-
-NOTRE_EXPORT struct error_info_t {
-	error_kind kind = error_kind::none;
-	size_t position = 0;
-	size_t line = 1;
-	size_t column = 1;
-
-	constexpr bool ok() const noexcept {
-		return kind == error_kind::none;
-	}
-};
-
-namespace detail {
-
-// run the CTLL parse of a pattern WITHOUT the hard static_assert that
-// regex_builder carries, so the outcome can be queried
-template <NOTRE_PATTERN_COPY input> struct parse_probe {
-	static constexpr auto _input = input;
-	using result = typename ctll::parser<notre::pcre, _input, notre::pcre_actions>::template output<pcre_context<>>;
-	static constexpr bool ok = result::is_correct;
-	// where the parse stopped: end of pattern when correct, else the
-	// rejecting position
-	static constexpr size_t position = result::is_correct ? _input.size() : result::position;
-};
-
-// the pattern's code units as bytes in static storage. In the default
-// (byte) build a UTF-8 pattern is preserved verbatim, so a multi-byte
-// character reproduces exactly and composes to one glyph; with
-// NOTRE_STRING_IS_UTF8 the input is decoded and each code point is
-// truncated to one byte here. render_snippet accounts for both when it
-// places the caret.
-template <NOTRE_PATTERN_COPY input> struct pattern_bytes {
-	static constexpr size_t length = input.size();
-	struct out_t {
-		char content[length + 1]{};
-	};
-	static constexpr out_t make() noexcept {
-		out_t o{};
-		for (size_t i = 0; i < length; ++i) { o.content[i] = static_cast<char>(input[i]); }
-		return o;
-	}
-	static constexpr out_t content = make();
-	static constexpr std::string_view view{content.content, length};
-};
-
-// two sinks driving the size pass and the fill pass of the renderer
-struct diag_count {
-	size_t at = 0;
-	constexpr void put(std::string_view s) noexcept {
-		at += s.size();
-	}
-};
-struct diag_fill {
-	char * out;
-	size_t at = 0;
-	constexpr void put(std::string_view s) noexcept {
-		for (const char c : s) { out[at++] = c; }
-	}
-};
-
-template <typename Sink> constexpr void put_uint(Sink & s, size_t v) noexcept {
-	char buf[20]{};
-	size_t n = 0;
-	do {
-		buf[n++] = static_cast<char>('0' + v % 10);
-		v /= 10;
-	} while (v > 0);
-	for (size_t i = 0; i < n / 2; ++i) {
-		const char t = buf[i];
-		buf[i] = buf[n - 1 - i];
-		buf[n - 1 - i] = t;
-	}
-	s.put(std::string_view{buf, n});
-}
-
-inline constexpr size_t snippet_width = 72;
-inline constexpr size_t snippet_caret_max = 60;
-
-// the pattern line around pos, windowed so the caret is always visible
-template <typename Sink>
-constexpr void render_snippet(Sink & s, std::string_view text, size_t pos) noexcept {
-	if (pos > text.size()) { pos = text.size(); }
-	size_t ls = pos;
-	while (ls > 0 && text[ls - 1] != '\n') { --ls; }
-	size_t le = pos;
-	while (le < text.size() && text[le] != '\n') { ++le; }
-	size_t ws = ls;
-	if (pos - ws > snippet_caret_max) { ws = pos - snippet_caret_max; }
-	size_t we = le;
-	if (we - ws > snippet_width) { we = ws + snippet_width; }
-	s.put("\n  ");
-	for (size_t i = ws; i < we; ++i) {
-		const char c = text[i];
-		s.put((c == '\t' || c == '\r') ? std::string_view{" "} : text.substr(i, 1));
-	}
-	s.put("\n  ");
-	for (size_t i = ws; i < pos; ++i) {
-#ifndef NOTRE_STRING_IS_UTF8
-		// byte mode: the snippet holds raw UTF-8, so a multi-byte code
-		// point renders as one glyph - count one caret cell per lead byte
-		// (skip 10xxxxxx continuation bytes) so the caret lands under it
-		if ((static_cast<unsigned char>(text[i]) & 0xC0) == 0x80) { continue; }
-#endif
-		s.put(" ");
-	}
-	s.put("^");
-}
-
-template <NOTRE_PATTERN_COPY input, typename Sink> constexpr void render_error(Sink & s) noexcept {
-	using probe = parse_probe<input>;
-	if (probe::ok) { return; }
-	const std::string_view text = pattern_bytes<input>::view;
-	const source_position at = locate(text, probe::position);
-	s.put("notre: regex syntax error at position ");
-	put_uint(s, probe::position);
-	s.put(" (line ");
-	put_uint(s, at.line);
-	s.put(", column ");
-	put_uint(s, at.column);
-	s.put(")");
-	render_snippet(s, text, probe::position);
-}
-
-template <NOTRE_PATTERN_COPY input> struct message_storage {
-	static constexpr size_t measure() noexcept {
-		diag_count c{};
-		render_error<input>(c);
-		return c.at;
-	}
-	static constexpr size_t length = measure();
-	struct out_t {
-		char content[length + 1]{};
-	};
-	static constexpr out_t compute() noexcept {
-		out_t o{};
-		diag_fill s{o.content};
-		render_error<input>(s);
-		return o;
-	}
-	static constexpr out_t content = compute();
-	static constexpr std::string_view view{content.content, length};
-};
-
-} // namespace detail
-
-// does the pattern compile? (a bool, never a compile error - the
-// counterpart to match<>() which hard-errors on a bad pattern)
-NOTRE_EXPORT template <NOTRE_PATTERN_INPUT pattern> constexpr bool valid = detail::parse_probe<pattern>::ok;
-
-// what failed and where: kind, byte offset, line and column
-// (kind == error_kind::none when the pattern is valid). Any arguments
-// are ignored - these queries are about the PATTERN, not a subject - so
-// you can debug a failing match by swapping match<P>(args...) for
-// error_info<P>(args...) / error_message<P>(args...) without touching
-// the call.
-NOTRE_EXPORT template <NOTRE_PATTERN_INPUT pattern, typename... Subject>
-constexpr error_info_t error_info(const Subject &...) noexcept {
-	using probe = detail::parse_probe<pattern>;
-	error_info_t e{};
-	if (!probe::ok) {
-		e.kind = error_kind::syntax;
-		const source_position at = locate(detail::pattern_bytes<pattern>::view, probe::position);
-		e.position = probe::position;
-		e.line = at.line;
-		e.column = at.column;
-	}
-	return e;
-}
-
-// the rendered diagnostic - position, line/column, and the pattern with
-// a caret - as a static string ("" when the pattern is valid). Any
-// arguments are ignored (see error_info above).
-NOTRE_EXPORT template <NOTRE_PATTERN_INPUT pattern, typename... Subject>
-constexpr std::string_view error_message(const Subject &...) noexcept {
-	if constexpr (detail::parse_probe<pattern>::ok) {
-		return std::string_view{};
-	} else {
-		return detail::message_storage<pattern>::view;
-	}
+/// Matches one pattern, and behind it the other.
+template <typename A, typename B>
+constexpr regular_expression<sequence<A, B>>
+operator>>(regular_expression<A>, regular_expression<B>) noexcept {
+  return {};
 }
 
 } // namespace notre
-
-#endif
-#ifndef NOTRE__DEBUG__HPP
-#define NOTRE__DEBUG__HPP
-
-#ifndef NOTRE_IN_A_MODULE
-#include <cstddef>
-#include <string_view>
-#endif
-
-// Tools for debugging a regular expression at compile time.
-//
-//   notre::debug::dump_ast<"a(b|c)+\\d">()
-//
-// renders the COMPILED form of the pattern - the atom tree the matcher
-// actually walks, after desugaring, quantifier lowering, alternation
-// and subroutine resolution - as an indented, static-storage string:
-//
-//   sequence
-//     character 'a'
-//     + (one or more) greedy
-//       capture #1
-//         alternation
-//           character 'b'
-//           character 'c'
-//     set [...]
-//       range '0'-'9'
-//
-// This is the regex analogue of a "show me what my pattern compiled to"
-// tool: the single most useful thing when a pattern does not behave the
-// way you read it. Matching itself already runs both at compile time
-// and at runtime (that is notre's whole design), so to step through the
-// matcher in a debugger you just call it on a runtime string in a normal
-// build - no separate tracing facility is needed. See NOTRE_DEBUG /
-// NOTRE_CONSTEXPR_ASSERT in assert.hpp for internal invariant checks.
-
-namespace notre::debug {
-
-namespace detail {
-
-using notre::detail::diag_count;
-using notre::detail::diag_fill;
-using notre::detail::put_uint;
-
-// --- the parsed atom tree of a pattern
-
-template <NOTRE_PATTERN_COPY input> struct ast_of {
-	using probe = notre::detail::parse_probe<input>;
-	using type = decltype(ctll::front(typename probe::result::output_type::stack_type()));
-};
-
-// --- rendering primitives
-
-template <typename Sink> constexpr void indent(Sink & s, size_t n) noexcept {
-	for (size_t i = 0; i < n; ++i) { s.put(" "); }
-}
-
-// one readable code point. `delim` is the surrounding quote character to
-// escape (' for character<>/ranges, " for string<>, 0 for bare names);
-// only that delimiter is escaped, so the output is never malformed and
-// never spuriously escapes the other quote.
-template <typename Sink> constexpr void put_cp(Sink & s, char32_t v, char delim = '\'') noexcept {
-	switch (v) {
-		case U'\n': s.put("\\n"); return;
-		case U'\t': s.put("\\t"); return;
-		case U'\r': s.put("\\r"); return;
-		case U'\f': s.put("\\f"); return;
-		case U'\v': s.put("\\v"); return;
-		case U'\0': s.put("\\0"); return;
-		case U'\\': s.put("\\\\"); return;
-		default: break;
-	}
-	if (delim != 0 && v == static_cast<char32_t>(static_cast<unsigned char>(delim))) {
-		const char d = delim;
-		s.put("\\");
-		s.put(std::string_view{&d, 1});
-		return;
-	}
-	if (v >= 0x20 && v < 0x7f) {
-		const char c = static_cast<char>(v);
-		s.put(std::string_view{&c, 1});
-		return;
-	}
-	// non-printable / non-ASCII: \xHH or \u{HHHH}
-	s.put(v < 0x100 ? std::string_view{"\\x"} : std::string_view{"\\u{"});
-	const int digits = v < 0x100 ? 2 : (v < 0x10000 ? 4 : 6);
-	for (int i = digits - 1; i >= 0; --i) {
-		const unsigned nib = (static_cast<unsigned>(v) >> (4 * i)) & 0xF;
-		const char hc = static_cast<char>(nib < 10 ? '0' + nib : 'a' + (nib - 10));
-		s.put(std::string_view{&hc, 1});
-	}
-	if (v >= 0x100) { s.put("}"); }
-}
-
-// a name captured as id<chars...>
-template <typename Sink, typename Name> constexpr void put_name(Sink & s, Name) noexcept;
-template <typename Sink, auto... Cs> constexpr void put_name(Sink & s, notre::id<Cs...>) noexcept {
-	(put_cp(s, static_cast<char32_t>(Cs), '\0'), ...); // bare name, no quote to escape
-}
-template <typename Sink, typename Name> constexpr void put_name(Sink & s, Name) noexcept {
-	s.put("?");
-}
-
-// --- the node renderer: one dispatch per atom kind
-
-template <typename Node> struct ast_node;
-
-// the free dispatch is named differently from the members' render() to
-// avoid unqualified-name collisions when a member calls it recursively
-template <typename Node, typename Sink> constexpr void emit(Sink & s, size_t ind) noexcept {
-	ast_node<Node>::render(s, ind);
-}
-template <typename Sink, typename... Cs> constexpr void render_children(Sink & s, size_t ind) noexcept {
-	(emit<Cs>(s, ind), ...);
-}
-
-// a labelled line: <indent><label>\n
-template <typename Sink> constexpr void line(Sink & s, size_t ind, std::string_view label) noexcept {
-	indent(s, ind);
-	s.put(label);
-	s.put("\n");
-}
-
-// the quantifier label for repeat<A,B,...>: b==0 means unbounded
-template <typename Sink> constexpr void quant_label(Sink & s, size_t a, size_t b) noexcept {
-	if (a == 0 && b == 0) {
-		s.put("* (zero or more)");
-	} else if (a == 1 && b == 0) {
-		s.put("+ (one or more)");
-	} else if (a == 0 && b == 1) {
-		s.put("? (optional)");
-	} else if (b == 0) {
-		s.put("{");
-		put_uint(s, a);
-		s.put(",} (at least ");
-		put_uint(s, a);
-		s.put(")");
-	} else if (a == b) {
-		s.put("{");
-		put_uint(s, a);
-		s.put("} (exactly ");
-		put_uint(s, a);
-		s.put(")");
-	} else {
-		s.put("{");
-		put_uint(s, a);
-		s.put(",");
-		put_uint(s, b);
-		s.put("}");
-	}
-}
-
-template <typename Sink> constexpr void render_repeat(Sink & s, size_t ind, size_t a, size_t b,
-                                                      std::string_view kind) noexcept {
-	indent(s, ind);
-	quant_label(s, a, b);
-	s.put(" ");
-	s.put(kind);
-	s.put("\n");
-}
-
-// fallback: an atom we do not have a specialization for
-template <typename Node> struct ast_node {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "<atom>");
-	}
-};
-
-// structural
-template <typename... Cs> struct ast_node<notre::sequence<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "sequence");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::select<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "alternation");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<ctll::list<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "list");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <> struct ast_node<notre::empty> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "empty");
-	}
-};
-template <> struct ast_node<notre::reject> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "reject");
-	}
-};
-template <> struct ast_node<notre::any> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, ". (any character)");
-	}
-};
-
-// literals
-template <auto V> struct ast_node<notre::character<V>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("character '");
-		put_cp(s, static_cast<char32_t>(V));
-		s.put("'\n");
-	}
-};
-template <auto... Str> struct ast_node<notre::string<Str...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("string \"");
-		(put_cp(s, static_cast<char32_t>(Str), '"'), ...);
-		s.put("\"\n");
-	}
-};
-
-// quantifiers (plus/star/optional are aliases of these)
-template <size_t A, size_t B, typename... Cs> struct ast_node<notre::repeat<A, B, Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		render_repeat(s, ind, A, B, "greedy");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <size_t A, size_t B, typename... Cs> struct ast_node<notre::lazy_repeat<A, B, Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		render_repeat(s, ind, A, B, "lazy");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <size_t A, size_t B, typename... Cs> struct ast_node<notre::possessive_repeat<A, B, Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		render_repeat(s, ind, A, B, "possessive");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-
-// captures and references
-template <size_t Idx, typename... Cs> struct ast_node<notre::capture<Idx, Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("capture #");
-		put_uint(s, Idx);
-		s.put("\n");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <size_t Idx, typename Name, typename... Cs> struct ast_node<notre::capture_with_name<Idx, Name, Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("capture #");
-		put_uint(s, Idx);
-		s.put(" <");
-		put_name(s, Name{});
-		s.put(">\n");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <size_t Idx> struct ast_node<notre::back_reference<Idx>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("back-reference \\");
-		put_uint(s, Idx);
-		s.put("\n");
-	}
-};
-template <typename Name> struct ast_node<notre::back_reference_with_name<Name>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("back-reference \\k<");
-		put_name(s, Name{});
-		s.put(">\n");
-	}
-};
-template <size_t Idx> struct ast_node<notre::subroutine_call<Idx>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("subroutine (?");
-		put_uint(s, Idx);
-		s.put(")\n");
-	}
-};
-template <typename Name> struct ast_node<notre::subroutine_call_with_name<Name>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("subroutine (?&");
-		put_name(s, Name{});
-		s.put(")\n");
-	}
-};
-template <size_t Idx, typename Yes, typename No> struct ast_node<notre::condition_capture<Idx, Yes, No>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("conditional on capture #");
-		put_uint(s, Idx);
-		s.put("\n");
-		line(s, ind + 2, "if-matched:");
-		emit<Yes>(s, ind + 4);
-		line(s, ind + 2, "else:");
-		emit<No>(s, ind + 4);
-	}
-};
-template <typename Name, typename Yes, typename No>
-struct ast_node<notre::condition_capture_with_name<Name, Yes, No>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("conditional on capture <");
-		put_name(s, Name{});
-		s.put(">\n");
-		line(s, ind + 2, "if-matched:");
-		emit<Yes>(s, ind + 4);
-		line(s, ind + 2, "else:");
-		emit<No>(s, ind + 4);
-	}
-};
-
-// groups and look-arounds
-template <typename... Cs> struct ast_node<notre::atomic_group<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "atomic group (?>...)");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::lookahead_positive<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "lookahead (?=...)");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::lookahead_negative<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "negative lookahead (?!...)");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::lookbehind_positive<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "lookbehind (?<=...)");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::lookbehind_negative<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "negative lookbehind (?<!...)");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::define_group<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "define (?(DEFINE)...)");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-
-// anchors and marks
-template <> struct ast_node<notre::assert_subject_begin> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "anchor \\A (subject begin)");
-	}
-};
-template <> struct ast_node<notre::assert_subject_end> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "anchor \\z (subject end)");
-	}
-};
-template <> struct ast_node<notre::assert_subject_end_line> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "anchor \\Z (subject end, before a final newline)");
-	}
-};
-template <> struct ast_node<notre::assert_line_begin> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "anchor ^ (line begin)");
-	}
-};
-template <> struct ast_node<notre::assert_line_end> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "anchor $ (line end)");
-	}
-};
-template <> struct ast_node<notre::match_point_reset> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "match reset \\K");
-	}
-};
-
-// \b and \B get a label instead of the character-set subtree below them
-template <> struct ast_node<notre::word_boundary> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "word boundary \\b");
-	}
-};
-template <> struct ast_node<notre::not_word_boundary> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "not a word boundary \\B");
-	}
-};
-template <typename... Cs> struct ast_node<notre::boundary<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "boundary");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::not_boundary<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "not-boundary");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-
-// character classes
-template <typename... Cs> struct ast_node<notre::set<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "set [...]");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::negative_set<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "negated set [^...]");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <typename... Cs> struct ast_node<notre::negate<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "negate");
-		render_children<Sink, Cs...>(s, ind + 2);
-	}
-};
-template <auto A, auto B> struct ast_node<notre::char_range<A, B>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("range '");
-		put_cp(s, static_cast<char32_t>(A));
-		s.put("'-'");
-		put_cp(s, static_cast<char32_t>(B));
-		s.put("'\n");
-	}
-};
-template <auto... Cs> struct ast_node<notre::enumeration<Cs...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("one of '");
-		(put_cp(s, static_cast<char32_t>(Cs)), ...);
-		s.put("'\n");
-	}
-};
-
-// inline mode switches, e.g. (?i)
-template <typename T> struct ast_node<notre::mode_switch<T>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "mode switch");
-	}
-};
-
-// callouts (?C1) / (?C'name')
-template <size_t N> struct ast_node<notre::callout_numbered<N>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("callout (?C");
-		put_uint(s, N);
-		s.put(")\n");
-	}
-};
-template <typename Name> struct ast_node<notre::callout_named<Name>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("callout (?C'");
-		put_name(s, Name{});
-		s.put("')\n");
-	}
-};
-
-// unicode properties \p{...} (rendered generically; the property enum
-// values do not carry a constexpr-printable name here)
-template <auto... S> struct ast_node<notre::property_name<S...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("property name '");
-		(put_cp(s, static_cast<char32_t>(S)), ...);
-		s.put("'\n");
-	}
-};
-template <auto... S> struct ast_node<notre::property_value<S...>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		indent(s, ind);
-		s.put("property value '");
-		(put_cp(s, static_cast<char32_t>(S)), ...);
-		s.put("'\n");
-	}
-};
-template <typename T, T Type> struct ast_node<notre::binary_property<T, Type>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "unicode property \\p{...}");
-	}
-};
-template <typename T, T Type, auto Value> struct ast_node<notre::property<T, Type, Value>> {
-	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
-		line(s, ind, "unicode property \\p{...=...}");
-	}
-};
-
-// --- storage: measure then fill
-
-template <NOTRE_PATTERN_COPY input> struct ast_storage {
-	using node = typename ast_of<input>::type;
-	static constexpr size_t measure() noexcept {
-		diag_count c{};
-		emit<node>(c, 0);
-		return c.at;
-	}
-	static constexpr size_t length = measure();
-	struct out_t {
-		char content[length + 1]{};
-	};
-	static constexpr out_t compute() noexcept {
-		out_t o{};
-		diag_fill s{o.content};
-		emit<node>(s, 0);
-		return o;
-	}
-	static constexpr out_t content = compute();
-	static constexpr std::string_view view{content.content, length};
-};
-
-} // namespace detail
-
-// the compiled atom tree of a pattern as an indented static string; for
-// a pattern that does not compile, the diagnostic from error_message()
-NOTRE_EXPORT template <NOTRE_PATTERN_INPUT pattern> constexpr std::string_view dump_ast() noexcept {
-	if constexpr (notre::detail::parse_probe<pattern>::ok) {
-		return detail::ast_storage<pattern>::view;
-	} else {
-		return notre::error_message<pattern>();
-	}
-}
-
-} // namespace notre::debug
 
 #endif
 
