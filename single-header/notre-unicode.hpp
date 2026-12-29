@@ -3036,140 +3036,8 @@ struct pcre {
 #ifndef NOTRE__READER__HPP
 #define NOTRE__READER__HPP
 
-#ifndef NOTRE__LENGTHS__HPP
-#define NOTRE__LENGTHS__HPP
-
-
-#ifndef NOTRE_IN_A_MODULE
-#include <climits>
-#endif
-
-// How many characters the parts of a pattern can match. A look at what comes
-// before has to know how far it goes back.
-
-namespace notre::detail {
-
-/// How many characters something matches. Without a limit, most is none.
-struct length {
-  int least;
-  int most;
-};
-
-inline constexpr length no_length{0, 0};
-inline constexpr length any_length{0, none};
-inline constexpr int longest = INT_MAX;
-
-/// A row of two is as long as both. Sums that are too large stay at the limit.
-constexpr length operator+(length one, length other) {
-  return {one.least > longest - other.least ? longest : one.least + other.least,
-          one.most == none || other.most == none ||
-                  one.most > longest - other.most
-              ? none
-              : one.most + other.most};
-}
-
-/// One of two is as short as the shorter one and as long as the longer one.
-constexpr length operator|(length one, length other) {
-  return {one.least < other.least ? one.least : other.least,
-          one.most == none || other.most == none ? none
-          : one.most > other.most                ? one.most
-                                                 : other.most};
-}
-
-/// The length of low to high rounds.
-constexpr length repeated(length round, int low, int high) {
-  const bool too_long = round.least > 0 && low > longest / round.least;
-  length all{too_long ? longest : round.least * low, none};
-  if (round.most == 0 || high == 0) {
-    all.most = 0;
-  } else if (round.most != none && high != none &&
-             high <= longest / round.most) {
-    all.most = round.most * high;
-  }
-  return all;
-}
-
-/// Measures all parts of a pattern, and tells the parts that go back how far.
-struct ruler {
-  const parts &pattern;
-  length *lengths; ///< one for every part
-
-  constexpr void measure() {
-    for (int i = 0; i < pattern.count.nodes; ++i) {
-      lengths[i] = measure(i);
-    }
-  }
-
-private:
-  /// Measures a part. Those inside have smaller numbers, so they are done.
-  constexpr length measure(int me) {
-    const node &here = pattern.nodes[me];
-    switch (here.kind) {
-    case part::text:
-      return {here.b, here.b};
-    case part::dot:
-    case part::one_of:
-      return {1, 1};
-    case part::loop:
-      return repeated(measure_row(here.first), here.a, here.b);
-    case part::either:
-    case part::test:
-      return measure_branches(here.first);
-    case part::branch:
-    case part::group:
-    case part::atomic:
-      return measure_row(here.first);
-    case part::look:
-      measure_row(here.first);
-      return no_length;
-    case part::again:
-      return any_length;
-    case part::call:
-      return here.b < me ? lengths[here.b] : any_length;
-    default:
-      return no_length;
-    }
-  }
-
-  constexpr length measure_row(int first) {
-    length all = no_length;
-    for (int i = first; i >= 0; i = pattern.nodes[i].next) {
-      all = all + lengths[i];
-    }
-    if (first >= 0 && pattern.nodes[first].kind == part::back) {
-      pattern.nodes[first].a = all.least;
-      pattern.nodes[first].b = all.most;
-    }
-    return all;
-  }
-
-  /// A test with one branch may also match nothing.
-  constexpr length measure_branches(int first) const {
-    const node &around = pattern.nodes[pattern.nodes[first].a];
-    length all = no_length;
-    int count = 0;
-    for (int i = first; i >= 0; i = pattern.nodes[i].next) {
-      if (pattern.nodes[i].kind == part::branch) {
-        all = count == 0 ? lengths[i] : all | lengths[i];
-        ++count;
-      }
-    }
-    return around.kind == part::test && count < 2 ? all | no_length : all;
-  }
-};
-
-/// Tells the parts that go back how far they go. A pattern has fewer than
-/// Nodes parts.
-template <int Nodes> constexpr void measure_ways_back(const parts &pattern) {
-  length lengths[Nodes]{};
-  ruler{pattern, lengths}.measure();
-}
-
-} // namespace notre::detail
-
-#endif
-#ifndef NOTRE__SET_READER__HPP
-#define NOTRE__SET_READER__HPP
+#ifndef NOTRE__GROUP_READER__HPP
+#define NOTRE__GROUP_READER__HPP
 
 #ifndef NOTRE__CURSOR__HPP
 #define NOTRE__CURSOR__HPP
@@ -3415,383 +3283,17 @@ constexpr bool read_counts(cursor &in, int &low, int &high) {
 
 #endif
 
-// Reads sets of characters: [a-z], and the escapes that stand for a set.
+// Reads groups and everything else that begins with a parenthesis, and the
+// numbers and names by which a pattern speaks of its groups.
 
 namespace notre::detail {
 
-/// Whether the letter of an escape names a class, as in \d, and which one.
-constexpr bool find_class(char32_t letter, set_item &found) {
-  char_class which = char_class::digit;
-  switch (letter | 0x20U) {
-  case U'd':
-    break;
-  case U'w':
-    which = char_class::word;
-    break;
-  case U's':
-    which = char_class::space;
-    break;
-  case U'h':
-    which = char_class::horizontal;
-    break;
-  case U'v':
-    which = char_class::vertical;
-    break;
-  default:
-    return false;
-  }
-  const bool negative = (letter & 0x20U) == 0;
-  found = {item_kind::escape, negative, static_cast<char32_t>(which), 0};
-  return true;
-}
-
-/// Reads the name of a property, as in \p{Greek} or \pL.
-constexpr set_item read_property(cursor &in, parts &out, bool negative) {
-  const int begin = in.at - 2;
-  const int first = out.count.units;
-  if (in.take(U'{')) {
-    negative ^= in.take(U'^');
-    for (; !in.ended() && in.peek() != U'}'; ++in.at) {
-      out.add_unit(in.peek());
-    }
-    in.need(U'}', "the } of a property is missing");
-  } else if (is_letter(in.peek())) {
-    out.add_unit(in.peek());
-    ++in.at;
-  }
-  if (first == out.count.units) {
-    in.fail("a property needs a name");
-  }
-  out.add_unit(U'\0');
-  return {item_kind::property, negative, static_cast<char32_t>(first),
-          static_cast<char32_t>(begin)};
-}
-
-/// Whether [: has its :], so that it is more than a bracket. As in PCRE2, the
-/// same goes for [. and [=, which it then refuses.
-constexpr bool has_posix_end(const cursor &in) {
-  const char32_t mark = in.peek();
-  if (mark != U':' && mark != U'.' && mark != U'=') {
-    return false;
-  }
-  for (int i = 1; in.at + i + 1 < in.size; ++i) {
-    const char32_t c = in.peek(i);
-    const char32_t next = in.peek(i + 1);
-    if (c == U'\\' && (next == U']' || next == U'\\')) {
-      ++i;
-    } else if (c == U']' || (c == U'[' && next == mark)) {
-      return false;
-    } else if (c == mark && next == U']') {
-      return true;
-    }
-  }
-  return false;
-}
-
-/// Reads the rest of [:alpha:]. The first bracket has been read.
-constexpr set_item read_posix_class(cursor &in) {
-  const bool known_mark = in.take(U':');
-  const bool negative = in.take(U'^');
-  const int begin = in.at;
-  for (const posix_class &one : posix_classes) {
-    in.at = begin;
-    const char *letter = one.name;
-    while (*letter != '\0' && in.take(static_cast<char32_t>(*letter))) {
-      ++letter;
-    }
-    if (known_mark && *letter == '\0' && in.take(U':') && in.take(U']')) {
-      return {item_kind::posix, negative, static_cast<char32_t>(one.which), 0};
-    }
-  }
-  in.at = begin;
-  in.fail("there is no such class of characters");
-  return {};
-}
-
-/// Reads a character or a class inside of brackets.
-constexpr set_item read_set_item(cursor &in, parts &out) {
-  char32_t c = in.peek();
-  ++in.at;
-  if (c == U'[' && has_posix_end(in)) {
-    return read_posix_class(in);
-  }
-  if (c == U'\\') {
-    const char32_t letter = in.peek();
-    ++in.at;
-    set_item found{};
-    if (find_class(letter, found)) {
-      return found;
-    }
-    if (letter == U'p' || letter == U'P') {
-      return read_property(in, out, letter == U'P');
-    }
-    if (letter == U'N') {
-      in.object("\\N can't be in a set", 1);
-      return {item_kind::range, true, U'\n', U'\n'};
-    }
-    c = letter == U'b' ? U'\b' : read_code(in, letter);
-  }
-  return {item_kind::range, false, c, c};
-}
-
-constexpr bool is_character(const set_item &item) {
-  return item.kind == item_kind::range && !item.negative;
-}
-
-/// Whether a set ends at once. A ] at its begin is a character of the set if
-/// there is another one behind it.
-constexpr bool ends_at_once(const cursor &in) {
-  if (in.peek() != U']') {
-    return false;
-  }
-  int i = in.at + 1;
-  while (i < in.size && in.text[i] != U']') {
-    ++i;
-  }
-  return i >= in.size;
-}
-
-/// Reads an item, or two characters with a hyphen between them.
-constexpr set_item read_set_range(cursor &in, parts &out) {
-  set_item item = read_set_item(in, out);
-  if (in.peek() != U'-' || in.at + 1 >= in.size || in.peek(1) == U']') {
-    return item;
-  }
-  ++in.at;
-  const set_item last = read_set_item(in, out);
-  if (!is_character(item) || !is_character(last)) {
-    in.fail("a class can't be the end of a range");
-  }
-  if (last.low < item.low) {
-    in.object("this range ends before it begins", 1);
-  }
-  item.high = last.high;
-  return item;
-}
-
-/// Reads a set and gives its number. The bracket that opens it has been read.
-constexpr int read_set(cursor &in, parts &out) {
-  const int first = out.count.items;
-  if (has_posix_end(in)) {
-    in.object("a class such as [:digit:] can only be in a set", 1);
-  }
-  const bool negative = in.take(U'^');
-  if (ends_at_once(in)) {
-    const char *const why = "this set has no ]";
-    negative ? in.object(why) : in.fail(why);
-    ++in.at;
-    return out.add_set(first, negative, false); // To CTRE, [^] is all.
-  }
-  do {
-    out.add_item(read_set_range(in, out));
-  } while (!in.ended() && in.peek() != U']');
-  in.need(U']', "the ] of a set is missing");
-  return out.add_set(first, negative, false);
-}
-
-} // namespace notre::detail
-
-#endif
-
-// Reads a pattern. This is plain code that the compiler runs: it goes through
-// the text once, from left to right, and puts the parts into arrays.
-//
-// The syntax is that of PCRE2, as far as notre knows it. It began as the
-// grammar of CTRE by Hana Dusikova; see NOTICE.
-
-namespace notre::detail {
-
-struct reader {
+struct group_reader {
   cursor in;
   builder out;
   int began; ///< where the thing that is being read begins
 
-  constexpr void read() {
-    out.begin(part::group, 0);
-    while (!in.ended()) {
-      began = in.at++;
-      step(in.text[began]);
-    }
-    if (out.depth > 1) {
-      in.fail("a ) is missing");
-    }
-    if (in.problem == none) {
-      out.end();
-    }
-  }
-
-  /// Looks for the groups that parts have named.
-  constexpr void resolve() {
-    const int missing = out.resolve();
-    if (missing != none) {
-      in.at = out.references[missing].at;
-      in.fail("there is no such group");
-    }
-  }
-
-private:
-  /// Reads what a character begins.
-  constexpr void step(char32_t c) {
-    switch (c) {
-    case U'(':
-      return read_parenthesis();
-    case U')':
-      return close();
-    case U'|':
-      return read_bar();
-    case U'[':
-      return out.add(part::one_of, read_set(in, out));
-    case U'\\':
-      return read_escape();
-    case U'.':
-      return out.add(part::dot);
-    case U'^':
-      return out.add(part::line_begin);
-    case U'$':
-      return out.add(part::line_end);
-    case U'*':
-      return repeat(0, none);
-    case U'+':
-      return repeat(1, none);
-    case U'?':
-      return repeat(0, 1);
-    case U'{':
-      return read_brace();
-    default:
-      return out.add_text(c);
-    }
-  }
-
-  constexpr void close() {
-    if (out.depth == 1) {
-      return in.fail("this ) has no (", 1);
-    }
-    out.end();
-  }
-
-  constexpr void read_bar() {
-    const open_group &here = out.top();
-    if (here.kind == part::define ||
-        (here.kind == part::test && here.bars > 0)) {
-      return in.fail("this group has too many branches", 1);
-    }
-    out.next_branch();
-  }
-
-  // Quantifiers
-
-  constexpr void repeat(int low, int high) {
-    const int how = in.take(U'?') ? lazy : in.take(U'+') ? possessive : 0;
-    const char *const why = "there is nothing to repeat";
-    if (out.ends_with_place) {
-      in.object(why, in.at - began);
-    }
-    const bool is_impossible = high != none && high < low;
-    if (!out.repeat(low, is_impossible ? low : high, how)) {
-      in.fail(why, in.at - began);
-    }
-    if (is_impossible) { // To CTRE, a{3,2} never matches, and nor does [b-a].
-      out.add_bare_set({item_kind::range, false, U'b', U'a'});
-    }
-  }
-
-  /// A brace that begins no quantifier is only text.
-  constexpr void read_brace() {
-    int low = 0;
-    int high = 0;
-    if (read_counts(in, low, high)) {
-      repeat(low, high);
-    } else {
-      out.add_text(U'{');
-    }
-  }
-
-  // What begins with a backslash
-
-  constexpr void read_escape() {
-    if (in.ended()) {
-      return in.fail("something is missing behind the \\");
-    }
-    const char32_t letter = in.text[in.at++];
-    set_item found{};
-    if (find_class(letter, found)) {
-      return out.add_bare_set(found);
-    }
-    switch (letter) {
-    case U'A':
-      return out.add(part::subject_begin);
-    case U'z':
-      return out.add(part::subject_end);
-    case U'Z':
-      return out.add(part::last_line_end);
-    case U'b':
-      return out.add(part::word_edge);
-    case U'B':
-      return out.add(part::word_edge, none, none, negative);
-    case U'K':
-      return out.looks > 0 ? in.fail("\\K can't be inside of a look", 1)
-                           : out.add(part::reset);
-    case U'N':
-      return read_n();
-    case U'X':
-      return add_grapheme();
-    case U'p':
-    case U'P':
-      return out.add_bare_set(read_property(in, out, letter == U'P'));
-    case U'g':
-      return read_g();
-    case U'k':
-      return read_k();
-    default:
-      return read_plain_escape(letter);
-    }
-  }
-
-  /// Reads \N, which is all but a line end, or \N{U+41}, which is a character.
-  constexpr void read_n() {
-    cursor counts = in;
-    int low = 0;
-    int high = 0;
-    if (!counts.take(U'{') || read_counts(counts, low, high)) {
-      return out.add_bare_set({item_kind::range, true, U'\n', U'\n'});
-    }
-    ++in.at;
-    skip_spaces(in);
-    in.need(U'U', "\\N{ needs the number of a character, as in \\N{U+41}");
-    in.need(U'+', "\\N{U needs a + and the number of a character");
-    if (digit_value(in.peek()) > 15) {
-      in.fail("a digit is missing here");
-    }
-    out.add_text(read_braced_code(in, 16));
-  }
-
-  /// Reads an escape that stands for one character, or \1 and its like, which
-  /// may be a reference or an octal number.
-  constexpr void read_plain_escape(char32_t letter) {
-    if (letter >= U'1' && letter <= U'9') {
-      const int begin = --in.at;
-      const int number = read_number(in);
-      if (number < 10 || letter >= U'8' || number <= out.count.groups) {
-        return refer(part::again, number, none);
-      }
-      in.at = begin + 1;
-    }
-    out.add_text(read_code(in, letter));
-  }
-
-  /// Adds \X: a character that is no mark, and all marks behind it.
-  constexpr void add_grapheme() {
-    const int name = out.add_unit(U'M');
-    out.add_unit(U'\0');
-    out.begin(part::atomic);
-    const set_item mark{item_kind::property, true, static_cast<char32_t>(name),
-                        0};
-    out.add_bare_set(mark);
-    out.add_bare_set({mark.kind, false, mark.low, mark.high});
-    out.repeat(0, none, 0);
-    out.end();
-  }
-
+protected:
   // References to groups
 
   constexpr void refer(part kind, int number, int name) {
@@ -4000,6 +3502,519 @@ private:
   }
 };
 
+} // namespace notre::detail
+
+#endif
+#ifndef NOTRE__LENGTHS__HPP
+#define NOTRE__LENGTHS__HPP
+
+
+#ifndef NOTRE_IN_A_MODULE
+#include <climits>
+#endif
+
+// How many characters the parts of a pattern can match. A look at what comes
+// before has to know how far it goes back.
+
+namespace notre::detail {
+
+/// How many characters something matches. Without a limit, most is none.
+struct length {
+  int least;
+  int most;
+};
+
+inline constexpr length no_length{0, 0};
+inline constexpr length any_length{0, none};
+inline constexpr int longest = INT_MAX;
+
+/// A row of two is as long as both. Sums that are too large stay at the limit.
+constexpr length operator+(length one, length other) {
+  return {one.least > longest - other.least ? longest : one.least + other.least,
+          one.most == none || other.most == none ||
+                  one.most > longest - other.most
+              ? none
+              : one.most + other.most};
+}
+
+/// One of two is as short as the shorter one and as long as the longer one.
+constexpr length operator|(length one, length other) {
+  return {one.least < other.least ? one.least : other.least,
+          one.most == none || other.most == none ? none
+          : one.most > other.most                ? one.most
+                                                 : other.most};
+}
+
+/// The length of low to high rounds.
+constexpr length repeated(length round, int low, int high) {
+  const bool too_long = round.least > 0 && low > longest / round.least;
+  length all{too_long ? longest : round.least * low, none};
+  if (round.most == 0 || high == 0) {
+    all.most = 0;
+  } else if (round.most != none && high != none &&
+             high <= longest / round.most) {
+    all.most = round.most * high;
+  }
+  return all;
+}
+
+/// Measures all parts of a pattern, and tells the parts that go back how far.
+struct ruler {
+  const parts &pattern;
+  length *lengths; ///< one for every part
+
+  constexpr void measure() {
+    for (int i = 0; i < pattern.count.nodes; ++i) {
+      lengths[i] = measure(i);
+    }
+  }
+
+private:
+  /// Measures a part. Those inside have smaller numbers, so they are done.
+  constexpr length measure(int me) {
+    const node &here = pattern.nodes[me];
+    switch (here.kind) {
+    case part::text:
+      return {here.b, here.b};
+    case part::dot:
+    case part::one_of:
+      return {1, 1};
+    case part::loop:
+      return repeated(measure_row(here.first), here.a, here.b);
+    case part::either:
+    case part::test:
+      return measure_branches(here.first);
+    case part::branch:
+    case part::group:
+    case part::atomic:
+      return measure_row(here.first);
+    case part::look:
+      measure_row(here.first);
+      return no_length;
+    case part::again:
+      return any_length;
+    case part::call:
+      return here.b < me ? lengths[here.b] : any_length;
+    default:
+      return no_length;
+    }
+  }
+
+  constexpr length measure_row(int first) {
+    length all = no_length;
+    for (int i = first; i >= 0; i = pattern.nodes[i].next) {
+      all = all + lengths[i];
+    }
+    if (first >= 0 && pattern.nodes[first].kind == part::back) {
+      pattern.nodes[first].a = all.least;
+      pattern.nodes[first].b = all.most;
+    }
+    return all;
+  }
+
+  /// A test with one branch may also match nothing.
+  constexpr length measure_branches(int first) const {
+    const node &around = pattern.nodes[pattern.nodes[first].a];
+    length all = no_length;
+    int count = 0;
+    for (int i = first; i >= 0; i = pattern.nodes[i].next) {
+      if (pattern.nodes[i].kind == part::branch) {
+        all = count == 0 ? lengths[i] : all | lengths[i];
+        ++count;
+      }
+    }
+    return around.kind == part::test && count < 2 ? all | no_length : all;
+  }
+};
+
+/// Tells the parts that go back how far they go. A pattern has fewer than
+/// Nodes parts.
+template <int Nodes> constexpr void measure_ways_back(const parts &pattern) {
+  length lengths[Nodes]{};
+  ruler{pattern, lengths}.measure();
+}
+
+} // namespace notre::detail
+
+#endif
+#ifndef NOTRE__SET_READER__HPP
+#define NOTRE__SET_READER__HPP
+
+
+// Reads sets of characters: [a-z], and the escapes that stand for a set.
+
+namespace notre::detail {
+
+/// Whether the letter of an escape names a class, as in \d, and which one.
+constexpr bool find_class(char32_t letter, set_item &found) {
+  char_class which = char_class::digit;
+  switch (letter | 0x20U) {
+  case U'd':
+    break;
+  case U'w':
+    which = char_class::word;
+    break;
+  case U's':
+    which = char_class::space;
+    break;
+  case U'h':
+    which = char_class::horizontal;
+    break;
+  case U'v':
+    which = char_class::vertical;
+    break;
+  default:
+    return false;
+  }
+  const bool negative = (letter & 0x20U) == 0;
+  found = {item_kind::escape, negative, static_cast<char32_t>(which), 0};
+  return true;
+}
+
+/// Reads the name of a property, as in \p{Greek} or \pL.
+constexpr set_item read_property(cursor &in, parts &out, bool negative) {
+  const int begin = in.at - 2;
+  const int first = out.count.units;
+  if (in.take(U'{')) {
+    negative ^= in.take(U'^');
+    for (; !in.ended() && in.peek() != U'}'; ++in.at) {
+      out.add_unit(in.peek());
+    }
+    in.need(U'}', "the } of a property is missing");
+  } else if (is_letter(in.peek())) {
+    out.add_unit(in.peek());
+    ++in.at;
+  }
+  if (first == out.count.units) {
+    in.fail("a property needs a name");
+  }
+  out.add_unit(U'\0');
+  return {item_kind::property, negative, static_cast<char32_t>(first),
+          static_cast<char32_t>(begin)};
+}
+
+/// Whether [: has its :], so that it is more than a bracket. As in PCRE2, the
+/// same goes for [. and [=, which it then refuses.
+constexpr bool has_posix_end(const cursor &in) {
+  const char32_t mark = in.peek();
+  if (mark != U':' && mark != U'.' && mark != U'=') {
+    return false;
+  }
+  for (int i = 1; in.at + i + 1 < in.size; ++i) {
+    const char32_t c = in.peek(i);
+    const char32_t next = in.peek(i + 1);
+    if (c == U'\\' && (next == U']' || next == U'\\')) {
+      ++i;
+    } else if (c == U']' || (c == U'[' && next == mark)) {
+      return false;
+    } else if (c == mark && next == U']') {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Reads the rest of [:alpha:]. The first bracket has been read.
+constexpr set_item read_posix_class(cursor &in) {
+  const bool known_mark = in.take(U':');
+  const bool negative = in.take(U'^');
+  const int begin = in.at;
+  for (const posix_class &one : posix_classes) {
+    in.at = begin;
+    const char *letter = one.name;
+    while (*letter != '\0' && in.take(static_cast<char32_t>(*letter))) {
+      ++letter;
+    }
+    if (known_mark && *letter == '\0' && in.take(U':') && in.take(U']')) {
+      return {item_kind::posix, negative, static_cast<char32_t>(one.which), 0};
+    }
+  }
+  in.at = begin;
+  in.fail("there is no such class of characters");
+  return {};
+}
+
+/// Reads a character or a class inside of brackets.
+constexpr set_item read_set_item(cursor &in, parts &out) {
+  char32_t c = in.peek();
+  ++in.at;
+  if (c == U'[' && has_posix_end(in)) {
+    return read_posix_class(in);
+  }
+  if (c == U'\\') {
+    const char32_t letter = in.peek();
+    ++in.at;
+    set_item found{};
+    if (find_class(letter, found)) {
+      return found;
+    }
+    if (letter == U'p' || letter == U'P') {
+      return read_property(in, out, letter == U'P');
+    }
+    if (letter == U'N') {
+      in.object("\\N can't be in a set", 1);
+      return {item_kind::range, true, U'\n', U'\n'};
+    }
+    c = letter == U'b' ? U'\b' : read_code(in, letter);
+  }
+  return {item_kind::range, false, c, c};
+}
+
+constexpr bool is_character(const set_item &item) {
+  return item.kind == item_kind::range && !item.negative;
+}
+
+/// Whether a set ends at once. A ] at its begin is a character of the set if
+/// there is another one behind it.
+constexpr bool ends_at_once(const cursor &in) {
+  if (in.peek() != U']') {
+    return false;
+  }
+  int i = in.at + 1;
+  while (i < in.size && in.text[i] != U']') {
+    ++i;
+  }
+  return i >= in.size;
+}
+
+/// Reads an item, or two characters with a hyphen between them.
+constexpr set_item read_set_range(cursor &in, parts &out) {
+  set_item item = read_set_item(in, out);
+  if (in.peek() != U'-' || in.at + 1 >= in.size || in.peek(1) == U']') {
+    return item;
+  }
+  ++in.at;
+  const set_item last = read_set_item(in, out);
+  if (!is_character(item) || !is_character(last)) {
+    in.fail("a class can't be the end of a range");
+  }
+  if (last.low < item.low) {
+    in.object("this range ends before it begins", 1);
+  }
+  item.high = last.high;
+  return item;
+}
+
+/// Reads a set and gives its number. The bracket that opens it has been read.
+constexpr int read_set(cursor &in, parts &out) {
+  const int first = out.count.items;
+  if (has_posix_end(in)) {
+    in.object("a class such as [:digit:] can only be in a set", 1);
+  }
+  const bool negative = in.take(U'^');
+  if (ends_at_once(in)) {
+    const char *const why = "this set has no ]";
+    negative ? in.object(why) : in.fail(why);
+    ++in.at;
+    return out.add_set(first, negative, false); // To CTRE, [^] is all.
+  }
+  do {
+    out.add_item(read_set_range(in, out));
+  } while (!in.ended() && in.peek() != U']');
+  in.need(U']', "the ] of a set is missing");
+  return out.add_set(first, negative, false);
+}
+
+} // namespace notre::detail
+
+#endif
+
+// Reads a pattern. This is plain code that the compiler runs: it goes through
+// the text once, from left to right, and puts the parts into arrays.
+//
+// The syntax is that of PCRE2, as far as notre knows it. It began as the
+// grammar of CTRE by Hana Dusikova; see NOTICE.
+
+namespace notre::detail {
+
+struct reader : group_reader {
+  constexpr void read() {
+    out.begin(part::group, 0);
+    while (!in.ended()) {
+      began = in.at++;
+      step(in.text[began]);
+    }
+    if (out.depth > 1) {
+      in.fail("a ) is missing");
+    }
+    if (in.problem == none) {
+      out.end();
+    }
+  }
+
+  /// Looks for the groups that parts have named.
+  constexpr void resolve() {
+    const int missing = out.resolve();
+    if (missing != none) {
+      in.at = out.references[missing].at;
+      in.fail("there is no such group");
+    }
+  }
+
+private:
+  /// Reads what a character begins.
+  constexpr void step(char32_t c) {
+    switch (c) {
+    case U'(':
+      return read_parenthesis();
+    case U')':
+      return close();
+    case U'|':
+      return read_bar();
+    case U'[':
+      return out.add(part::one_of, read_set(in, out));
+    case U'\\':
+      return read_escape();
+    case U'.':
+      return out.add(part::dot);
+    case U'^':
+      return out.add(part::line_begin);
+    case U'$':
+      return out.add(part::line_end);
+    case U'*':
+      return repeat(0, none);
+    case U'+':
+      return repeat(1, none);
+    case U'?':
+      return repeat(0, 1);
+    case U'{':
+      return read_brace();
+    default:
+      return out.add_text(c);
+    }
+  }
+
+  constexpr void close() {
+    if (out.depth == 1) {
+      return in.fail("this ) has no (", 1);
+    }
+    out.end();
+  }
+
+  constexpr void read_bar() {
+    const open_group &here = out.top();
+    if (here.kind == part::define ||
+        (here.kind == part::test && here.bars > 0)) {
+      return in.fail("this group has too many branches", 1);
+    }
+    out.next_branch();
+  }
+
+  // Quantifiers
+
+  constexpr void repeat(int low, int high) {
+    const int how = in.take(U'?') ? lazy : in.take(U'+') ? possessive : 0;
+    const char *const why = "there is nothing to repeat";
+    if (out.ends_with_place) {
+      in.object(why, in.at - began);
+    }
+    const bool is_impossible = high != none && high < low;
+    if (!out.repeat(low, is_impossible ? low : high, how)) {
+      in.fail(why, in.at - began);
+    }
+    if (is_impossible) { // To CTRE, a{3,2} never matches, and nor does [b-a].
+      out.add_bare_set({item_kind::range, false, U'b', U'a'});
+    }
+  }
+
+  /// A brace that begins no quantifier is only text.
+  constexpr void read_brace() {
+    int low = 0;
+    int high = 0;
+    if (read_counts(in, low, high)) {
+      repeat(low, high);
+    } else {
+      out.add_text(U'{');
+    }
+  }
+
+  // What begins with a backslash
+
+  constexpr void read_escape() {
+    if (in.ended()) {
+      return in.fail("something is missing behind the \\");
+    }
+    const char32_t letter = in.text[in.at++];
+    set_item found{};
+    if (find_class(letter, found)) {
+      return out.add_bare_set(found);
+    }
+    switch (letter) {
+    case U'A':
+      return out.add(part::subject_begin);
+    case U'z':
+      return out.add(part::subject_end);
+    case U'Z':
+      return out.add(part::last_line_end);
+    case U'b':
+      return out.add(part::word_edge);
+    case U'B':
+      return out.add(part::word_edge, none, none, negative);
+    case U'K':
+      return out.looks > 0 ? in.fail("\\K can't be inside of a look", 1)
+                           : out.add(part::reset);
+    case U'N':
+      return read_n();
+    case U'X':
+      return add_grapheme();
+    case U'p':
+    case U'P':
+      return out.add_bare_set(read_property(in, out, letter == U'P'));
+    case U'g':
+      return read_g();
+    case U'k':
+      return read_k();
+    default:
+      return read_plain_escape(letter);
+    }
+  }
+
+  /// Reads \N, which is all but a line end, or \N{U+41}, which is a character.
+  constexpr void read_n() {
+    cursor counts = in;
+    int low = 0;
+    int high = 0;
+    if (!counts.take(U'{') || read_counts(counts, low, high)) {
+      return out.add_bare_set({item_kind::range, true, U'\n', U'\n'});
+    }
+    ++in.at;
+    skip_spaces(in);
+    in.need(U'U', "\\N{ needs the number of a character, as in \\N{U+41}");
+    in.need(U'+', "\\N{U needs a + and the number of a character");
+    if (digit_value(in.peek()) > 15) {
+      in.fail("a digit is missing here");
+    }
+    out.add_text(read_braced_code(in, 16));
+  }
+
+  /// Reads an escape that stands for one character, or \1 and its like, which
+  /// may be a reference or an octal number.
+  constexpr void read_plain_escape(char32_t letter) {
+    if (letter >= U'1' && letter <= U'9') {
+      const int begin = --in.at;
+      const int number = read_number(in);
+      if (number < 10 || letter >= U'8' || number <= out.count.groups) {
+        return refer(part::again, number, none);
+      }
+      in.at = begin + 1;
+    }
+    out.add_text(read_code(in, letter));
+  }
+
+  /// Adds \X: a character that is no mark, and all marks behind it.
+  constexpr void add_grapheme() {
+    const int name = out.add_unit(U'M');
+    out.add_unit(U'\0');
+    out.begin(part::atomic);
+    const set_item mark{item_kind::property, true, static_cast<char32_t>(name),
+                        0};
+    out.add_bare_set(mark);
+    out.add_bare_set({mark.kind, false, mark.low, mark.high});
+    out.repeat(0, none, 0);
+    out.end();
+  }
+};
+
 /// A pattern that was read, in arrays that are large enough for every pattern
 /// up to this size.
 template <int Size> struct reading {
@@ -4045,7 +4060,7 @@ template <int Size>
 constexpr reading<Size> read(const char32_t *text, int size = Size,
                              bool is_whole = true) {
   workshop<Size> here;
-  reader all{{text, size, 0, none, nullptr}, here.begin(false), 0};
+  reader all{{{text, size, 0, none, nullptr}, here.begin(false), 0}};
   all.read();
   if (!is_whole) {
     all.in.fail("this is wrong in UTF-8 or UTF-16");
