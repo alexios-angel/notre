@@ -1,0 +1,69 @@
+#include "check.hpp"
+#include <notre/byte_test.hpp>
+#include <utility>
+
+// When a pattern runs, sets of bytes are tested with comparisons and with a
+// table of kinds. That has to say the same as the set itself.
+
+using namespace notre::detail;
+
+/// Another set for every seed: some ranges, some whole kinds of bytes, or all
+/// that isn't in those.
+constexpr byte_set some_set(unsigned seed) {
+  byte_set all{};
+  const unsigned ranges = seed % 6;
+  for (unsigned i = 0; i < ranges; ++i) {
+    seed = seed * 1103515245U + 12345U;
+    const char32_t low = (seed >> 16) % 256;
+    const char32_t high = low + (seed >> 8) % 32;
+    all.add({low, high > 255 ? 255 : high});
+    if (seed % 4 == 1) {
+      all.add({low | 0x20, (high > 255 ? 255 : high) | 0x20});
+    }
+    if (seed % 4 == 3) {
+      all.add(byte_kinds[(seed >> 24) % 8][0]);
+      all.add(byte_kinds[(seed >> 24) % 8][1]);
+    }
+  }
+  return seed % 8 < 4 ? all : all_others(all);
+}
+
+template <unsigned Seed> bool is_right() {
+  constexpr byte_set set = some_set(Seed);
+  using test =
+      byte_test<set.words[0], set.words[1], set.words[2], set.words[3]>;
+  bool all = true;
+  for (unsigned byte = 0; byte < 256; ++byte) {
+    const auto c = static_cast<unsigned char>(byte);
+    all = all && test::has(c) == set.has(c) &&
+          (!test::surely_has(c) || set.has(c));
+  }
+  return all;
+}
+
+template <unsigned... Seeds>
+bool are_right(std::integer_sequence<unsigned, Seeds...>) {
+  return (is_right<Seeds>() && ...);
+}
+
+CHECK_RUNNING(are_right(std::make_integer_sequence<unsigned, 200>()));
+
+/// Sets that patterns have often need no table with a word for each.
+constexpr bool is_simple(byte_set set) {
+  return simplify(set).count < 4 || simplify(all_others(set)).count < 4;
+}
+
+constexpr byte_set make(code_range one, code_range two = {1, 0},
+                        code_range three = {1, 0}) {
+  byte_set all{};
+  all.add(one);
+  all.add(two);
+  all.add(three);
+  return all;
+}
+
+CHECK(is_simple(make({'a', 'z'}, {'A', 'Z'}, {'0', '9'})));
+CHECK(is_simple(make({'a', 'f'}, {'A', 'F'}, {'0', '9'})));
+CHECK(is_simple(all_others(make({'"', '"'}, {'\\', '\\'}))));
+CHECK(simplify(make({'a', 'z'}, {'A', 'Z'})).cost() == 1);
+CHECK(simplify(make({'+', '+'}, {'-', '-'})).cost() == 2);

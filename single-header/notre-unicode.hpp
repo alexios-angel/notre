@@ -1333,6 +1333,7 @@ constexpr bool is_constant_evaluated() noexcept {
 
 #ifdef _MSC_VER
 #define NOTRE_FORCE_INLINE __forceinline
+#define NOTRE_NEVER_INLINE __declspec(noinline)
 #if __has_cpp_attribute(msvc::flatten)
 #define NOTRE_FLATTEN [[msvc::flatten]]
 #elif _MSC_VER >= 1930 && !defined(__clang__)
@@ -1342,7 +1343,17 @@ constexpr bool is_constant_evaluated() noexcept {
 #endif
 #else
 #define NOTRE_FORCE_INLINE inline __attribute__((always_inline))
+#define NOTRE_NEVER_INLINE __attribute__((noinline))
 #define NOTRE_FLATTEN __attribute__((flatten))
+#endif
+
+// A function that is only there to become a part of a NOTRE_FLATTEN one. GCC
+// would work on each of them again wherever it puts it, so it has to put all
+// of them together at once.
+#if defined(__GNUC__) && !defined(__clang__)
+#define NOTRE_PART inline
+#else
+#define NOTRE_PART NOTRE_FORCE_INLINE
 #endif
 
 #endif
