@@ -1,0 +1,74 @@
+# Puts a version on the releases page. A tag such as v4.0.0 starts it, and the message of the tag
+# becomes the text. Started by hand, it does everything except for the last step.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install --yes ninja-build
+      - name: The tag, CMake and Conan name one version
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          grep -qx "  VERSION ${TAG#v}" CMakeLists.txt
+          grep -qx "    version = \"${TAG#v}\"" conanfile.py
+      - run: tools/single_header.py --check
+      - name: Make the packages
+        run: |
+          cmake -B build -G Ninja -DNOTRE_BUILD_TESTS=OFF
+          cd build && cpack -G "TGZ;ZIP;DEB"
+          mkdir ../dist && cp notre-*.tar.gz notre-*.zip *.deb ../single-header/notre.hpp ../single-header/notre-unicode.hpp ../dist
+      # What is in the packages, not what is in this folder.
+      - name: Build a program with each of them
+        run: |
+          mkdir try && cd try
+          printf '%s\n' '#include <notre-unicode.hpp>' 'static_assert(notre::match<"\\p{Lu}[a-z]+">(u8"Quasimodo"));' \
+            'int main(int count, char **) { return notre::match<"[0-9]+">("4") && count == 1 ? 0 : 1; }' > try.cpp
+          printf '%s\n' 'cmake_minimum_required(VERSION 3.14)' 'project(try CXX)' 'find_package(notre 4 REQUIRED)' \
+            'add_executable(try try.cpp)' 'target_link_libraries(try notre::notre)' > CMakeLists.txt
+          tar xzf ../dist/notre-*.tar.gz && unzip -q ../dist/notre-*.zip -d zip
+          for folder in "$PWD"/notre-* "$PWD"/zip/notre-*; do
+            rm -rf build && cmake -B build -G Ninja -DCMAKE_PREFIX_PATH="$folder" && cmake --build build && build/try
+          done
+          g++ -std=c++20 -I ../dist try.cpp -o single && ./single
+          sudo apt-get install --yes ../dist/*.deb
+          g++ -std=c++20 $(pkg-config --cflags notre) try.cpp -o installed && ./installed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.ref }} # the tag itself, with its message
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - run: sha256sum -- * > SHA256SUMS
+        working-directory: dist
+      - run: gh release create "$TAG" --verify-tag --title "notre ${TAG#v}" --notes-from-tag dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
