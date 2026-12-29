@@ -71,6 +71,12 @@ CHECK(NOTRE_CREATE(U"\\p{Letter}+").match(U"abcDEF"));
 CHECK(NOTRE_CREATE(U"\\p{Ll}+").match(U"abcdef"));
 CHECK(NOTRE_CREATE(U"\\p{Lu}+").match(U"ABCD"));
 CHECK(!NOTRE_CREATE(U"\\p{Lu}+").match(U"ABcD"));
+
+// (?i) turns \p{Lu} into all letters that have cases, but not \p{Uppercase}
+CHECK(NOTRE_CREATE(U"(?i)\\p{Lu}+").search(U"aB1").to_view() == U"aB");
+CHECK(NOTRE_CREATE(U"(?i)\\p{Uppercase}+").search(U"aB1").to_view() == U"B");
+CHECK(NOTRE_CREATE(U"(?i)[^\\p{Uppercase}1]+").search(U"1BaB").to_view() ==
+      U"a");
 CHECK(NOTRE_CREATE(U"\\p{Nd}+").match(U"1234567890"));
 CHECK(!NOTRE_CREATE(U"\\p{Nd}+").match(U"1234567890h"));
 CHECK(NOTRE_CREATE(U"\\p{script=Latin}+").match(U"abcd"));

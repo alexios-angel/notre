@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include "places.hpp"
 #include <notre/machine.hpp>
 #include <notre/reader.hpp>
 #include <string>
@@ -8,25 +9,6 @@
 // matches line ends too and `$` only the very end.
 
 using namespace notre::detail;
-
-/// Where a pattern was found, and then its groups, as in "0,3 1,2 -".
-struct places {
-  char text[80]{};
-  size_t size{0};
-
-  constexpr void put(char c) { text[size++] = c; }
-
-  constexpr void put_number(std::ptrdiff_t n) {
-    if (n >= 10) {
-      put_number(n / 10);
-    }
-    put(static_cast<char>('0' + n % 10));
-  }
-
-  friend constexpr bool operator==(const places &one, std::string_view other) {
-    return std::string_view(one.text, one.size) == other;
-  }
-};
 
 using iterator = std::string_view::const_iterator;
 using text = subject<iterator, iterator>;
@@ -44,16 +26,9 @@ constexpr places look_for(const char32_t (&what)[N], std::string_view in,
     return all;
   }
   for (int i = 0; i <= code.count.groups; ++i) {
-    if (i > 0) {
-      all.put(' ');
-    }
-    if (groups[2 * i + 1].n == 0) {
-      all.put('-');
-    } else {
-      all.put_number(groups[2 * i].at - in.begin());
-      all.put(',');
-      all.put_number(groups[2 * i + 1].at - in.begin());
-    }
+    const bool is_set = groups[2 * i + 1].n != 0;
+    all.add(is_set, is_set ? groups[2 * i].at - in.begin() : 0,
+            is_set ? groups[2 * i + 1].at - in.begin() : 0);
   }
   return all;
 }

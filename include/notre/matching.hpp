@@ -2,6 +2,7 @@
 #define NOTRE__MATCHING__HPP
 
 #include "callouts.hpp"
+#include "compiled.hpp"
 #include "return_type.hpp"
 #include "table.hpp"
 
@@ -56,6 +57,26 @@ template <typename RE> struct matcher {
     }
   }
 
+  /// Puts what compiled code has found into a result.
+  template <typename Result, typename It, int... Is>
+  static constexpr void fill(Result &result, It start,
+                             const state<It, table.count.groups> &found,
+                             std::integer_sequence<int, Is...>) {
+    result.set_start_mark(start).set_end_mark(found.here).matched();
+    (fill_group<table.nodes[groups.at[Is]].a>(
+         result, found.groups[table.nodes[groups.at[Is]].a - 1]),
+     ...);
+  }
+
+  template <int Number, typename Result, typename It>
+  static constexpr void fill_group(Result &result,
+                                   const group_state<It> &found) {
+    if (found.is_set != 0) {
+      result.template start_capture<Number>(found.begin);
+      result.template end_capture<Number>(found.end);
+    }
+  }
+
   /// Says what a pattern needs that the subject can't do.
   template <typename It> static constexpr void check_iterator() {
     static_assert(goes_back<It> || !has_part(table.view(), part::word_edge),
@@ -76,25 +97,99 @@ template <typename ResultIterator, typename RE>
 using return_type = decltype(matcher<RE>::template make_result<ResultIterator>(
     typename matcher<RE>::group_indices()));
 
-/// Looks for a pattern from a place of the subject on. Behind an empty match,
-/// an empty match at that place would be the same again, so it doesn't count.
-template <typename RE, typename Modifier, typename ResultIterator, typename It,
-          typename End>
-constexpr auto find(goal what, It begin, It from, End end,
-                    bool is_behind_empty = false) {
+/// The plan for a whole pattern. A long one is left to the machine, for else
+/// compilers would take long for it.
+template <const auto &T, unsigned char Mode, bool ToEnd>
+constexpr part_plan make_whole_plan() {
+  if constexpr (T.count.nodes <= 300) {
+    return plans_of<T, Mode, ToEnd>.at[T.count.nodes - 1];
+  } else {
+    part_plan whole = nothing_yet;
+    whole.how = way::unknown;
+    return whole;
+  }
+}
+
+/// Matches with compiled code.
+template <goal What, typename RE, unsigned char Mode, typename Result,
+          typename Text>
+NOTRE_FORCE_INLINE void find_compiled(Result &result, const Text &text) {
+  using pattern = matcher<RE>;
+  using code = compiled<pattern::table, Mode, What == goal::match, Text>;
+  const code all{{text}};
+  auto start = text.from;
+  auto at = code::begin_at(start);
+  if (What == goal::search ? all.search(at, start) : all.match(at)) {
+    pattern::fill(result, start, at, typename pattern::group_indices());
+  }
+}
+
+/// Matches with the machine.
+template <goal What, typename RE, typename Modifier, typename Result,
+          typename It, typename End>
+constexpr void find_with_machine(Result &result, const subject<It, End> &text,
+                                 bool not_empty = false) {
   using pattern = matcher<RE>;
   using caller = callout_caller_for<pattern::table, Modifier>;
-  pattern::template check_iterator<It>();
   slot<It> found[2 * pattern::table.count.groups + 2]{};
-  return_type<ResultIterator, RE> result;
-  const options how{get_mode(flags(Modifier())), what == goal::match,
-                    is_behind_empty};
-  if (run_machine<caller>(pattern::table.view(),
-                          subject<It, End>{begin, from, end}, how,
-                          what == goal::search, found)) {
+  const options how{get_mode(flags(Modifier())), What == goal::match,
+                    not_empty};
+  if (run_machine<caller>(pattern::table.view(), text, how,
+                          What == goal::search, found)) {
     pattern::fill(result, found, typename pattern::group_indices());
   }
+}
+
+/// Looks for a pattern from a place of the subject on.
+template <goal What, typename RE, typename Modifier, typename ResultIterator,
+          typename It, typename End>
+constexpr NOTRE_FORCE_INLINE auto find(It begin, It from, End end) {
+  using pattern = matcher<RE>;
+  constexpr unsigned char mode = get_mode(flags(Modifier()));
+  constexpr part_plan plan =
+      make_whole_plan<pattern::table, mode, What == goal::match>();
+  pattern::template check_iterator<It>();
+  const subject<It, End> text{begin, from, end};
+  return_type<ResultIterator, RE> result;
+  if constexpr (plan.how != way::unknown) {
+    if (!is_constant_evaluated()) {
+      find_compiled<What, RE, mode>(result, text);
+      return result;
+    }
+  }
+  find_with_machine<What, RE, Modifier>(result, text);
   return result;
+}
+
+/// Looks for the match behind an empty one. An empty one at the same place
+/// would be the same again, so it doesn't count.
+template <goal What, typename RE, typename Modifier, typename ResultIterator,
+          typename It, typename End>
+constexpr auto find_behind_empty(It begin, It from, End end) {
+  return_type<ResultIterator, RE> result;
+  const subject<It, End> text{begin, from, end};
+  find_with_machine<goal::starts_with, RE, Modifier>(result, text, true);
+  if (result || What != goal::search || from == end) {
+    return result;
+  }
+  return find<What, RE, Modifier, ResultIterator>(begin, ++from, end);
+}
+
+/// Looks for the match behind another one.
+template <goal What, typename RE, typename Modifier, typename ResultIterator,
+          typename It, typename End>
+constexpr auto find_next(It begin, It from, End end,
+                         [[maybe_unused]] bool is_behind_empty) {
+  constexpr unsigned char mode = get_mode(flags(Modifier()));
+  constexpr part_plan plan =
+      make_whole_plan<matcher<RE>::table, mode, What == goal::match>();
+  if constexpr (plan.can_be_empty()) {
+    if (is_behind_empty) {
+      return find_behind_empty<What, RE, Modifier, ResultIterator>(begin, from,
+                                                                   end);
+    }
+  }
+  return find<What, RE, Modifier, ResultIterator>(begin, from, end);
 }
 
 } // namespace detail

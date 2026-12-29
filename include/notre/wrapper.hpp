@@ -69,7 +69,7 @@ struct match_method {
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, RE) noexcept {
 		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
 
-		return detail::find<RE, Modifier, result_iterator>(detail::goal::match, orig_begin, begin, end);
+		return detail::find<detail::goal::match, RE, Modifier, result_iterator>(orig_begin, begin, end);
 	}
 
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
@@ -81,7 +81,7 @@ struct search_method {
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, RE) noexcept {
 		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
 
-		return detail::find<RE, Modifier, result_iterator>(detail::goal::search, orig_begin, begin, end);
+		return detail::find<detail::goal::search, RE, Modifier, result_iterator>(orig_begin, begin, end);
 	}
 
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
@@ -90,7 +90,7 @@ struct search_method {
 
 	// the match behind another one
 	template <typename Modifier, typename ResultIterator, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr static auto next(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, bool is_behind_empty) noexcept {
-		return detail::find<RE, Modifier, ResultIterator>(detail::goal::search, orig_begin, begin, end, is_behind_empty);
+		return detail::find_next<detail::goal::search, RE, Modifier, ResultIterator>(orig_begin, begin, end, is_behind_empty);
 	}
 };
 
@@ -98,7 +98,7 @@ struct starts_with_method {
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, RE) noexcept {
 		using result_iterator = std::conditional_t<std::is_same_v<ResultIterator, void>, IteratorBegin, ResultIterator>;
 
-		return detail::find<RE, Modifier, result_iterator>(detail::goal::starts_with, orig_begin, begin, end);
+		return detail::find<detail::goal::starts_with, RE, Modifier, result_iterator>(orig_begin, begin, end);
 	}
 
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
@@ -108,7 +108,7 @@ struct starts_with_method {
 	// the token behind another one: there is none at the end of the subject
 	template <typename Modifier, typename ResultIterator, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr static auto next(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, bool is_behind_empty) noexcept {
 		if (begin == end) return detail::return_type<ResultIterator, RE>{};
-		return detail::find<RE, Modifier, ResultIterator>(detail::goal::starts_with, orig_begin, begin, end, is_behind_empty);
+		return detail::find_next<detail::goal::starts_with, RE, Modifier, ResultIterator>(orig_begin, begin, end, is_behind_empty);
 	}
 };
 
