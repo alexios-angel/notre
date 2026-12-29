@@ -58,8 +58,9 @@ jobs:
           *) packages=clang-$version ;;
           esac
           sudo apt-get update && sudo apt-get install --yes ninja-build $packages
+      # GCC 9 has only parts of C++20.
       - run: &both-standards |
-          for standard in 17 20; do
+          for standard in 17 $(test "$CXX" = g++-9 || echo 20); do
             cmake -B build/$standard $NOTRE_OPTIONS -DNOTRE_CXX_STANDARD=$standard -DCMAKE_CXX_STANDARD=$standard
             cmake --build build/$standard
             ctest --test-dir build/$standard --output-on-failure
@@ -84,14 +85,17 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install --yes ninja-build
-      - run: /home/linuxbrew/.linuxbrew/bin/brew install ${{ matrix.package }}
+      # Ubuntu's assembler is too old for this GCC.
+      - run: |
+          /home/linuxbrew/.linuxbrew/bin/brew install ${{ matrix.package }} binutils
+          echo /home/linuxbrew/.linuxbrew/opt/binutils/bin >> $GITHUB_PATH
       - run: *both-standards
 
   macos:
     strategy:
       fail-fast: false
       matrix:
-        macos: [14, 15, 26]
+        macos: [15, 26]
     name: AppleClang on macOS ${{ matrix.macos }}
     runs-on: macos-${{ matrix.macos }}
     timeout-minutes: 40
