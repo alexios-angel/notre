@@ -5098,12 +5098,11 @@ template <typename Text, typename Callouts> class machine {
   iterator here;
 
 public:
-  constexpr machine(const program &pattern, const Text &subject, options asked,
+  constexpr machine(const program &all, const Text &in, options asked,
                     memory<iterator> &room)
-      : code(pattern), text(subject), how(asked), slots(room),
-        groups(pattern.count.nodes),
-        frame(groups + 2 * pattern.count.groups + 2), caller(frame + 1),
-        base(caller + 1), steps(0), here(subject.from) {
+      : code(all), text(in), how(asked), slots(room), groups(all.count.nodes),
+        frame(groups + 2 * all.count.groups + 2), caller(frame + 1),
+        base(caller + 1), steps(0), here(in.from) {
     slots.reserve(base);
   }
 
