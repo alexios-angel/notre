@@ -76,16 +76,19 @@ template <typename ResultIterator, typename RE>
 using return_type = decltype(matcher<RE>::template make_result<ResultIterator>(
     typename matcher<RE>::group_indices()));
 
-/// Looks for a pattern from a place of the subject on.
+/// Looks for a pattern from a place of the subject on. Behind an empty match,
+/// an empty match at that place would be the same again, so it doesn't count.
 template <typename RE, typename Modifier, typename ResultIterator, typename It,
           typename End>
-constexpr auto find(goal what, It begin, It from, End end) {
+constexpr auto find(goal what, It begin, It from, End end,
+                    bool is_behind_empty = false) {
   using pattern = matcher<RE>;
   using caller = callout_caller_for<pattern::table, Modifier>;
   pattern::template check_iterator<It>();
   slot<It> found[2 * pattern::table.count.groups + 2]{};
   return_type<ResultIterator, RE> result;
-  const options how{get_mode(flags(Modifier())), what == goal::match, false};
+  const options how{get_mode(flags(Modifier())), what == goal::match,
+                    is_behind_empty};
   if (run_machine<caller>(pattern::table.view(),
                           subject<It, End>{begin, from, end}, how,
                           what == goal::search, found)) {

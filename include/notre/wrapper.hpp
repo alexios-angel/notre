@@ -87,6 +87,11 @@ struct search_method {
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
 		return exec<Modifier, ResultIterator>(begin, begin, end, RE{});
 	}
+
+	// the match behind another one
+	template <typename Modifier, typename ResultIterator, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr static auto next(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, bool is_behind_empty) noexcept {
+		return detail::find<RE, Modifier, ResultIterator>(detail::goal::search, orig_begin, begin, end, is_behind_empty);
+	}
 };
 
 struct starts_with_method {
@@ -98,6 +103,12 @@ struct starts_with_method {
 
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
 		return exec<Modifier, ResultIterator>(begin, begin, end, RE{});
+	}
+
+	// the token behind another one: there is none at the end of the subject
+	template <typename Modifier, typename ResultIterator, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr static auto next(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, bool is_behind_empty) noexcept {
+		if (begin == end) return detail::return_type<ResultIterator, RE>{};
+		return detail::find<RE, Modifier, ResultIterator>(detail::goal::starts_with, orig_begin, begin, end, is_behind_empty);
 	}
 };
 
@@ -150,6 +161,9 @@ NOTRE_EXPORT template <typename RE, typename Method, typename Modifier> struct r
 	}
 	template <typename ResultIterator, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec_with_result_iterator(IteratorBegin begin, IteratorEnd end) noexcept {
 		return Method::template exec<Modifier, ResultIterator>(begin, end, RE{});
+	}
+	template <typename ResultIterator, typename IteratorBegin, typename IteratorEnd> constexpr static auto next(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, bool is_behind_empty) noexcept {
+		return Method::template next<Modifier, ResultIterator, RE>(orig_begin, begin, end, is_behind_empty);
 	}
 	template <typename Range> constexpr NOTRE_FORCE_INLINE static auto multi_exec(Range && range) noexcept {
 		return multi_subject_range<Range, regular_expression>{std::forward<Range>(range)};

@@ -6663,16 +6663,19 @@ template <typename ResultIterator, typename RE>
 using return_type = decltype(matcher<RE>::template make_result<ResultIterator>(
     typename matcher<RE>::group_indices()));
 
-/// Looks for a pattern from a place of the subject on.
+/// Looks for a pattern from a place of the subject on. Behind an empty match,
+/// an empty match at that place would be the same again, so it doesn't count.
 template <typename RE, typename Modifier, typename ResultIterator, typename It,
           typename End>
-constexpr auto find(goal what, It begin, It from, End end) {
+constexpr auto find(goal what, It begin, It from, End end,
+                    bool is_behind_empty = false) {
   using pattern = matcher<RE>;
   using caller = callout_caller_for<pattern::table, Modifier>;
   pattern::template check_iterator<It>();
   slot<It> found[2 * pattern::table.count.groups + 2]{};
   return_type<ResultIterator, RE> result;
-  const options how{get_mode(flags(Modifier())), what == goal::match, false};
+  const options how{get_mode(flags(Modifier())), what == goal::match,
+                    is_behind_empty};
   if (run_machine<caller>(pattern::table.view(),
                           subject<It, End>{begin, from, end}, how,
                           what == goal::search, found)) {
@@ -6732,12 +6735,8 @@ template <typename BeginIterator, typename EndIterator, typename RE, typename Re
 		return current_match;
 	}
 	constexpr NOTRE_FORCE_INLINE regex_iterator & operator++() noexcept {
-		if (current == end) {
-			current_match = decltype(current_match){};
-			return *this;
-		}
-		
-		current_match = RE::template exec_with_result_iterator<ResultIterator>(orig_begin, current, end);
+		const bool is_empty = current_match.begin() == current_match.end();
+		current_match = RE::template next<ResultIterator>(orig_begin, current, end, is_empty);
 		
 		if (current_match) {
 			current = current_match.template get<0>().end();
@@ -6793,9 +6792,11 @@ template <typename BeginIterator, typename EndIterator, typename RE, typename Re
 	EndIterator end{};
 	value_type current_match{};
 	bool last_match{false};
+	bool is_behind_empty{false};
 
 	constexpr NOTRE_FORCE_INLINE void modify_match() {
 		auto tmp = current_match.template get<0>().end();
+		is_behind_empty = current_match.begin() == tmp;
 		current_match.set_end_mark(current_match.template get<0>().begin());
 		current_match.set_start_mark(current);
 		current = tmp;
@@ -6830,12 +6831,12 @@ template <typename BeginIterator, typename EndIterator, typename RE, typename Re
 		return current_match;
 	}
 	constexpr NOTRE_FORCE_INLINE regex_split_iterator & operator++() noexcept {
-		if (current == end && last_match) {
+		if (last_match) {
 			current_match = decltype(current_match){};
 			return *this;
 		}
 	
-		current_match = RE::template exec_with_result_iterator<ResultIterator>(orig_begin, current, end);
+		current_match = RE::template next<ResultIterator>(orig_begin, current, end, is_behind_empty);
 	
 		if (current_match) {
 			modify_match();
@@ -7112,6 +7113,11 @@ struct search_method {
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
 		return exec<Modifier, ResultIterator>(begin, begin, end, RE{});
 	}
+
+	// the match behind another one
+	template <typename Modifier, typename ResultIterator, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr static auto next(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, bool is_behind_empty) noexcept {
+		return detail::find<RE, Modifier, ResultIterator>(detail::goal::search, orig_begin, begin, end, is_behind_empty);
+	}
 };
 
 struct starts_with_method {
@@ -7123,6 +7129,12 @@ struct starts_with_method {
 
 	template <typename Modifier = singleline, typename ResultIterator = void, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec(IteratorBegin begin, IteratorEnd end, RE) noexcept {
 		return exec<Modifier, ResultIterator>(begin, begin, end, RE{});
+	}
+
+	// the token behind another one: there is none at the end of the subject
+	template <typename Modifier, typename ResultIterator, typename RE, typename IteratorBegin, typename IteratorEnd> constexpr static auto next(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, bool is_behind_empty) noexcept {
+		if (begin == end) return detail::return_type<ResultIterator, RE>{};
+		return detail::find<RE, Modifier, ResultIterator>(detail::goal::starts_with, orig_begin, begin, end, is_behind_empty);
 	}
 };
 
@@ -7175,6 +7187,9 @@ NOTRE_EXPORT template <typename RE, typename Method, typename Modifier> struct r
 	}
 	template <typename ResultIterator, typename IteratorBegin, typename IteratorEnd> constexpr NOTRE_FORCE_INLINE static auto exec_with_result_iterator(IteratorBegin begin, IteratorEnd end) noexcept {
 		return Method::template exec<Modifier, ResultIterator>(begin, end, RE{});
+	}
+	template <typename ResultIterator, typename IteratorBegin, typename IteratorEnd> constexpr static auto next(IteratorBegin orig_begin, IteratorBegin begin, IteratorEnd end, bool is_behind_empty) noexcept {
+		return Method::template next<Modifier, ResultIterator, RE>(orig_begin, begin, end, is_behind_empty);
 	}
 	template <typename Range> constexpr NOTRE_FORCE_INLINE static auto multi_exec(Range && range) noexcept {
 		return multi_subject_range<Range, regular_expression>{std::forward<Range>(range)};
