@@ -46,6 +46,10 @@ foreach(source IN LISTS sources)
   add_program(example-${name} ${source})
 endforeach()
 
+if(NOTRE_MODULE)
+  add_program(module module/import.cpp)
+endif()
+
 # Programs that must not compile. The first line of each has what the compiler
 # has to say.
 file(GLOB sources CONFIGURE_DEPENDS refused/*.cpp)

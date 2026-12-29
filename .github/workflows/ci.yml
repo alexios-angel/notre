@@ -75,6 +75,7 @@ jobs:
             cxx: bin/g++-16
           - package: llvm
             cxx: opt/llvm/bin/clang++
+            library: -stdlib=libc++
     name: the newest ${{ matrix.package }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -90,6 +91,11 @@ jobs:
           /home/linuxbrew/.linuxbrew/bin/brew install ${{ matrix.package }} binutils
           echo /home/linuxbrew/.linuxbrew/opt/binutils/bin >> $GITHUB_PATH
       - run: *both-standards
+      - name: import notre
+        run: |
+          cmake -B build/module $NOTRE_OPTIONS -DNOTRE_MODULE=ON -DCMAKE_CXX_FLAGS=${{ matrix.library }}
+          cmake --build build/module --target module
+          ctest --test-dir build/module --output-on-failure -R '^module$'
 
   macos:
     strategy:

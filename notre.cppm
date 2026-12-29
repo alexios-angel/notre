@@ -1,4 +1,8 @@
 module;
+// `import std` brings no macros: not INT_MAX, and not those that say what the
+// standard library has.
+#include <climits>
+#include <version>
 
 export module notre;
 import std;
