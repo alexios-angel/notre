@@ -1,7 +1,11 @@
 #include "check.hpp"
-#include <notre/reader.hpp>
+#include <notre.hpp>
+#include <string_view>
 
-// How the text of a pattern is read, and where a mistake is.
+// How the text of a pattern is read: where a mistake is, and the syntax that
+// PCRE2 has and CTRE doesn't.
+
+using namespace std::string_view_literals;
 
 template <size_t N> constexpr int mistake_in(const char32_t (&pattern)[N]) {
   return notre::detail::read<static_cast<int>(N) - 1>(pattern).problem;
@@ -55,3 +59,54 @@ CHECK(mistake_in(U"(?(1)a)") == 0);
 CHECK(mistake_in(U"(?(1)(a))") == notre::detail::none);
 CHECK(mistake_in(U"(a)(?(1)b|c|d)") == 11);
 CHECK(mistake_in(U"(?(DEFINE)a|b)") == 11);
+
+#if NOTRE_CNTTP_COMPILER_CHECK
+#define MATCHES(pattern, subject) CHECK(notre::match<pattern>(subject))
+#define DIFFERS(pattern, subject) CHECK(!notre::match<pattern>(subject))
+#else
+#define PATTERN_NAME(line) CHECK_JOIN(pattern_, line)
+#define MATCHES(pattern, subject)                                              \
+  static constexpr auto PATTERN_NAME(__LINE__) = ctll::fixed_string(pattern);  \
+  CHECK(notre::re<PATTERN_NAME(__LINE__)>().match(subject))
+#define DIFFERS(pattern, subject)                                              \
+  static constexpr auto PATTERN_NAME(__LINE__) = ctll::fixed_string(pattern);  \
+  CHECK(!notre::re<PATTERN_NAME(__LINE__)>().match(subject))
+#endif
+
+// characters by their number
+MATCHES("\\x4\\x41", "\x04"
+                     "A"sv);
+MATCHES("\\x{41}\\x{ 42 }\\u{43}\\u0044", "ABCD"sv);
+MATCHES("\\o{101}\\101\\0\\012", "AA\0\n"sv);
+MATCHES("\\11\\e\\a", "\t\x1B\a"sv);
+MATCHES("\\cA\\ca\\c5\\c?", "\x01\x01u\x7F"sv);
+
+// a brace that begins no quantifier is a character
+MATCHES("a{,2}", "aa"sv);
+DIFFERS("a{,2}", "aaa"sv);
+MATCHES("a{ 1 , 2 }", "aa"sv);
+MATCHES("a{x}{,}{", "a{x}{,}{"sv);
+MATCHES("a}", "a}"sv);
+
+// brackets and hyphens that need no backslash
+MATCHES("[]a]+", "]a"sv);
+MATCHES("[^]a]+", "bc"sv);
+DIFFERS("[^]a]", "]"sv);
+MATCHES("[a-]+", "a-"sv);
+MATCHES("[\\w-]+", "a-b"sv);
+MATCHES("[\\d-]+", "1-2"sv);
+MATCHES("[[:b]+", "[:b"sv);
+MATCHES("[\\b]", "\b"sv);
+MATCHES("[\\N]+", "ab"sv);
+DIFFERS("[\\N]", "\n"sv);
+
+// \B is at every place that is not the begin or the end of a word
+MATCHES("a\\Bb", "ab"sv);
+DIFFERS("a\\B", "a"sv);
+MATCHES(" \\B ", "  "sv);
+MATCHES("\\B", ""sv);
+
+// comments, and options that stand together
+MATCHES("a(?#comment)+b", "aab"sv);
+MATCHES("(?im)a", "A"sv);
+MATCHES("(?<n>a)\\k{ n }\\g{ 1 }", "aaa"sv);

@@ -272,8 +272,9 @@ CHECK(NOTRE_TEST("\\c["));
 CHECK(NOTRE_TEST("\\c\\"));
 CHECK(NOTRE_TEST("\\c?"));
 CHECK(NOTRE_TEST("[\\cA-\\cZ]"));
-CHECK(!NOTRE_TEST("\\c"));  // needs a following character
-CHECK(!NOTRE_TEST("\\c5")); // digits are not control names
+CHECK(!NOTRE_TEST("\\c")); // needs a following character
+CHECK(NOTRE_TEST("\\c5")); // any printable character will do, as in PCRE2
+CHECK(!NOTRE_TEST("\\c\u00e9"));
 
 // grapheme cluster
 CHECK(NOTRE_TEST("\\X"));

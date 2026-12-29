@@ -22,8 +22,6 @@ include/notre/id.hpp
 include/notre/iterators.hpp
 include/notre/literals.hpp
 include/notre/operators.hpp
-include/notre/pcre.hpp
-include/notre/pcre_actions.hpp
 include/notre/range.hpp
 include/notre/resolve_subroutines.hpp
 include/notre/return_type.hpp
@@ -32,4 +30,3 @@ include/notre/starts_with_anchor.hpp
 include/notre/utf8.hpp
 include/notre/utility.hpp
 include/notre/wrapper.hpp
-include/notre/actions/*

@@ -1,8 +1,7 @@
 #ifndef NOTRE__DIAGNOSTICS__HPP
 #define NOTRE__DIAGNOSTICS__HPP
 
-#include "pcre.hpp"
-#include "pcre_actions.hpp"
+#include "pcre_parser.hpp"
 #include "utility.hpp"
 #ifndef NOTRE_IN_A_MODULE
 #include <cstddef>

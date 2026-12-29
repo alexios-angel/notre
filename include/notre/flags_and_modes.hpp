@@ -1,6 +1,9 @@
 #ifndef NOTRE_V2__NOTRE__FLAGS_AND_MODES__HPP
 #define NOTRE_V2__NOTRE__FLAGS_AND_MODES__HPP
 
+#include "pcre.hpp"
+#include "utility.hpp"
+
 namespace notre {
 
 struct singleline { };

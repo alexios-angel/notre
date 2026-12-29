@@ -367,20 +367,21 @@ CHECK(same_f(NOTRE_GEN("(x)(y)(?-2)"),
 CHECK(same_f(NOTRE_GEN("(?+1)(x)"),
              notre::sequence<notre::subroutine_call<1>,
                              notre::capture<1, notre::character<'x'>>>()));
-CHECK(
-    same_f(NOTRE_GEN("(?&name)"),
-           notre::subroutine_call_with_name<notre::id<'n', 'a', 'm', 'e'>>()));
-CHECK(
-    same_f(NOTRE_GEN("(?P>name)"),
-           notre::subroutine_call_with_name<notre::id<'n', 'a', 'm', 'e'>>()));
-CHECK(
-    same_f(NOTRE_GEN("\\g<name>"),
-           notre::subroutine_call_with_name<notre::id<'n', 'a', 'm', 'e'>>()));
-CHECK(
-    same_f(NOTRE_GEN("\\g'name'"),
-           notre::subroutine_call_with_name<notre::id<'n', 'a', 'm', 'e'>>()));
-CHECK(same_f(NOTRE_GEN("\\g<1>"), notre::subroutine_call<1>()));
-CHECK(same_f(NOTRE_GEN("\\g'2'"), notre::subroutine_call<2>()));
+using name_id = notre::id<'n', 'a', 'm', 'e'>;
+using calls_name =
+    notre::sequence<notre::capture_with_name<1, name_id, notre::character<'x'>>,
+                    notre::subroutine_call_with_name<name_id>>;
+CHECK(same_f(NOTRE_GEN("(?<name>x)(?&name)"), calls_name()));
+CHECK(same_f(NOTRE_GEN("(?<name>x)(?P>name)"), calls_name()));
+CHECK(same_f(NOTRE_GEN("(?<name>x)\\g<name>"), calls_name()));
+CHECK(same_f(NOTRE_GEN("(?<name>x)\\g'name'"), calls_name()));
+CHECK(same_f(NOTRE_GEN("(x)\\g<1>"),
+             notre::sequence<notre::capture<1, notre::character<'x'>>,
+                             notre::subroutine_call<1>>()));
+CHECK(same_f(NOTRE_GEN("(x)(y)\\g'2'"),
+             notre::sequence<notre::capture<1, notre::character<'x'>>,
+                             notre::capture<2, notre::character<'y'>>,
+                             notre::subroutine_call<2>>()));
 
 // match point reset \K is an ordinary zero-width atom in the AST
 CHECK(same_f(NOTRE_GEN("a\\Kb"),

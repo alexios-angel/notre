@@ -400,15 +400,13 @@ template <> struct ast_node<notre::match_point_reset> {
 	}
 };
 
-// \b is boundary<word_chars>; \B is boundary<negative_set<word_chars>>
-// (what the parser actually emits) - label both instead of dumping the
-// underlying character-set subtree
+// \b and \B get a label instead of the character-set subtree below them
 template <> struct ast_node<notre::word_boundary> {
 	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
 		line(s, ind, "word boundary \\b");
 	}
 };
-template <> struct ast_node<notre::boundary<notre::negative_set<notre::word_chars>>> {
+template <> struct ast_node<notre::not_word_boundary> {
 	template <typename Sink> static constexpr void render(Sink & s, size_t ind) noexcept {
 		line(s, ind, "not a word boundary \\B");
 	}
