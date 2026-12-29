@@ -37,11 +37,13 @@ template <const auto &P, int I, bool Back> struct inside {
   using indices = std::make_integer_sequence<int, count>;
 
   template <int... Is>
-  static auto as_row(std::integer_sequence<int, Is...>)
-      -> decltype((made<P, in_row.at[Is], Back>{} + ... + made_as<empty>{}));
+  static constexpr auto as_row(std::integer_sequence<int, Is...>) {
+    return (made<P, in_row.at[Is], Back>{} + ... + made_as<empty>{});
+  }
   template <int... Is>
-  static auto as_branches(std::integer_sequence<int, Is...>)
-      -> select<made_type<P, in_order.at[Is], Back>...>;
+  static constexpr auto as_branches(std::integer_sequence<int, Is...>) {
+    return select<made_type<P, in_order.at[Is], Back>...>{};
+  }
 
   using row = typename decltype(as_row(indices()))::type;
   using branches = decltype(as_branches(indices()));
@@ -54,7 +56,7 @@ using row_inside = typename inside<P, I, Back>::row;
 template <const auto &P, int I, bool Back>
 struct made<P, I, Back, part::text>
     : made_as<
-          decltype(text_type<P, P.nodes[I].a + (Back ? P.nodes[I].b - 1 : 0),
+          decltype(make_text<P, P.nodes[I].a + (Back ? P.nodes[I].b - 1 : 0),
                              (Back ? -1 : 1)>(
               std::make_integer_sequence<int, P.nodes[I].b>()))> {};
 template <const auto &P, int I, bool Back>

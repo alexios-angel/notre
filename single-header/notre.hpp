@@ -2831,13 +2831,15 @@ template <char32_t C> constexpr auto small_unit() {
 
 /// The type of a text. When Step is -1 it is read from its last character on.
 template <const auto &P, int First, int Step, int... Is>
-auto text_type(std::integer_sequence<int, Is...>)
-    -> string<small_unit<P.units[First + Step * Is]>()...>;
-template <const auto &P, int First, int Step>
-auto text_type(std::integer_sequence<int>) -> empty;
-template <const auto &P, int First, int Step>
-auto text_type(std::integer_sequence<int, 0>)
-    -> character<small_unit<P.units[First]>()>;
+constexpr auto make_text(std::integer_sequence<int, Is...>) {
+  if constexpr (sizeof...(Is) == 0) {
+    return empty{};
+  } else if constexpr (sizeof...(Is) == 1) {
+    return character<small_unit<P.units[First]>()>{};
+  } else {
+    return string<small_unit<P.units[First + Step * Is]>()...>{};
+  }
+}
 
 constexpr int length_of(const char32_t *name) {
   int length = 0;
@@ -2848,10 +2850,11 @@ constexpr int length_of(const char32_t *name) {
 }
 
 template <const auto &P, int First, int... Is>
-auto name_type(std::integer_sequence<int, Is...>)
-    -> id<small_unit<P.units[First + Is]>()...>;
+constexpr auto make_name(std::integer_sequence<int, Is...>) {
+  return id<small_unit<P.units[First + Is]>()...>{};
+}
 template <const auto &P, int First>
-using name_of = decltype(name_type<P, First>(
+using name_of = decltype(make_name<P, First>(
     std::make_integer_sequence<int, length_of(P.units + First)>()));
 
 /// The types of the classes of characters.
@@ -2909,9 +2912,9 @@ constexpr auto property_type(std::integer_sequence<int, Is...>,
 /// The type of a property, or reject when there is none with this name.
 template <const auto &P, int First> constexpr auto make_property_type() {
   constexpr int length = length_of(P.units + First);
-  constexpr int split = find_equal_sign(P.units + First);
-  constexpr int rest = split < length ? length - split - 1 : 0;
-  return property_type<P, First>(std::make_integer_sequence<int, split>(),
+  constexpr int before = find_equal_sign(P.units + First);
+  constexpr int rest = before < length ? length - before - 1 : 0;
+  return property_type<P, First>(std::make_integer_sequence<int, before>(),
                                  std::make_integer_sequence<int, rest>());
 }
 
@@ -2942,9 +2945,9 @@ template <const auto &P, int I> constexpr auto item_type() {
 
 /// Adds an item to a set that doesn't have it yet.
 template <typename... Known, typename New>
-constexpr auto operator+(set<Known...> known, made_as<New>) {
+constexpr auto operator+(set<Known...>, made_as<New>) {
   if constexpr ((std::is_same_v<Known, New> || ...)) {
-    return known;
+    return set<Known...>{};
   } else {
     return set<Known..., New>{};
   }
@@ -4049,11 +4052,13 @@ template <const auto &P, int I, bool Back> struct inside {
   using indices = std::make_integer_sequence<int, count>;
 
   template <int... Is>
-  static auto as_row(std::integer_sequence<int, Is...>)
-      -> decltype((made<P, in_row.at[Is], Back>{} + ... + made_as<empty>{}));
+  static constexpr auto as_row(std::integer_sequence<int, Is...>) {
+    return (made<P, in_row.at[Is], Back>{} + ... + made_as<empty>{});
+  }
   template <int... Is>
-  static auto as_branches(std::integer_sequence<int, Is...>)
-      -> select<made_type<P, in_order.at[Is], Back>...>;
+  static constexpr auto as_branches(std::integer_sequence<int, Is...>) {
+    return select<made_type<P, in_order.at[Is], Back>...>{};
+  }
 
   using row = typename decltype(as_row(indices()))::type;
   using branches = decltype(as_branches(indices()));
@@ -4066,7 +4071,7 @@ using row_inside = typename inside<P, I, Back>::row;
 template <const auto &P, int I, bool Back>
 struct made<P, I, Back, part::text>
     : made_as<
-          decltype(text_type<P, P.nodes[I].a + (Back ? P.nodes[I].b - 1 : 0),
+          decltype(make_text<P, P.nodes[I].a + (Back ? P.nodes[I].b - 1 : 0),
                              (Back ? -1 : 1)>(
               std::make_integer_sequence<int, P.nodes[I].b>()))> {};
 template <const auto &P, int I, bool Back>
