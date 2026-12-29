@@ -2,8 +2,8 @@
 #
 #   pre-commit install
 #
-# They check each commit against the style of the Linux kernel: the Python that it adds, and its
-# message. The message also has to name the AI model that helped to write it. For a commit that was
+# They check that single-header/ is up to date, and each commit against the style of the Linux
+# kernel: the Python that it adds, and its message. The message also has to name the AI model that helped to write it. For a commit that was
 # made without one: SKIP=ai-coauthor git commit.
 default_install_hook_types: [pre-commit, commit-msg]
 repos:
@@ -16,3 +16,11 @@ repos:
     rev: v1.0.0
     hooks:
       - id: ai-coauthor
+  - repo: local
+    hooks:
+      - id: single-header
+        name: single headers up to date
+        entry: tools/single_header.py --check
+        language: system
+        files: ^(include|single-header|tools)/
+        pass_filenames: false
