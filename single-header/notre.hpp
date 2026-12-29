@@ -5237,8 +5237,10 @@ template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct regex_builder {
       result::is_correct ? ~static_cast<size_t>(0) : result::position;
   static constexpr bool syntax_ok = result::is_correct;
 
-#if __clang_major__ >= 17 || __GNUC__ >= 14 || __cpp_static_assert >= 202306L
-  // Before C++26, such a message is an extension of GCC and clang.
+#if __cpp_static_assert >= 202306L || __GNUC__ >= 14 ||                        \
+    (__clang_major__ >= 20 && !defined(__apple_build_version__))
+  // Before C++26, such a message is an extension of GCC and clang. Apple counts
+  // the versions of its clang in another way.
 #ifdef __GNUC__
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wc++26-extensions"

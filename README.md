@@ -298,7 +298,7 @@ More to read and run is in [`examples/`](examples).
 
 ## When something is wrong
 
-**The pattern doesn't compile.** GCC 14, clang 17 and newer ones show the place and the reason, as at the
+**The pattern doesn't compile.** GCC 14, clang 20 and newer ones show the place and the reason, as at the
 top of this page. Older ones, and Visual Studio, only give the place, as in `problem_at_position<5>`.
 With every compiler you can ask, and the answer is no error:
 
