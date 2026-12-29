@@ -12256,11 +12256,11 @@ enum class script {
     max
 };
 namespace detail::tables {
-    static constexpr const char* age_strings[] = {
+    inline constexpr const char* age_strings[] = {
         "unassigned", "1.1",  "2.0",  "2.1",  "3.0",  "3.1",  "3.2", "4.0", "4.1",
         "5.0",        "5.1",  "5.2",  "6.0",  "6.1",  "6.2",  "6.3", "7.0", "8.0",
         "9.0",        "10.0", "11.0", "12.0", "12.1", "13.0", "14.0"};
-    static constexpr compact_range age_data = {
+    inline constexpr compact_range age_data = {
         0x00000001, 0x0001F604, 0x0001FA01, 0x00021804, 0x00022006, 0x00022107, 0x00022204,
         0x00023407, 0x00023708, 0x00024209, 0x00025001, 0x0002A904, 0x0002AE07, 0x0002B001,
         0x0002DF04, 0x0002E001, 0x0002EA04, 0x0002EF07, 0x00030001, 0x00034604, 0x00034F06,
@@ -12596,7 +12596,7 @@ namespace detail::tables {
         0x02B7400C, 0x02B81E00, 0x02B82011, 0x02CEA200, 0x02CEB013, 0x02EBE100, 0x02F80005,
         0x02FA1E00, 0x03000017, 0x03134B00, 0x0E000105, 0x0E000200, 0x0E002005, 0x0E008000,
         0x0E010007, 0x0E01F000, 0x0F000002, 0x0FFFFE00, 0x10000002, 0x10FFFE00, 0xFFFFFFFF};
-    static constexpr string_with_idx categories_names[] = {
+    inline constexpr string_with_idx categories_names[] = {
         string_with_idx{"c", 0},
         string_with_idx{"cased_letter", 7},
         string_with_idx{"cc", 1},
@@ -12673,12 +12673,12 @@ namespace detail::tables {
         string_with_idx{"zl", 35},
         string_with_idx{"zp", 36},
         string_with_idx{"zs", 37}};
-    static constexpr range_array cat_cc = {0x00000001, 0x00002000, 0x00007F01, 0x0000A000};
-    static constexpr range_array cat_zs = {0x00000000, 0x00002001, 0x00002100, 0x0000A001,
+    inline constexpr range_array cat_cc = {0x00000001, 0x00002000, 0x00007F01, 0x0000A000};
+    inline constexpr range_array cat_zs = {0x00000000, 0x00002001, 0x00002100, 0x0000A001,
                                            0x0000A100, 0x00168001, 0x00168100, 0x00200001,
                                            0x00200B00, 0x00202F01, 0x00203000, 0x00205F01,
                                            0x00206000, 0x00300001, 0x00300100};
-    static constexpr bool_trie<32, 991, 1, 0, 51, 255, 1, 0, 482, 4, 26, 43> cat_po{
+    inline constexpr bool_trie<32, 991, 1, 0, 51, 255, 1, 0, 482, 4, 26, 43> cat_po{
         {0x8c00d4ee00000000, 0x0000000010000001, 0x80c0008200000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -12783,7 +12783,7 @@ namespace detail::tables {
          0x000300000000003e, 0x0180000000000000, 0x001f000000000000, 0x0006000000000000,
          0x0000c00000000000, 0x0020000000000000, 0x0f80000000000000, 0x0000000000000010,
          0x0000000007800000, 0x0000000000000f80, 0x00000000c0000000}};
-    static constexpr range_array cat_sc = {
+    inline constexpr range_array cat_sc = {
         0x00000000, 0x00002401, 0x00002500, 0x0000A201, 0x0000A600, 0x00058F01, 0x00059000,
         0x00060B01, 0x00060C00, 0x0007FE01, 0x00080000, 0x0009F201, 0x0009F400, 0x0009FB01,
         0x0009FC00, 0x000AF101, 0x000AF200, 0x000BF901, 0x000BFA00, 0x000E3F01, 0x000E4000,
@@ -12791,7 +12791,7 @@ namespace detail::tables {
         0x00FDFD00, 0x00FE6901, 0x00FE6A00, 0x00FF0401, 0x00FF0500, 0x00FFE001, 0x00FFE200,
         0x00FFE501, 0x00FFE700, 0x011FDD01, 0x011FE100, 0x01E2FF01, 0x01E30000, 0x01ECB001,
         0x01ECB100};
-    static constexpr bool_trie<32, 962, 28, 2, 19, 0, 0, 0, 0, 0, 0, 0> cat_ps{
+    inline constexpr bool_trie<32, 962, 28, 2, 19, 0, 0, 0, 0, 0, 0, 0> cat_ps{
         {0x0000010000000000, 0x0800000008000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -12843,7 +12843,7 @@ namespace detail::tables {
         {},
         {},
         {}};
-    static constexpr bool_trie<32, 962, 28, 2, 18, 0, 0, 0, 0, 0, 0, 0> cat_pe{
+    inline constexpr bool_trie<32, 962, 28, 2, 18, 0, 0, 0, 0, 0, 0, 0> cat_pe{
         {0x0000020000000000, 0x2000000020000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -12895,7 +12895,7 @@ namespace detail::tables {
         {},
         {},
         {}};
-    static constexpr bool_trie<32, 895, 97, 0, 25, 2, 13, 241, 97, 91, 4, 7> cat_sm{
+    inline constexpr bool_trie<32, 895, 97, 0, 25, 2, 13, 241, 97, 91, 4, 7> cat_sm{
         {0x7000080000000000, 0x5000000000000000, 0x0002100000000000, 0x0080000000800000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -12953,11 +12953,11 @@ namespace detail::tables {
          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6},
         {0x0000000000000000, 0x0800000008000002, 0x0020000000200000, 0x0000800000008000,
          0x0000020000000200, 0x0000000000000008, 0x0003000000000000}};
-    static constexpr flat_array<26> cat_pd{{0x1400, 0x1806,  0x058A, 0xFF0D, 0x2010, 0x2011, 0x2012,
+    inline constexpr flat_array<26> cat_pd{{0x1400, 0x1806,  0x058A, 0xFF0D, 0x2010, 0x2011, 0x2012,
                                             0x2013, 0x2014,  0x2015, 0x2E17, 0x2E1A, 0x301C, 0x30A0,
                                             0x002D, 0x10EAD, 0x3030, 0xFE31, 0xFE32, 0x2E3A, 0x2E3B,
                                             0x05BE, 0x2E40,  0xFE58, 0x2E5D, 0xFE63}};
-    static constexpr bool_trie<32, 984, 5, 3, 9, 255, 1, 0, 414, 18, 16, 8> cat_nd{
+    inline constexpr bool_trie<32, 984, 5, 3, 9, 255, 1, 0, 414, 18, 16, 8> cat_nd{
         {0x03ff000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -13027,7 +13027,7 @@ namespace detail::tables {
          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2},
         {0x0000000000000000, 0x000003ff00000000, 0x03ff000000000000, 0x0000ffc000000000,
          0xffc0000000000000, 0x0000000003ff0000, 0x00000000000003ff, 0xffffffffffffc000}};
-    static constexpr bool_trie<32, 955, 34, 3, 24, 255, 1, 0, 341, 16, 27, 26> cat_lu{
+    inline constexpr bool_trie<32, 955, 34, 3, 24, 255, 1, 0, 341, 16, 27, 26> cat_lu{
         {0x0000000000000000, 0x0000000007fffffe, 0x0000000000000000, 0x000000007f7fffff,
          0xaa55555555555555, 0x2b555555555554aa, 0x11aed2d5b1dbced6, 0x55d255554aaaa490,
          0x6c05555555555555, 0x000000000000557a, 0x0000000000000000, 0x0000000000000000,
@@ -13109,7 +13109,7 @@ namespace detail::tables {
          0x00003ffffff00000, 0xf0000003ffffff00, 0xffff0000003fffff, 0xffffff00000003ff,
          0x07fffffc00000001, 0x001ffffff0000000, 0x00007fffffc00000, 0x000001ffffff0000,
          0x0000000000000400, 0x00000003ffffffff}};
-    static constexpr bool_trie<32, 990, 2, 0, 13, 1, 15, 240, 1, 79, 48, 2> cat_sk{
+    inline constexpr bool_trie<32, 990, 2, 0, 13, 1, 15, 240, 1, 79, 48, 2> cat_sk{
         {0x0000000000000000, 0x0000000140000000, 0x0110810000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0xffffafe0fffc003c,
@@ -13160,9 +13160,9 @@ namespace detail::tables {
         {1},
         {1},
         {0x0000000000000000, 0xf800000000000000}};
-    static constexpr flat_array<10> cat_pc{
+    inline constexpr flat_array<10> cat_pc{
         {0x2040, 0xFE4D, 0xFE4E, 0xFE4F, 0xFE33, 0x2054, 0xFE34, 0xFF3F, 0x005F, 0x203F}};
-    static constexpr bool_trie<32, 955, 35, 2, 30, 255, 1, 0, 342, 16, 26, 27> cat_ll{
+    inline constexpr bool_trie<32, 955, 35, 2, 30, 255, 1, 0, 342, 16, 26, 27> cat_ll{
         {0x0000000000000000, 0x07fffffe00000000, 0x0020000000000000, 0xff7fffff80000000,
          0x55aaaaaaaaaaaaaa, 0xd4aaaaaaaaaaab55, 0xe6512d2a4e243129, 0xaa29aaaab5555240,
          0x93faaaaaaaaaaaaa, 0xffffffffffffaa85, 0x0000ffffffefffff, 0x0000000000000000,
@@ -13248,7 +13248,7 @@ namespace detail::tables {
          0x0ffffffc000000ff, 0x0000ffffffc00000, 0x0000003ffffffc00, 0xf0000003f7fffffc,
          0xffc000000fdfffff, 0xffff0000003f7fff, 0xfffffc000000fdff, 0x0000000000000bf7,
          0x000000007ffffbff, 0xfffffffc00000000, 0x000000000000000f}};
-    static constexpr bool_trie<32, 985, 7, 0, 54, 255, 1, 0, 556, 4, 16, 48> cat_so{
+    inline constexpr bool_trie<32, 985, 7, 0, 54, 255, 1, 0, 556, 4, 16, 48> cat_so{
         {0x0000000000000000, 0x0000000000000000, 0x0001424000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -13360,7 +13360,7 @@ namespace detail::tables {
          0x07ffffffffffffff, 0x1fff1fffe0ffffff, 0x000fffffffffffff, 0x00010fff01ffffff,
          0xffffffffffff0fff, 0xffffffff03ff00ff, 0x00033fffffff00ff, 0x1f1f3fff000fffff,
          0x07ff1fffffff007f, 0x007f00ff03ff003f, 0xfffffffffff7ffff, 0x00000000000007ff}};
-    static constexpr bool_trie<32, 991, 1, 0, 114, 255, 1, 0, 1151, 1, 0, 103> cat_lo{
+    inline constexpr bool_trie<32, 991, 1, 0, 114, 255, 1, 0, 1151, 1, 0, 103> cat_lo{
         {0x0000000000000000, 0x0000000000000000, 0x0400040000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0800000000000000, 0x000000000000000f,
          0x0000000000000000, 0x0000000000000000, 0x0000000000100000, 0x0000000000000000,
@@ -13540,9 +13540,9 @@ namespace detail::tables {
          0x00001fffffffffff, 0x0000000000004000, 0x7fff6f7f00000000, 0x000000000000001f,
          0x0af7fe96ffffffef, 0x5ef7f796aa96ea84, 0x0ffffbee0ffffbff, 0x00000000ffffffff,
          0xffff0003ffffffff, 0x00000001ffffffff, 0x00000000000007ff}};
-    static constexpr flat_array<12> cat_pi{{0x2E20, 0x2E02, 0x2E04, 0x2E09, 0x00AB, 0x2E0C, 0x2018,
+    inline constexpr flat_array<12> cat_pi{{0x2E20, 0x2E02, 0x2E04, 0x2E09, 0x00AB, 0x2E0C, 0x2018,
                                             0x2039, 0x201B, 0x201C, 0x2E1C, 0x201F}};
-    static constexpr range_array cat_cf = {
+    inline constexpr range_array cat_cf = {
         0x00000000, 0x0000AD01, 0x0000AE00, 0x00060001, 0x00060600, 0x00061C01, 0x00061D00,
         0x0006DD01, 0x0006DE00, 0x00070F01, 0x00071000, 0x00089001, 0x00089200, 0x0008E201,
         0x0008E300, 0x00180E01, 0x00180F00, 0x00200B01, 0x00201000, 0x00202A01, 0x00202F00,
@@ -13550,7 +13550,7 @@ namespace detail::tables {
         0x00FFFC00, 0x0110BD01, 0x0110BE00, 0x0110CD01, 0x0110CE00, 0x01343001, 0x01343900,
         0x01BCA001, 0x01BCA400, 0x01D17301, 0x01D17B00, 0x0E000101, 0x0E000200, 0x0E002001,
         0x0E008000};
-    static constexpr bool_trie<32, 634, 7, 351, 25, 255, 1, 0, 385, 4, 59, 37> cat_no{
+    inline constexpr bool_trie<32, 634, 7, 351, 25, 255, 1, 0, 385, 4, 59, 37> cat_no{
         {0x0000000000000000, 0x0000000000000000, 0x720c000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -13626,13 +13626,13 @@ namespace detail::tables {
          0x00000003f8000000, 0x00000000007fffff, 0x000fffff00000000, 0x01ffffff00000000,
          0x000000000000ff80, 0xfffe000000000000, 0x001eefffffffffff, 0x3fffbffffffffffe,
          0x0000000000001fff}};
-    static constexpr flat_array<10> cat_pf{
+    inline constexpr flat_array<10> cat_pf{
         {0x2E21, 0x2E1D, 0x2E03, 0x2E05, 0x2E0A, 0x2E0D, 0x2019, 0x203A, 0x00BB, 0x201D}};
-    static constexpr range_array cat_lt = {
+    inline constexpr range_array cat_lt = {
         0x00000000, 0x0001C501, 0x0001C600, 0x0001C801, 0x0001C900, 0x0001CB01, 0x0001CC00,
         0x0001F201, 0x0001F300, 0x001F8801, 0x001F9000, 0x001F9801, 0x001FA000, 0x001FA801,
         0x001FB000, 0x001FBC01, 0x001FBD00, 0x001FCC01, 0x001FCD00, 0x001FFC01, 0x001FFD00};
-    static constexpr bool_trie<32, 991, 1, 0, 32, 255, 1, 0, 264, 30, 26, 8> cat_lm{
+    inline constexpr bool_trie<32, 991, 1, 0, 32, 255, 1, 0, 264, 30, 26, 8> cat_lm{
         {0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0xffff000000000000, 0x0000501f0003ffc3,
@@ -13709,7 +13709,7 @@ namespace detail::tables {
          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7},
         {0x0000000000000000, 0x07fdffffffffffbf, 0x000000000000000f, 0x00000000fff80000,
          0x0000000b00000000, 0x6fef000000000000, 0x3f80000000000000, 0x0000000000000800}};
-    static constexpr bool_trie<32, 991, 1, 0, 75, 255, 1, 0, 513, 7, 56, 66> cat_mn{
+    inline constexpr bool_trie<32, 991, 1, 0, 75, 255, 1, 0, 513, 7, 56, 66> cat_mn{
         {0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -13830,10 +13830,10 @@ namespace detail::tables {
          0xf87fffffffffffff, 0x00201fffffffffff, 0x0000fffef8000010, 0x000007dbf9ffff7f,
          0x0000400000000000, 0x0000f00000000000, 0x00000000007f0000, 0x00000000000007f0,
          0xffffffffffffffff, 0x0000ffffffffffff}};
-    static constexpr range_array cat_me = {0x00000000, 0x00048801, 0x00048A00, 0x001ABE01,
+    inline constexpr range_array cat_me = {0x00000000, 0x00048801, 0x00048A00, 0x001ABE01,
                                            0x001ABF00, 0x0020DD01, 0x0020E100, 0x0020E201,
                                            0x0020E500, 0x00A67001, 0x00A67300};
-    static constexpr bool_trie<0, 652, 4, 336, 43, 13, 1, 242, 134, 64, 58, 33> cat_mc{
+    inline constexpr bool_trie<0, 652, 4, 336, 43, 13, 1, 242, 134, 64, 58, 33> cat_mc{
         {},
         {1,  2,  3,  4,  5,  6,  5,  7,  8, 4, 9,  10, 11, 12, 8, 13, 3, 14, 15, 16, 0,  0,  0,
          0,  9,  17, 0,  0,  18, 19, 20, 0, 0, 0,  0,  0,  0,  0, 0,  0, 0,  0,  0,  0,  0,  0,
@@ -13891,15 +13891,15 @@ namespace detail::tables {
          0x0000000000800000, 0x4000800000000000, 0x0012020000000000, 0x0000000000587c00,
          0x0060000000000000, 0xfffffffffffe0000, 0x00000000000000ff, 0x0003000000000000,
          0x0007e06000000000}};
-    static constexpr range_array cat_nl = {
+    inline constexpr range_array cat_nl = {
         0x00000000, 0x0016EE01, 0x0016F100, 0x00216001, 0x00218300, 0x00218501, 0x00218900,
         0x00300701, 0x00300800, 0x00302101, 0x00302A00, 0x00303801, 0x00303B00, 0x00A6E601,
         0x00A6F000, 0x01014001, 0x01017500, 0x01034101, 0x01034200, 0x01034A01, 0x01034B00,
         0x0103D101, 0x0103D600, 0x01240001, 0x01246F00};
-    static constexpr flat_array<1> cat_zl{{0x2028}};
-    static constexpr flat_array<1> cat_zp{{0x2029}};
-    static constexpr range_array cat_cs = {0x00000000, 0x00D80001, 0x00E00000};
-    static constexpr range_array cat_co = {0x00000000, 0x00E00001, 0x00F90000, 0x0F000001,
+    inline constexpr flat_array<1> cat_zl{{0x2028}};
+    inline constexpr flat_array<1> cat_zp{{0x2029}};
+    inline constexpr range_array cat_cs = {0x00000000, 0x00D80001, 0x00E00000};
+    inline constexpr range_array cat_co = {0x00000000, 0x00E00001, 0x00F90000, 0x0F000001,
                                            0x0FFFFE00, 0x10000001, 0x10FFFE00};
     constexpr category get_category(char32_t c) {
         if(cat_co.lookup(c))
@@ -14180,7 +14180,7 @@ constexpr bool cp_category_is<category::unassigned>(char32_t c) {
     return cp_category(c) == category::unassigned;
 }
 namespace detail::tables {
-    static constexpr string_with_idx blocks_names[] = {
+    inline constexpr string_with_idx blocks_names[] = {
         string_with_idx{"adlam", 290},
         string_with_idx{"aegean_numbers", 167},
         string_with_idx{"ahom", 232},
@@ -14633,7 +14633,7 @@ namespace detail::tables {
         string_with_idx{"zanabazar_square", 237},
         string_with_idx{"znamenny_music", 274},
         string_with_idx{"znamenny_musical_notation", 274}};
-    static constexpr const compact_range block_data = {
+    inline constexpr const compact_range block_data = {
         0x00000001, 0x00008001, 0x00010001, 0x00018001, 0x00025001, 0x0002B001, 0x00030001,
         0x00037001, 0x00040001, 0x00050001, 0x00053001, 0x00059001, 0x00060001, 0x00070001,
         0x00075001, 0x00078001, 0x0007C001, 0x00080001, 0x00084001, 0x00086001, 0x00087001,
@@ -14688,7 +14688,7 @@ namespace detail::tables {
         0x02B7402F, 0x02B8202F, 0x02CEB02F, 0x02EBF000, 0x02F80030, 0x02FA2000, 0x03000031,
         0x03135000, 0x0E000032, 0x0E008000, 0x0E010033, 0x0E01F000, 0x0F000034, 0x10000034,
         0xFFFFFFFF};
-    static constexpr string_with_idx scripts_names[] = {
+    inline constexpr string_with_idx scripts_names[] = {
         string_with_idx{"adlam", 0},
         string_with_idx{"adlm", 0},
         string_with_idx{"aghb", 1},
@@ -15468,7 +15468,7 @@ namespace detail::tables {
         }
         return script::zzzz;
     }
-    static constexpr compact_list numeric_data8 = {
+    inline constexpr compact_list numeric_data8 = {
         0x00003000, 0x00003101, 0x00003202, 0x00003303, 0x00003404, 0x00003505, 0x00003606,
         0x00003707, 0x00003808, 0x00003909, 0x0000B202, 0x0000B303, 0x0000B901, 0x0000BC01,
         0x0000BD01, 0x0000BE03, 0x00066000, 0x00066101, 0x00066202, 0x00066303, 0x00066404,
@@ -15709,7 +15709,7 @@ namespace detail::tables {
         0x01FBF808, 0x01FBF909, 0x02000107, 0x02006404, 0x0200E204, 0x02012105, 0x02092A01,
         0x0209831E, 0x02098C28, 0x02099C28, 0x020AEA06, 0x020AFD03, 0x020B1903, 0x02239002,
         0x02299803, 0x023B1B03, 0x02626D04, 0x02F89009};
-    static constexpr uni::detail::pair<char32_t, int16_t> numeric_data16[] = {
+    inline constexpr uni::detail::pair<char32_t, int16_t> numeric_data16[] = {
         uni::detail::pair<char32_t, int16_t>{0x0BF2, 1000},
         uni::detail::pair<char32_t, int16_t>{0x0D72, 1000},
         uni::detail::pair<char32_t, int16_t>{0x0F33, -1},
@@ -15854,7 +15854,7 @@ namespace detail::tables {
         uni::detail::pair<char32_t, int16_t>{0x1ED3A, 2000},
         uni::detail::pair<char32_t, int16_t>{0x1ED3B, 10000},
     };
-    static constexpr uni::detail::pair<char32_t, int32_t> numeric_data32[] = {
+    inline constexpr uni::detail::pair<char32_t, int32_t> numeric_data32[] = {
         uni::detail::pair<char32_t, int32_t>{0x2187, 50000},
         uni::detail::pair<char32_t, int32_t>{0x2188, 100000},
         uni::detail::pair<char32_t, int32_t>{0x4EBF, 100000000},
@@ -15905,12 +15905,12 @@ namespace detail::tables {
         uni::detail::pair<char32_t, int32_t>{0x1ED2C, 80000},
         uni::detail::pair<char32_t, int32_t>{0x1ED2D, 90000},
     };
-    static constexpr uni::detail::pair<char32_t, int64_t> numeric_data64[] = {
+    inline constexpr uni::detail::pair<char32_t, int64_t> numeric_data64[] = {
         uni::detail::pair<char32_t, int64_t>{0x5146, 1000000000000},
         uni::detail::pair<char32_t, int64_t>{0x16B60, 10000000000},
         uni::detail::pair<char32_t, int64_t>{0x16B61, 1000000000000},
     };
-    static constexpr uni::detail::pair<char32_t, int16_t> numeric_data_d[] = {
+    inline constexpr uni::detail::pair<char32_t, int16_t> numeric_data_d[] = {
         uni::detail::pair<char32_t, int16_t>{0x00BC, 4},
         uni::detail::pair<char32_t, int16_t>{0x00BD, 2},
         uni::detail::pair<char32_t, int16_t>{0x00BE, 4},
@@ -16035,7 +16035,7 @@ namespace detail::tables {
         uni::detail::pair<char32_t, int16_t>{0x1ED3C, 2},
         uni::detail::pair<char32_t, int16_t>{0x1ED3D, 6},
         uni::detail::pair<char32_t, int16_t>{0x110000, 0}};
-    static constexpr bool_trie<32, 991, 1, 0, 112, 255, 1, 0, 1407, 1, 0, 160> prop_assigned{
+    inline constexpr bool_trie<32, 991, 1, 0, 112, 255, 1, 0, 1407, 1, 0, 160> prop_assigned{
         {0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff,
          0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff,
          0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff,
@@ -16343,9 +16343,9 @@ enum class property {
     max
 };
 namespace detail::tables {
-    static constexpr range_array prop_ahex_data = {0x00000000, 0x00003001, 0x00003A00, 0x00004101,
+    inline constexpr range_array prop_ahex_data = {0x00000000, 0x00003001, 0x00003A00, 0x00004101,
                                                    0x00004700, 0x00006101, 0x00006700};
-    static constexpr bool_trie<32, 991, 1, 0, 133, 255, 1, 0, 1279, 1, 0, 127> prop_alpha_data{
+    inline constexpr bool_trie<32, 991, 1, 0, 133, 255, 1, 0, 1279, 1, 0, 127> prop_alpha_data{
         {0x0000000000000000, 0x07fffffe07fffffe, 0x0420040000000000, 0xff7fffffff7fffff,
          0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff,
          0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0x0000501f0003ffc3,
@@ -16554,10 +16554,10 @@ namespace detail::tables {
          0x0af7fe96ffffffef, 0x5ef7f796aa96ea84, 0x0ffffbee0ffffbff, 0xffff000000000000,
          0xffff03ffffff03ff, 0x00000000000003ff, 0x00000000ffffffff, 0xffff0003ffffffff,
          0x00000001ffffffff, 0x000000003fffffff, 0x00000000000007ff}};
-    static constexpr range_array prop_bidi_c_data = {0x00000000, 0x00061C01, 0x00061D00,
+    inline constexpr range_array prop_bidi_c_data = {0x00000000, 0x00061C01, 0x00061D00,
                                                      0x00200E01, 0x00201000, 0x00202A01,
                                                      0x00202F00, 0x00206601, 0x00206A00};
-    static constexpr bool_trie<32, 962, 28, 2, 27, 1, 13, 242, 5, 91, 32, 6> prop_bidi_m_data{
+    inline constexpr bool_trie<32, 962, 28, 2, 27, 1, 13, 242, 5, 91, 32, 6> prop_bidi_m_data{
         {0x5000030000000000, 0x2800000028000000, 0x0800080000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -16614,7 +16614,7 @@ namespace detail::tables {
         {1, 2, 3, 4, 5},
         {0x0000000000000000, 0x0000000008000000, 0x0000000000200000, 0x0000000000008000,
          0x0000000000000200, 0x0000000000000008}};
-    static constexpr bool_trie<0, 969, 5, 18, 11, 1, 13, 242, 3, 69, 56, 4> prop_ce_data{
+    inline constexpr bool_trie<0, 969, 5, 18, 11, 1, 13, 242, 3, 69, 56, 4> prop_ce_data{
         {},
         {1, 0, 2, 3, 4, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 7, 0, 0, 0, 0,
          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -16655,7 +16655,7 @@ namespace detail::tables {
         {1},
         {1, 2, 3},
         {0x0000000000000000, 0x0000001fc0000000, 0xf800000000000000, 0x0000000000000001}};
-    static constexpr bool_trie<32, 969, 5, 18, 21, 19, 13, 224, 100, 69, 23, 6> prop_comp_ex_data{
+    inline constexpr bool_trie<32, 969, 5, 18, 21, 19, 13, 224, 100, 69, 23, 6> prop_comp_ex_data{
         {0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -16715,14 +16715,14 @@ namespace detail::tables {
          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 4, 4, 4, 4, 4, 4, 4, 5},
         {0x0000000000000000, 0x0000001fc0000000, 0xf800000000000000, 0x0000000000000001,
          0xffffffffffffffff, 0x000000003fffffff}};
-    static constexpr flat_array<30> prop_dash_data{
+    inline constexpr flat_array<30> prop_dash_data{
         {0x1400, 0x1806, 0x058A, 0x208B, 0xFF0D, 0x2010, 0x2011, 0x2012,  0x2013, 0x2014,
          0x2015, 0x2212, 0x2E17, 0x2E1A, 0x301C, 0x30A0, 0x002D, 0x10EAD, 0x3030, 0xFE31,
          0xFE32, 0x2E3A, 0x2E3B, 0x05BE, 0x2E40, 0x2053, 0xFE58, 0x2E5D,  0xFE63, 0x207B}};
-    static constexpr flat_array<15> prop_dep_data{{0xE0001, 0x17A3, 0x17A4, 0x0149, 0x206A, 0x206B,
+    inline constexpr flat_array<15> prop_dep_data{{0xE0001, 0x17A3, 0x17A4, 0x0149, 0x206A, 0x206B,
                                                    0x206C, 0x206D, 0x206E, 0x206F, 0x2329, 0x232A,
                                                    0x0673, 0x0F77, 0x0F79}};
-    static constexpr bool_trie<32, 991, 1, 0, 64, 255, 1, 0, 475, 11, 26, 42> prop_dia_data{
+    inline constexpr bool_trie<32, 991, 1, 0, 64, 255, 1, 0, 475, 11, 26, 42> prop_dia_data{
         {0x0000000000000000, 0x0000000140000000, 0x0190810000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0xffff000000000000, 0xffffffffffffffff,
@@ -16831,7 +16831,7 @@ namespace detail::tables {
          0x0003000000000000, 0x6fef000000000000, 0xffff3fffffffffff, 0x000000000000007f,
          0xf807e38000000000, 0x00003c0000000fe7, 0x0000400000000000, 0x0000f00000000000,
          0x00000000007f0000, 0x0000000000000770}};
-    static constexpr bool_trie<32, 75, 96, 821, 22, 1, 15, 240, 44, 64, 20, 25> prop_emoji_data{
+    inline constexpr bool_trie<32, 75, 96, 821, 22, 1, 15, 240, 44, 64, 20, 25> prop_emoji_data{
         {0x03ff040800000000, 0x0000000000000000, 0x0000420000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -16859,12 +16859,12 @@ namespace detail::tables {
          0xfc08810a700e001c, 0x000000000000ffff, 0x1ff91a3fe0e7f83f, 0x00010fff00000000,
          0xf7fffffffffff000, 0xffffffffffffffbf, 0x1f1f000000000000, 0x07ff1fffffff007f,
          0x007f00ff03ff003f}};
-    static constexpr range_array prop_emoji_component_data = {
+    inline constexpr range_array prop_emoji_component_data = {
         0x00000000, 0x00002301, 0x00002400, 0x00002A01, 0x00002B00, 0x00003001, 0x00003A00,
         0x00200D01, 0x00200E00, 0x0020E301, 0x0020E400, 0x00FE0F01, 0x00FE1000, 0x01F1E601,
         0x01F20000, 0x01F3FB01, 0x01F40000, 0x01F9B001, 0x01F9B400, 0x0E002001, 0x0E008000};
-    static constexpr range_array prop_emoji_modifier_data = {0x00000000, 0x01F3FB01, 0x01F40000};
-    static constexpr bool_trie<0, 5, 120, 867, 4, 1, 15, 240, 30, 78, 20, 15>
+    inline constexpr range_array prop_emoji_modifier_data = {0x00000000, 0x01F3FB01, 0x01F40000};
+    inline constexpr bool_trie<0, 5, 120, 867, 4, 1, 15, 240, 30, 78, 20, 15>
         prop_emoji_modifier_base_data{
             {},
             {1, 0, 0, 2, 3},
@@ -16876,7 +16876,7 @@ namespace detail::tables {
              0x00000400000280ee, 0x0430000000000000, 0x0000000000610000, 0x000000000000f8e0,
              0x0070000800000000, 0x0000000000001001, 0x73ff0040ff009000, 0x0080000000000000,
              0x0b60000000000000, 0x000000003ffee000, 0x007f000000000038}};
-    static constexpr bool_trie<0, 34, 108, 850, 13, 1, 15, 240, 44, 64, 20, 27>
+    inline constexpr bool_trie<0, 34, 108, 850, 13, 1, 15, 240, 44, 64, 20, 27>
         prop_emoji_presentation_data{
             {},
             {1, 0,  0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 4, 5, 6, 7,  8,
@@ -16895,13 +16895,13 @@ namespace detail::tables {
              0x040000ffffff7800, 0x0000001000600000, 0xf800000000000000, 0x000000000000ffff,
              0x1ff01800e0e7103f, 0x00010fff00000000, 0xf7fffffffffff000, 0xffffffffffffffbf,
              0x1f1f000000000000, 0x07ff1fffffff007f, 0x007f00ff03ff003f}};
-    static constexpr flat_array<50> prop_ext_data{
+    inline constexpr flat_array<50> prop_ext_data{
         {0x10781, 0x10782, 0x3005,  0x180A,  0xA60C, 0xA015, 0x11A98, 0x309D,  0x309E,  0x1AA7,
          0x3031,  0x3032,  0x3033,  0x3034,  0x3035, 0x1C36, 0x00B7,  0x1E13C, 0x1E13D, 0x0640,
          0x16B42, 0x1843,  0x16B43, 0x1E944, 0x0E46, 0x0EC6, 0x115C6, 0x115C7, 0x115C8, 0x1E945,
          0x1E946, 0xA9CF,  0x02D0,  0x02D1,  0x0B55, 0xAADD, 0x1135D, 0x16FE0, 0x16FE1, 0x16FE3,
          0xA9E6,  0xAA70,  0xFF70,  0xAAF3,  0xAAF4, 0x07FA, 0x1C7B,  0x30FC,  0x30FD,  0x30FE}};
-    static constexpr bool_trie<32, 75, 96, 821, 22, 1, 15, 240, 44, 64, 20, 22>
+    inline constexpr bool_trie<32, 75, 96, 821, 22, 1, 15, 240, 44, 64, 20, 22>
         prop_extended_pictographic_data{
             {0x0000000000000000, 0x0000000000000000, 0x0000420000000000, 0x0000000000000000,
              0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -16929,7 +16929,7 @@ namespace detail::tables {
              0xffffffffffffffc0, 0x000000000000ffff, 0x1fff1fffe0ffffff, 0x00010fff01e00000,
              0x0003000000000000, 0xf7fffffffffff000, 0xffffffffffffffbf, 0x1f1f3fff000fffff,
              0x07ff1fffffff007f, 0x007f00ff03ff003f}};
-    static constexpr bool_trie<32, 991, 1, 0, 131, 255, 1, 0, 1343, 1, 0, 168> prop_gr_base_data{
+    inline constexpr bool_trie<32, 991, 1, 0, 131, 255, 1, 0, 1343, 1, 0, 168> prop_gr_base_data{
         {0xffffffff00000000, 0x7fffffffffffffff, 0xffffdfff00000000, 0xffffffffffffffff,
          0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff,
          0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff,
@@ -17154,25 +17154,25 @@ namespace detail::tables {
          0xffffffff03ff00ff, 0x00033fffffff00ff, 0x1f1f3fff000fffff, 0x07ff1fffffff007f,
          0x007f00ff03ff003f, 0xfffffffffff7ffff, 0x03ff0000000007ff, 0xffffffff3fffffff,
          0xffff0003ffffffff, 0x00000001ffffffff, 0x000000003fffffff, 0x00000000000007ff}};
-    static constexpr range_array prop_hex_data = {
+    inline constexpr range_array prop_hex_data = {
         0x00000000, 0x00003001, 0x00003A00, 0x00004101, 0x00004700, 0x00006101, 0x00006700,
         0x00FF1001, 0x00FF1A00, 0x00FF2101, 0x00FF2700, 0x00FF4101, 0x00FF4700};
-    static constexpr range_array prop_ideo_data = {
+    inline constexpr range_array prop_ideo_data = {
         0x00000000, 0x00300601, 0x00300800, 0x00302101, 0x00302A00, 0x00303801, 0x00303B00,
         0x00340001, 0x004DC000, 0x004E0001, 0x00A00000, 0x00F90001, 0x00FA6E00, 0x00FA7001,
         0x00FADA00, 0x016FE401, 0x016FE500, 0x01700001, 0x0187F800, 0x01880001, 0x018CD600,
         0x018D0001, 0x018D0900, 0x01B17001, 0x01B2FC00, 0x02000001, 0x02A6E000, 0x02A70001,
         0x02B73900, 0x02B74001, 0x02B81E00, 0x02B82001, 0x02CEA200, 0x02CEB001, 0x02EBE100,
         0x02F80001, 0x02FA1E00, 0x03000001, 0x03134B00};
-    static constexpr range_array prop_idsb_data = {0x00000000, 0x002FF001, 0x002FF200, 0x002FF401,
+    inline constexpr range_array prop_idsb_data = {0x00000000, 0x002FF001, 0x002FF200, 0x002FF401,
                                                    0x002FFC00};
-    static constexpr flat_array<2> prop_idst_data{{0x2FF2, 0x2FF3}};
-    static constexpr flat_array<2> prop_join_c_data{{0x200C, 0x200D}};
-    static constexpr range_array prop_loe_data = {0x00000000, 0x000E4001, 0x000E4500, 0x000EC001,
+    inline constexpr flat_array<2> prop_idst_data{{0x2FF2, 0x2FF3}};
+    inline constexpr flat_array<2> prop_join_c_data{{0x200C, 0x200D}};
+    inline constexpr range_array prop_loe_data = {0x00000000, 0x000E4001, 0x000E4500, 0x000EC001,
                                                   0x000EC500, 0x0019B501, 0x0019B800, 0x0019BA01,
                                                   0x0019BB00, 0x00AAB501, 0x00AAB700, 0x00AAB901,
                                                   0x00AABA00, 0x00AABB01, 0x00AABD00};
-    static constexpr bool_trie<32, 991, 1, 0, 57, 255, 1, 0, 378, 13, 57, 48> prop_oalpha_data{
+    inline constexpr bool_trie<32, 991, 1, 0, 57, 255, 1, 0, 378, 13, 57, 48> prop_oalpha_data{
         {0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -17277,9 +17277,9 @@ namespace detail::tables {
          0xb47e000000000000, 0x000000000000008b, 0x00000000007b7c00, 0x0078000000000000,
          0xfffffffffffe8000, 0x00000000000780ff, 0x0003000000000000, 0x0000000040000000,
          0x000007dbf9ffff7f, 0x0000000000000080, 0xffff03ffffff03ff, 0x00000000000003ff}};
-    static constexpr flat_array<7> prop_odi_data{
+    inline constexpr flat_array<7> prop_odi_data{
         {0x1160, 0xFFA0, 0x3164, 0x034F, 0x17B4, 0x17B5, 0x115F}};
-    static constexpr bool_trie<0, 985, 6, 1, 9, 208, 1, 47, 118, 76, 62, 9> prop_ogr_ext_data{
+    inline constexpr bool_trie<0, 985, 6, 1, 9, 208, 1, 47, 118, 76, 62, 9> prop_ogr_ext_data{
         {},
         {1, 2, 0, 0, 0, 0, 1, 2, 1, 2, 0, 0, 0, 3, 1, 2, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
          0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -17331,11 +17331,11 @@ namespace detail::tables {
         {0x0000000000000000, 0x4000000000000000, 0x0000000000800000, 0x2001000000000000,
          0x0000800000000000, 0x0001000000000000, 0x0007c02000000000, 0xffffffff00000000,
          0xffffffffffffffff}};
-    static constexpr range_array prop_oidc_data = {0x00000000, 0x0000B701, 0x0000B800,
+    inline constexpr range_array prop_oidc_data = {0x00000000, 0x0000B701, 0x0000B800,
                                                    0x00038701, 0x00038800, 0x00136901,
                                                    0x00137200, 0x0019DA01, 0x0019DB00};
-    static constexpr flat_array<6> prop_oids_data{{0x1885, 0x1886, 0x212E, 0x2118, 0x309B, 0x309C}};
-    static constexpr range_array prop_olower_data = {
+    inline constexpr flat_array<6> prop_oids_data{{0x1885, 0x1886, 0x212E, 0x2118, 0x309B, 0x309C}};
+    inline constexpr range_array prop_olower_data = {
         0x00000000, 0x0000AA01, 0x0000AB00, 0x0000BA01, 0x0000BB00, 0x0002B001, 0x0002B900,
         0x0002C001, 0x0002C200, 0x0002E001, 0x0002E500, 0x00034501, 0x00034600, 0x00037A01,
         0x00037B00, 0x001D2C01, 0x001D6B00, 0x001D7801, 0x001D7900, 0x001D9B01, 0x001DC000,
@@ -17343,7 +17343,7 @@ namespace detail::tables {
         0x00218000, 0x0024D001, 0x0024EA00, 0x002C7C01, 0x002C7E00, 0x00A69C01, 0x00A69E00,
         0x00A77001, 0x00A77100, 0x00A7F801, 0x00A7FA00, 0x00AB5C01, 0x00AB6000, 0x01078001,
         0x01078100, 0x01078301, 0x01078600, 0x01078701, 0x0107B100, 0x0107B201, 0x0107BB00};
-    static constexpr bool_trie<32, 893, 96, 3, 21, 2, 13, 241, 107, 80, 5, 16> prop_omath_data{
+    inline constexpr bool_trie<32, 893, 96, 3, 21, 2, 13, 241, 107, 80, 5, 16> prop_omath_data{
         {0x0000000000000000, 0x0000000040000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -17401,10 +17401,10 @@ namespace detail::tables {
          0xffffffffffffffef, 0x7bffffffdfdfe7bf, 0xfffffffffffdfc5f, 0xffffff3fffffffff,
          0xf7fffffff7fffffd, 0xffdfffffffdfffff, 0xffff7fffffff7fff, 0xfffffdfffffffdff,
          0xffffffffffffcff7, 0x0af7fe96ffffffef, 0x5ef7f796aa96ea84, 0x0ffffbee0ffffbff}};
-    static constexpr range_array prop_oupper_data = {0x00000000, 0x00216001, 0x00217000, 0x0024B601,
+    inline constexpr range_array prop_oupper_data = {0x00000000, 0x00216001, 0x00217000, 0x0024B601,
                                                      0x0024D000, 0x01F13001, 0x01F14A00, 0x01F15001,
                                                      0x01F16A00, 0x01F17001, 0x01F18A00};
-    static constexpr bool_trie<32, 890, 96, 6, 15, 0, 0, 0, 0, 0, 0, 0> prop_pat_syn_data{
+    inline constexpr bool_trie<32, 890, 96, 6, 15, 0, 0, 0, 0, 0, 0, 0> prop_pat_syn_data{
         {0xfc00fffe00000000, 0x7800000178000001, 0x88435afe00000000, 0x0080000000800000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -17451,26 +17451,26 @@ namespace detail::tables {
         {},
         {},
         {}};
-    static constexpr flat_array<11> prop_pat_ws_data{
+    inline constexpr flat_array<11> prop_pat_ws_data{
         {0x0020, 0x0085, 0x2028, 0x0009, 0x000A, 0x000B, 0x000C, 0x000D, 0x200E, 0x200F, 0x2029}};
-    static constexpr flat_array<13> prop_pcm_data{{0x0600, 0x0601, 0x0602, 0x0603, 0x0604, 0x0605,
+    inline constexpr flat_array<13> prop_pcm_data{{0x0600, 0x0601, 0x0602, 0x0603, 0x0604, 0x0605,
                                                    0x08E2, 0x110CD, 0x070F, 0x0890, 0x0891, 0x110BD,
                                                    0x06DD}};
-    static constexpr range_array prop_qmark_data = {
+    inline constexpr range_array prop_qmark_data = {
         0x00000000, 0x00002201, 0x00002300, 0x00002701, 0x00002800, 0x0000AB01, 0x0000AC00,
         0x0000BB01, 0x0000BC00, 0x00201801, 0x00202000, 0x00203901, 0x00203B00, 0x002E4201,
         0x002E4300, 0x00300C01, 0x00301000, 0x00301D01, 0x00302000, 0x00FE4101, 0x00FE4500,
         0x00FF0201, 0x00FF0300, 0x00FF0701, 0x00FF0800, 0x00FF6201, 0x00FF6400};
-    static constexpr range_array prop_radical_data = {
+    inline constexpr range_array prop_radical_data = {
         0x00000000, 0x002E8001, 0x002E9A00, 0x002E9B01, 0x002EF400, 0x002F0001, 0x002FD600};
-    static constexpr range_array prop_ri_data = {0x00000000, 0x01F1E601, 0x01F20000};
-    static constexpr flat_array<47> prop_sd_data{
+    inline constexpr range_array prop_ri_data = {0x00000000, 0x01F1E601, 0x01F20000};
+    inline constexpr flat_array<47> prop_sd_data{
         {0x1D48A, 0x1D48B, 0x1D58E, 0x1D58F, 0x1D692, 0x1D693, 0x1D96,  0x1DF1A, 0x029D, 0x1D422,
          0x1D423, 0x1DA4,  0x1D526, 0x1D527, 0x1DA8,  0x1D62A, 0x1D62B, 0x1E2D,  0x012F, 0x02B2,
          0x1D4BE, 0x1D4BF, 0x1D5C2, 0x1D5C3, 0x2148,  0x2149,  0x0249,  0x1ECB,  0x0456, 0x1D456,
          0x0458,  0x1D457, 0x1D55A, 0x1D55B, 0x1D65E, 0x1D65F, 0x1D62,  0x0268,  0x0069, 0x006A,
          0x2071,  0x1D4F2, 0x03F3,  0x1D4F3, 0x1D5F6, 0x1D5F7, 0x2C7C}};
-    static constexpr bool_trie<32, 991, 1, 0, 30, 255, 1, 0, 322, 41, 21, 25> prop_sterm_data{
+    inline constexpr bool_trie<32, 991, 1, 0, 30, 255, 1, 0, 322, 41, 21, 25> prop_sterm_data{
         {0x8000400200000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -17556,7 +17556,7 @@ namespace detail::tables {
          0x000000000000000c, 0x0000000018000000, 0x0180000000000000, 0x0000c00000000000,
          0x0020000000000000, 0x0000000000000010, 0x0000000001000000, 0x0000000080000000,
          0x0000000000000100}};
-    static constexpr bool_trie<32, 991, 1, 0, 34, 255, 1, 0, 413, 14, 21, 33> prop_term_data{
+    inline constexpr bool_trie<32, 991, 1, 0, 34, 255, 1, 0, 413, 14, 21, 33> prop_term_data{
         {0x8c00500200000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
          0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000,
@@ -17648,20 +17648,20 @@ namespace detail::tables {
          0x000200000000000e, 0x0180000000000000, 0x001f000000000000, 0x0000c00000000000,
          0x0020000000000000, 0x0380000000000000, 0x0000000000000010, 0x0000000001800000,
          0x0000000000000780}};
-    static constexpr range_array prop_uideo_data = {
+    inline constexpr range_array prop_uideo_data = {
         0x00000000, 0x00340001, 0x004DC000, 0x004E0001, 0x00A00000, 0x00FA0E01, 0x00FA1000,
         0x00FA1101, 0x00FA1200, 0x00FA1301, 0x00FA1500, 0x00FA1F01, 0x00FA2000, 0x00FA2101,
         0x00FA2200, 0x00FA2301, 0x00FA2500, 0x00FA2701, 0x00FA2A00, 0x02000001, 0x02A6E000,
         0x02A70001, 0x02B73900, 0x02B74001, 0x02B81E00, 0x02B82001, 0x02CEA200, 0x02CEB001,
         0x02EBE100, 0x03000001, 0x03134B00};
-    static constexpr range_array prop_vs_data = {0x00000000, 0x00180B01, 0x00180E00,
+    inline constexpr range_array prop_vs_data = {0x00000000, 0x00180B01, 0x00180E00,
                                                  0x00180F01, 0x00181000, 0x00FE0001,
                                                  0x00FE1000, 0x0E010001, 0x0E01F000};
-    static constexpr range_array prop_wspace_data = {
+    inline constexpr range_array prop_wspace_data = {
         0x00000000, 0x00000901, 0x00000E00, 0x00002001, 0x00002100, 0x00008501, 0x00008600,
         0x0000A001, 0x0000A100, 0x00168001, 0x00168100, 0x00200001, 0x00200B00, 0x00202801,
         0x00202A00, 0x00202F01, 0x00203000, 0x00205F01, 0x00206000, 0x00300001, 0x00300100};
-    static constexpr bool_trie<32, 991, 1, 0, 127, 255, 1, 0, 1407, 1, 0, 134> prop_xidc_data{
+    inline constexpr bool_trie<32, 991, 1, 0, 127, 255, 1, 0, 1407, 1, 0, 134> prop_xidc_data{
         {0x03ff000000000000, 0x07fffffe87fffffe, 0x04a0040000000000, 0xff7fffffff7fffff,
          0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff,
          0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0x0000501f0003ffc3,
@@ -17877,7 +17877,7 @@ namespace detail::tables {
          0x0af7fe96ffffffef, 0x5ef7f796aa96ea84, 0x0ffffbee0ffffbff, 0x03ff000000000000,
          0x00000000ffffffff, 0xffff0003ffffffff, 0x00000001ffffffff, 0x000000003fffffff,
          0x00000000000007ff, 0x0000ffffffffffff}};
-    static constexpr bool_trie<32, 991, 1, 0, 131, 255, 1, 0, 1215, 1, 0, 124> prop_xids_data{
+    inline constexpr bool_trie<32, 991, 1, 0, 131, 255, 1, 0, 1215, 1, 0, 124> prop_xids_data{
         {0x0000000000000000, 0x07fffffe07fffffe, 0x0420040000000000, 0xff7fffffff7fffff,
          0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff,
          0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff, 0x0000501f0003ffc3,
@@ -19995,7 +19995,7 @@ constexpr bool get_binary_prop<binary_prop::zzzz>(char32_t c) {
     return cp_script(c) == script::zzzz;
 }
 namespace tables {
-    static constexpr string_with_idx binary_prop_names[] = {
+    inline constexpr string_with_idx binary_prop_names[] = {
         string_with_idx{"adlam", 86},
         string_with_idx{"adlm", 86},
         string_with_idx{"aghb", 87},
