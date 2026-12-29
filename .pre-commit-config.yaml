@@ -1,0 +1,18 @@
+# Git hooks, run by pre-commit (https://pre-commit.com). Install them once in a clone:
+#
+#   pre-commit install
+#
+# They check each commit against the style of the Linux kernel: the Python that it adds, and its
+# message. The message also has to name the AI model that helped to write it. For a commit that was
+# made without one: SKIP=ai-coauthor git commit.
+default_install_hook_types: [pre-commit, commit-msg]
+repos:
+  - repo: https://github.com/alexios-angel/kernel-style-hooks
+    rev: v1.1.0
+    hooks:
+      - id: kernel-commit-msg
+      - id: kernel-code-style
+  - repo: https://github.com/alexios-angel/ai-coauthor-hook
+    rev: v1.0.0
+    hooks:
+      - id: ai-coauthor
