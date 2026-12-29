@@ -1,0 +1,215 @@
+#ifndef NOTRE__BUILDER__HPP
+#define NOTRE__BUILDER__HPP
+
+#include "pattern.hpp"
+
+// Puts the parts of a pattern together. The parts come from left to right,
+// and groups begin and end around them. A stack of open groups takes the
+// place of recursion, so no pattern can nest too deeply.
+
+namespace notre::detail {
+
+/// Some parts in a row: the numbers of the first and the last one.
+struct row {
+  int first;
+  int last;
+};
+
+inline constexpr row nothing{none, none};
+
+/// A group whose end hasn't come yet.
+struct open_group {
+  part kind; ///< branch when it only groups, as in (?:...)
+  unsigned char traits;
+  unsigned char mode; ///< the mode of what is around it
+  int a;
+  int b;
+  int at;       ///< where it begins in the text
+  int bars;     ///< how many | it has
+  row branches; ///< the branches before the last |
+  row done;     ///< the parts behind that, without the last one
+  row last;     ///< the last part, which a quantifier would repeat
+
+  /// Whether this is a condition that needs a look to decide.
+  constexpr bool waits_for_look() const {
+    return kind == part::test && a == none && b == none &&
+           branches.first == none;
+  }
+};
+
+struct builder : parts {
+  open_group *open;
+  int depth;
+  int looks;          ///< how many of the open groups are looks
+  unsigned char mode; ///< what (?i) and its like have changed
+
+  constexpr open_group &top() { return open[depth - 1]; }
+
+  /// Makes a part and gives its number.
+  constexpr int make(part kind, int a = none, int b = none, int traits = 0) {
+    const int me = count.nodes++;
+    nodes[me] = {kind, static_cast<unsigned char>(traits), mode, a, b, ~me,
+                 ~me};
+    return me;
+  }
+
+  /// Makes a part that has a row inside.
+  constexpr int enclose(row inside, part kind, int a = none, int b = none,
+                        int traits = 0) {
+    const int me = make(kind, a, b, traits);
+    if (inside.first != none) {
+      nodes[me].first = inside.first;
+      nodes[inside.last].next = ~me;
+    }
+    return me;
+  }
+
+  /// Makes one row of two.
+  constexpr row join(row left, row right) {
+    if (left.first == none) {
+      return right;
+    }
+    if (right.first == none) {
+      return left;
+    }
+    nodes[left.last].next = right.first;
+    return {left.first, right.last};
+  }
+
+  /// Adds some parts, of which the next quantifier repeats all.
+  constexpr void add(row parts) {
+    settle();
+    top().last = parts;
+  }
+
+  constexpr void add(int one) { add(row{one, one}); }
+
+  constexpr void add(part kind, int a = none, int b = none, int traits = 0) {
+    add(make(kind, a, b, traits));
+  }
+
+  /// Adds a part that no quantifier can repeat.
+  constexpr void add_fixed(part kind, int a, int b) {
+    add(kind, a, b);
+    settle();
+  }
+
+  constexpr void add_text(char32_t c) { add(part::text, add_unit(c), 1); }
+
+  /// Adds a set of one item, which had no brackets.
+  constexpr void add_bare_set(set_item item) {
+    const bool negative = item.negative;
+    item.negative = false;
+    add_item(item);
+    add(part::one_of, add_set(count.items - 1, negative, true));
+  }
+
+  /// Repeats the last part. Gives false when there is none.
+  constexpr bool repeat(int low, int high, int traits) {
+    const row what = top().last;
+    if (what.first == none) {
+      return false;
+    }
+    const int loop = enclose(what, part::loop, low, high, traits);
+    top().last = {loop, loop};
+    settle();
+    return true;
+  }
+
+  constexpr void begin(part kind, int a = none, int b = none, int traits = 0) {
+    open[depth++] = {kind,    static_cast<unsigned char>(traits),
+                     mode,    a,
+                     b,       0,
+                     0,       nothing,
+                     nothing, nothing};
+    looks += kind == part::look ? 1 : 0;
+    begin_branch();
+  }
+
+  /// Goes on with the next branch of the group.
+  constexpr void next_branch() {
+    end_branch();
+    ++top().bars;
+    begin_branch();
+  }
+
+  /// Ends the group, adds it to the one around it, and gives its number.
+  constexpr int end() {
+    if (top().bars > 0 || top().kind == part::test) {
+      end_branch();
+    }
+    settle();
+    const open_group group = open[--depth];
+    mode = group.mode;
+    looks -= group.kind == part::look ? 1 : 0;
+    row inside = join(group.branches, group.done);
+    if (group.bars > 0 && group.kind != part::test) {
+      const int either = enclose(inside, part::either);
+      inside = {either, either};
+    }
+    if (group.kind == part::branch) {
+      const int empty =
+          inside.first == none ? make(part::text, count.units, 0) : none;
+      add(inside.first == none ? row{empty, empty} : inside);
+      return none;
+    }
+    const int me = enclose(inside, group.kind, group.a, group.b, group.traits);
+    if (group.kind == part::group) {
+      groups[group.a] = me;
+    }
+    if (depth == 0) {
+      return me;
+    }
+    if (group.kind == part::look && top().waits_for_look()) {
+      top().branches = {me, me};
+    } else {
+      add(me);
+    }
+    return me;
+  }
+
+private:
+  /// The last part is complete, because no quantifier has come.
+  constexpr void settle() {
+    open_group &here = top();
+    if (!merge(here.done.last, here.last.first)) {
+      here.done = join(here.done, here.last);
+    }
+    here.last = nothing;
+  }
+
+  /// Makes one text of two, if the second one is the newest part.
+  constexpr bool merge(int left, int right) {
+    if (left == none || right != count.nodes - 1) {
+      return false;
+    }
+    node &before = nodes[left];
+    const node &behind = nodes[right];
+    if (before.kind != part::text || behind.kind != part::text ||
+        before.mode != behind.mode || before.a + before.b != behind.a) {
+      return false;
+    }
+    before.b += behind.b;
+    --count.nodes;
+    return true;
+  }
+
+  /// A branch of a look at what comes before begins with the way back.
+  constexpr void begin_branch() {
+    if (top().kind == part::look && (top().traits & behind) != 0) {
+      add_fixed(part::back, 0, 0);
+    }
+  }
+
+  constexpr void end_branch() {
+    settle();
+    open_group &here = top();
+    const int branch = enclose(here.done, part::branch);
+    here.branches = join(here.branches, {branch, branch});
+    here.done = nothing;
+  }
+};
+
+} // namespace notre::detail
+
+#endif

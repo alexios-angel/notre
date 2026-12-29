@@ -1,0 +1,223 @@
+#ifndef NOTRE__CURSOR__HPP
+#define NOTRE__CURSOR__HPP
+
+#include "pattern.hpp"
+
+#ifndef NOTRE_IN_A_MODULE
+#include <limits>
+#endif
+
+// The small things that the text of a pattern is made of: numbers, names, and
+// the escapes that stand for one character.
+
+namespace notre::detail {
+
+/// A place in the text of a pattern.
+struct cursor {
+  const char32_t *text;
+  int size;
+  int at;
+  int problem;        ///< where the first mistake is, or none
+  const char *reason; ///< what is wrong there
+
+  constexpr bool ended() const { return at >= size; }
+
+  /// The character that is so far ahead, or NUL behind the end.
+  constexpr char32_t peek(int ahead = 0) const {
+    return at + ahead < size ? text[at + ahead] : U'\0';
+  }
+
+  /// Goes behind the next character if it is this one.
+  constexpr bool take(char32_t c) {
+    if (ended() || text[at] != c) {
+      return false;
+    }
+    ++at;
+    return true;
+  }
+
+  /// Notes a mistake, which may be some characters back, and ends the text.
+  constexpr void fail(const char *why, int back = 0) {
+    if (problem == none) {
+      problem = (at < size ? at : size) - back;
+      reason = why;
+    }
+    at = size;
+  }
+
+  /// Goes behind a character that has to come next.
+  constexpr void need(char32_t c, const char *otherwise) {
+    if (!take(c)) {
+      fail(otherwise);
+    }
+  }
+};
+
+/// Reads digits. Gives the largest int for what is too large, and none when
+/// there is no digit.
+constexpr int read_number(cursor &in, int base = 10, int digits = 0x1000000) {
+  constexpr int most = (std::numeric_limits<int>::max)();
+  int value = none;
+  for (; digits > 0; --digits) {
+    const int digit = static_cast<int>(digit_value(in.peek()));
+    if (digit >= base) {
+      break;
+    }
+    if (value == none) {
+      value = 0;
+    }
+    value = value > (most - digit) / base ? most : value * base + digit;
+    ++in.at;
+  }
+  return value;
+}
+
+constexpr void skip_spaces(cursor &in) {
+  while (in.take(U' ') || in.take(U'\t')) {
+  }
+}
+
+/// Goes behind the character that ends a number or a name. As in PCRE2, there
+/// may be spaces before a brace.
+constexpr void need_end(cursor &in, char32_t end) {
+  if (end == U'}') {
+    skip_spaces(in);
+  }
+  in.need(end, "the number or the name has to end here");
+}
+
+/// Reads the number of a character between braces.
+constexpr char32_t read_braced_code(cursor &in, int base) {
+  skip_spaces(in);
+  const int code = read_number(in, base);
+  if (code == none) {
+    in.fail("a digit is missing here");
+  }
+  need_end(in, U'}');
+  return static_cast<char32_t>(code);
+}
+
+/// Reads the number behind \x or \u, which has two or four digits when it has
+/// no braces. As in PCRE2, \x may also have only one.
+constexpr char32_t read_hex_code(cursor &in, char32_t letter) {
+  if (in.take(U'{')) {
+    return read_braced_code(in, 16);
+  }
+  const int digits = letter == U'u' ? 4 : 2;
+  const int begin = in.at;
+  const int code = read_number(in, 16, digits);
+  if (code == none || (letter == U'u' && in.at != begin + digits)) {
+    in.fail("some digits are missing here");
+  }
+  return static_cast<char32_t>(code);
+}
+
+/// Reads the rest of an escape that stands for one character. The letter
+/// behind the backslash has been read.
+constexpr char32_t read_code(cursor &in, char32_t letter) {
+  switch (letter) {
+  case U'a':
+    return 0x07;
+  case U'e':
+    return 0x1B;
+  case U'f':
+    return U'\f';
+  case U'n':
+    return U'\n';
+  case U'r':
+    return U'\r';
+  case U't':
+    return U'\t';
+  case U'c': {
+    const char32_t key = in.peek();
+    if (key < 0x20 || key > 0x7E) {
+      in.fail("\\c needs a printable character behind it");
+    }
+    ++in.at;
+    return (key >= U'a' && key <= U'z' ? key - 0x20 : key) ^ 0x40U;
+  }
+  case U'o':
+    in.need(U'{', "\\o needs a number in braces");
+    return read_braced_code(in, 8);
+  case U'u':
+  case U'x':
+    return read_hex_code(in, letter);
+  default:
+    break;
+  }
+  if (letter >= U'0' && letter <= U'7') {
+    --in.at;
+    return static_cast<char32_t>(read_number(in, 8, 3));
+  }
+  if (is_letter(letter)) {
+    in.fail("there is no such escape", 1);
+  }
+  return letter;
+}
+
+/// Reads a name up to the character that ends it. Gives its first unit.
+constexpr int read_name(cursor &in, parts &out, char32_t end) {
+  const int first = out.count.units;
+  if (is_digit(in.peek())) {
+    in.fail("a name can't begin with a digit");
+  }
+  for (; is_word(in.peek()); ++in.at) {
+    out.add_unit(in.peek());
+  }
+  if (first == out.count.units) {
+    in.fail("a name is missing here");
+  }
+  need_end(in, end);
+  out.add_unit(U'\0');
+  return first;
+}
+
+/// Reads a text in quotes and gives its length. A quote inside is doubled.
+constexpr int read_quoted(cursor &in, parts &out) {
+  const int first = out.count.units;
+  const char32_t quote = in.peek();
+  ++in.at;
+  while (!in.ended() && (in.peek() != quote || in.peek(1) == quote)) {
+    in.take(quote);
+    out.add_unit(in.peek());
+    ++in.at;
+  }
+  const int length = out.count.units - first;
+  if (length == 0) {
+    in.fail("something is missing between the quotes");
+  }
+  in.need(quote, "the second quote is missing");
+  out.add_unit(U'\0');
+  return length;
+}
+
+/// Reads the rest of {n}, {n,}, {n,m} or {,m}. When it is something else, this
+/// gives false and stays behind the brace.
+constexpr bool read_counts(cursor &in, int &low, int &high) {
+  const int begin = in.at;
+  skip_spaces(in);
+  low = read_number(in);
+  high = low;
+  skip_spaces(in);
+  if (in.take(U',')) {
+    skip_spaces(in);
+    high = read_number(in);
+    skip_spaces(in);
+  }
+  if ((low == none && high == none) || !in.take(U'}')) {
+    in.at = begin;
+    return false;
+  }
+  if (low > 0 && high == 0) {
+    high = none; // As in CTRE, {1,0} has no limit.
+  }
+  if (high != none && high < low) {
+    in.fail("the second number is less than the first", 1);
+  }
+  low = low == none ? 0 : low;
+  return true;
+}
+
+} // namespace notre::detail
+
+#endif
