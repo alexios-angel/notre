@@ -94,6 +94,12 @@ public:
     all[caller] = {caller, i, here};
   }
 
+  /// Whether the newest call is one of this group. 0 stands for any group.
+  constexpr bool is_called(int group) const {
+    return all[frame].n != 0 &&
+           (group == 0 || nodes[nodes[all[caller].n].b].a == group);
+  }
+
   /// Whether the end of a group is the end of the newest call.
   constexpr bool ends_call(int group) const {
     return all[frame].n != 0 && nodes[all[caller].n].b == group;

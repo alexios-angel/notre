@@ -44,6 +44,9 @@ CHECK(stays<sequence<notre::select<capture<1, a>, capture<1, b>>,
                      back_reference<1>>>);
 CHECK(stays<
       sequence<capture_with_name<1, name, a>, back_reference_with_name<name>>>);
+CHECK(stays<sequence<a, optional<subroutine_call<0>>, b>>);
+CHECK(stays<condition_call<0, a, sequence<b, subroutine_call<0>>>>);
+CHECK(stays<sequence<capture<1, condition_call<1, a, b>>, subroutine_call<1>>>);
 CHECK(stays<sequence<define_group<capture_with_name<1, name, a>>,
                      subroutine_call_with_name<name>>>);
 CHECK(stays<sequence<optional<capture<1, a>>, condition_capture<1, a, b>>>);
@@ -58,6 +61,7 @@ CHECK(stays<sequence<lookbehind_negative<a, lookahead_positive<b, any>>, a>>);
 CHECK(stays<sequence<assert_subject_begin, assert_line_begin, word_boundary>>);
 CHECK(stays<sequence<assert_subject_end, assert_line_end, not_word_boundary>>);
 CHECK(stays<sequence<assert_subject_end_line, match_point_reset, a>>);
+CHECK(stays<sequence<assert_search_begin, a>>);
 CHECK(stays<sequence<mode_switch<pcre::mode_case_insensitive>, a>>);
 CHECK(stays<sequence<mode_switch<pcre::mode_case_sensitive>, a>>);
 CHECK(stays<sequence<mode_switch<pcre::mode_not_singleline>, any,

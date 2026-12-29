@@ -20,7 +20,8 @@ struct start_finder {
   const part_plan *plans;
   unsigned char mode;
 
-  /// Whether a row of parts matches only where the subject begins.
+  /// Whether a row of parts matches only where the subject or the search
+  /// begins, so that there is only one place to try.
   constexpr bool is_at_begin(int first) const {
     bool found = false;
     for (int i = first; i >= 0 && !found; i = code.nodes[i].next) {
@@ -31,6 +32,7 @@ struct start_finder {
         found = is_each_at_begin(me.first);
       } else {
         found = me.kind == part::subject_begin ||
+                me.kind == part::search_begin ||
                 (me.kind == part::line_begin &&
                  !has_mode(me, mode, lines, no_lines));
       }

@@ -257,10 +257,10 @@ static_assert(notre::match<R"(1?|(11+?)\1+)">("111111111111"));  // 12 isn't
 
 ### Brackets in brackets in brackets
 
-They say that a regex can't do this. `(?1)` stands for the first group once more, also inside of it:
+They say that a regex can't do this. `(?R)` stands for the whole pattern once more, inside of itself:
 
 ```c++
-auto found = notre::search<R"((\((?:[^()]|(?1))*\)))">("f(a, g(b, (c)), d) + h(x)");
+auto found = notre::search<R"(\((?:[^()]|(?R))*\))">("f(a, g(b, (c)), d) + h(x)");
 std::cout << found << "\n"; // (a, g(b, (c)), d)
 ```
 
@@ -448,6 +448,7 @@ notre reads the syntax of Perl and PCRE2. What it can't read is an error, never 
 | `^` `$` | the beginning and the end, or those of a line |
 | `\A` `\z` `\Z` | the beginning, the end, the end or a line end before it |
 | `\b` `\B` | the edge of a word, anywhere else |
+| `\G` | where the search begins, which is behind the match before |
 | `\K` | the match begins here, whatever came before |
 
 | Groups | |
@@ -457,7 +458,9 @@ notre reads the syntax of Perl and PCRE2. What it can't read is an error, never 
 | `(?\|(a)\|(b))` | the groups of each branch have the same numbers |
 | `\1` `\g{1}` `\g{-1}` `\k<name>` `(?P=name)` | the same text again |
 | `(?1)` `(?-1)` `(?&name)` `(?P>name)` `\g<name>` | the same pattern again |
+| `(?R)` `(?0)` | the whole pattern again |
 | `(?(1)yes\|no)` `(?(<name>)yes\|no)` `(?(?=...)yes\|no)` | depends on a group, or on a look |
+| `(?(R)yes\|no)` `(?(R1)yes\|no)` `(?(R&name)yes\|no)` | depends on whether something calls this part |
 | `(?(DEFINE)...)` | groups that are only there to be called |
 
 | Looks | |
@@ -697,9 +700,9 @@ What notre doesn't read is an error while compiling, because the pattern uses
 notre starts with the two options `DOTALL` and `DOLLAR_ENDONLY`, so `.` matches a line end and `$` only the very end.
 In multiline mode both are off, and `MULTILINE` is on. A line ends with `\n`, and with nothing else.
 
-**What notre doesn't read:** `(?R)` and `(?0)`, `(?i:...)`, `(?x)`, two groups with one name after `(?J)`, verbs such as
-`(*SKIP)`, `\Q...\E`, `\R`, `\G`, `\C`, `[[:<:]]`, the conditions `(?(R)...)`, callouts with other quotes than `'` and
-`"`, and letters beyond ASCII in the names of groups. Each of them is an error that says so.
+**What notre doesn't read:** `(?i:...)`, `(?x)`, two groups with one name after `(?J)`, verbs such as `(*SKIP)`,
+`\Q...\E`, `\R`, `\C`, `[[:<:]]`, callouts with other quotes than `'` and `"`, and letters beyond ASCII in the names of
+groups. Each of them is an error that says so.
 
 **What it does otherwise:**
 
@@ -731,9 +734,9 @@ And `a?` gives CTRE's `search_all` the same empty match for ever, where it doesn
 **Fewer surprises.** `[z-a]`, `[^]`, `a{2,1}`, `a{1,0}`, `^*`, `[:digit:]` outside of a set, and two groups with one name
 are errors. CTRE takes them all, and then they match nothing, or something odd.
 
-**More syntax:** calls `(?1)`, conditions `(?(1)a|b)`, `(?(DEFINE)...)`, `\K`, comments, callouts, `(?P<name>...)`,
-`(?'name'...)`, `\k<name>`, `\o{101}`, `\cA`, `{,3}`, `\X`, and characters that need no backslash because
-there is no doubt, as in `[a-]` or `a{`.
+**More syntax:** calls `(?1)` and `(?R)`, conditions `(?(1)a|b)`, `(?(DEFINE)...)`, `(?|...)`, `\K`, `\G`, comments,
+callouts, `(?P<name>...)`, `(?'name'...)`, `\k<name>`, `\o{101}`, `\cA`, `{,3}`, `\X`, and characters that need no
+backslash because there is no doubt, as in `[a-]` or `a{`.
 
 **More help:** messages with the place of a mistake, `valid`, `error_message`, `error_info` and `dump_ast`.
 

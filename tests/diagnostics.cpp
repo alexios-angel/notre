@@ -283,9 +283,24 @@ CHECK_TREE(references, "sequence\n"
                        "    back-reference \\k<n>\n"
                        "    subroutine (?1)\n"
                        "    subroutine (?&n)\n");
+static constexpr ctll::fixed_string recursion = "a(?R)?(?(R)b|c)(?(R1)d)(e)";
+CHECK_TREE(recursion, "sequence\n"
+                      "  character 'a'\n"
+                      "  ? (optional) greedy\n"
+                      "    subroutine (?0)\n"
+                      "  conditional on a call\n"
+                      "    if-matched:\n"
+                      "      character 'b'\n"
+                      "    else:\n"
+                      "      character 'c'\n"
+                      "  conditional on a call of #1\n"
+                      "    if-matched:\n"
+                      "      character 'd'\n"
+                      "  capture #1\n"
+                      "    character 'e'\n");
 static constexpr ctll::fixed_string anchors =
     "\\A(?>a?|b{3})(?!c{1,2})(?<!d|ef)(?<=g)\\b\\B\\K(?C7)(?C'here')\\Z\\z"
-    "(?(DEFINE)(h))";
+    "\\G(?(DEFINE)(h))";
 CHECK_TREE(anchors, "sequence\n"
                     "  anchor \\A (subject begin)\n"
                     "  atomic group (?>...)\n"
@@ -310,6 +325,7 @@ CHECK_TREE(anchors, "sequence\n"
                     "  callout (?C'here')\n"
                     "  anchor \\Z (subject end, before a final newline)\n"
                     "  anchor \\z (subject end)\n"
+                    "  anchor \\G (search begin)\n"
                     "  define (?(DEFINE)...)\n"
                     "    capture #1\n"
                     "      character 'h'\n");

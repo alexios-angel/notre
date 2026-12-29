@@ -158,6 +158,7 @@ CHECK(all<"(?(DEFINE)(a\\K))(?=(?1))a?">("aa") == "[][]");
 CHECK(all<"(?(DEFINE)(a\\K))(?=(?1))">("a") == "");
 CHECK(all<"(?<=a)">("aba") == "[][]");
 CHECK(all<"^a|b">("aab") == "[a][b]");
+CHECK(all<"\\G\\d">("12a3") == "[1][2]");
 CHECK(all<"x">("ab") == "");
 
 // The pieces between these matches, as in Python.

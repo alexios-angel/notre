@@ -73,6 +73,7 @@ constexpr bool is_about_place(part kind) {
   case part::word_edge:
   case part::subject_begin:
   case part::subject_end:
+  case part::search_begin:
   case part::last_line_end:
   case part::line_begin:
   case part::line_end:
@@ -307,10 +308,11 @@ struct builder : parts {
     for (int i = 0; i < reference_count; ++i) {
       node &who = nodes[references[i].node];
       if (who.b != none) {
-        who.a = find_name(who.b).number;
-        who.traits |= by_name;
+        resolve_name(who);
       }
-      if (!has_group(who.a)) {
+      const bool may_be_all =
+          who.kind == part::call || (who.traits & in_call) != 0;
+      if (!has_group(who.a) && !(may_be_all && who.a == 0)) {
         return i;
       }
       who.b = groups[who.a];
@@ -360,6 +362,17 @@ private:
     if (one.off != 0) { // The parts that come next have to know it, too.
       const int letter = static_cast<int>(one.letter);
       add_fixed(part::mode, on ? letter : -letter, none);
+    }
+  }
+
+  /// Finds the number of the group that a part names. (?(R1)...) asks for a
+  /// group with the name R1 first, and only then for a call of group 1.
+  constexpr void resolve_name(node &who) {
+    const int number = find_name(who.b).number;
+    const bool may_be_call = who.traits == in_call;
+    if (!may_be_call || number != 0) {
+      who.a = number != 0 ? number : no_group;
+      who.traits = may_be_call ? by_name : who.traits | by_name;
     }
   }
 

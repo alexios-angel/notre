@@ -94,6 +94,8 @@ struct simple_parts : scanner<Text> {
       return at.here == text.begin;
     } else if constexpr (me.kind == part::subject_end) {
       return at.here == text.end;
+    } else if constexpr (me.kind == part::search_begin) {
+      return at.here == text.from;
     } else if constexpr (me.kind == part::last_line_end) {
       return this->is_at_last_line_end(at.here);
     } else if constexpr (me.kind == part::line_begin) {

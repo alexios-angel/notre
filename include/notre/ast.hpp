@@ -17,6 +17,7 @@ namespace notre::detail {
 struct plain_types : says<part::dot, any>,
                      says<part::subject_begin, assert_subject_begin>,
                      says<part::subject_end, assert_subject_end>,
+                     says<part::search_begin, assert_search_begin>,
                      says<part::last_line_end, assert_subject_end_line>,
                      says<part::line_begin, assert_line_begin>,
                      says<part::line_end, assert_line_end>,
@@ -246,7 +247,9 @@ template <const auto &P, int I, bool Back> constexpr auto make_test() {
   } else {
     using yes = made_type<P, me.first, Back>;
     using no = decltype(branch_type<P, P.nodes[me.first].next, Back>());
-    if constexpr ((me.traits & by_name) != 0) {
+    if constexpr ((me.traits & in_call) != 0) {
+      return condition_call<static_cast<size_t>(me.a), yes, no>{};
+    } else if constexpr ((me.traits & by_name) != 0) {
       return condition_capture_with_name<group_name<P, me.b>, yes, no>{};
     } else {
       return condition_capture<static_cast<size_t>(me.a), yes, no>{};
@@ -400,6 +403,11 @@ constexpr void add_type(builder &out, callout_named<id<Cs...>>) {
 template <size_t Number, typename Yes, typename No>
 constexpr void add_type(builder &out, condition_capture<Number, Yes, No>) {
   out.begin(part::test, static_cast<int>(Number));
+  add_branches(out, Yes(), No());
+}
+template <size_t Number, typename Yes, typename No>
+constexpr void add_type(builder &out, condition_call<Number, Yes, No>) {
+  out.begin(part::test, static_cast<int>(Number), none, in_call);
   add_branches(out, Yes(), No());
 }
 template <typename Name, typename Yes, typename No>

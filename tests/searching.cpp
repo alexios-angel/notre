@@ -119,6 +119,9 @@ CHECK_RUNNING(is_like_machine<"(?:^a|\\b\\Ab)b*">("ab"));
 CHECK_RUNNING(is_like_machine<"(?:^a|c)b*">("abc"));
 CHECK_RUNNING(is_like_machine<"(?:c|^a)b*">("abc"));
 CHECK_RUNNING(is_like_machine<"b?^ab*">("ab"));
+CHECK_RUNNING(is_like_machine<"\\Gab?">("ab"));
+CHECK_RUNNING(is_like_machine<"(?:\\G|c)ab?">("abc"));
+CHECK_RUNNING(is_like_machine<"b(?!\\G)a|\\Ga">("ab"));
 
 // in texts that aren't bytes
 CHECK_RUNNING(notre::search<"Twain">(u"Mark Twain"));

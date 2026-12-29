@@ -88,6 +88,10 @@ template <size_t Index, typename Yes, typename No> struct condition_capture {};
 template <typename Name, typename Yes, typename No>
 struct condition_capture_with_name {};
 
+/// Yes while a group is being called, and else No: (?(R1)yes|no). With the
+/// number 0 it is about all groups: (?(R)yes|no)
+template <size_t Index, typename Yes, typename No> struct condition_call {};
+
 /// Groups that are only there to be called: (?(DEFINE)x)
 template <typename... Content> struct define_group {};
 
@@ -120,6 +124,8 @@ struct assert_subject_begin {};
 struct assert_subject_end {};
 /// The end of the subject, or the line end that is its last character: \Z
 struct assert_subject_end_line {};
+/// Where the search begins, which may be behind the match before: \G
+struct assert_search_begin {};
 /// The begin of the subject, or of a line with multiline: ^
 struct assert_line_begin {};
 /// The end of the subject, or of a line with multiline: $

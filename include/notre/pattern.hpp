@@ -25,11 +25,13 @@ enum class part : unsigned char {
                  ///< or they are those of \w when a is none
   subject_begin, ///< \A
   subject_end,   ///< \z
+  search_begin,  ///< \G
   last_line_end, ///< \Z
   line_begin,    ///< ^
   line_end,      ///< $
   again,         ///< what group a has matched
-  call,          ///< matches like group a, which is part b
+  call,          ///< matches like group a, which is part b. The whole pattern
+                 ///< is group 0
   test,          ///< the first branch if group a is set. When a is none, a look
                  ///< before the branches decides
   define,        ///< groups that are there only to be called
@@ -48,7 +50,9 @@ enum trait : unsigned char {
   behind = 8,     ///< a look at what comes before
   simple = 16,    ///< a loop over one part that is always one character
   filled = 32,    ///< a loop that takes no empty round, as CTRE's types want it
-  by_name = 64    ///< the pattern names the group, and not its number
+  by_name = 64,   ///< the pattern names the group, and not its number
+  in_call = 128   ///< a test asks whether group a is being called, or with 0
+                  ///< whether any group is
 };
 
 /// What the pattern says about how to match a part. The options of the call

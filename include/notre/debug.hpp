@@ -30,6 +30,7 @@ constexpr std::string_view label_of(part kind) {
       {part::atomic, "atomic group (?>...)"},
       {part::subject_begin, "anchor \\A (subject begin)"},
       {part::subject_end, "anchor \\z (subject end)"},
+      {part::search_begin, "anchor \\G (search begin)"},
       {part::last_line_end, "anchor \\Z (subject end, before a final newline)"},
       {part::line_begin, "anchor ^ (line begin)"},
       {part::line_end, "anchor $ (line end)"},
@@ -293,6 +294,10 @@ private:
     }
     if (me.a == none) {
       return out.put("conditional on a look");
+    }
+    if ((me.traits & in_call) != 0) {
+      return me.a == 0 ? out.put("conditional on a call")
+                       : out.put_all("conditional on a call of #", me.a);
     }
     return is_named ? put_name("conditional on capture <", name, ">")
                     : out.put_all("conditional on capture #", me.a);

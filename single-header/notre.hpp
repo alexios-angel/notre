@@ -783,11 +783,13 @@ enum class part : unsigned char {
                  ///< or they are those of \w when a is none
   subject_begin, ///< \A
   subject_end,   ///< \z
+  search_begin,  ///< \G
   last_line_end, ///< \Z
   line_begin,    ///< ^
   line_end,      ///< $
   again,         ///< what group a has matched
-  call,          ///< matches like group a, which is part b
+  call,          ///< matches like group a, which is part b. The whole pattern
+                 ///< is group 0
   test,          ///< the first branch if group a is set. When a is none, a look
                  ///< before the branches decides
   define,        ///< groups that are there only to be called
@@ -806,7 +808,9 @@ enum trait : unsigned char {
   behind = 8,     ///< a look at what comes before
   simple = 16,    ///< a loop over one part that is always one character
   filled = 32,    ///< a loop that takes no empty round, as CTRE's types want it
-  by_name = 64    ///< the pattern names the group, and not its number
+  by_name = 64,   ///< the pattern names the group, and not its number
+  in_call = 128   ///< a test asks whether group a is being called, or with 0
+                  ///< whether any group is
 };
 
 /// What the pattern says about how to match a part. The options of the call
@@ -1176,6 +1180,10 @@ template <size_t Index, typename Yes, typename No> struct condition_capture {};
 template <typename Name, typename Yes, typename No>
 struct condition_capture_with_name {};
 
+/// Yes while a group is being called, and else No: (?(R1)yes|no). With the
+/// number 0 it is about all groups: (?(R)yes|no)
+template <size_t Index, typename Yes, typename No> struct condition_call {};
+
 /// Groups that are only there to be called: (?(DEFINE)x)
 template <typename... Content> struct define_group {};
 
@@ -1208,6 +1216,8 @@ struct assert_subject_begin {};
 struct assert_subject_end {};
 /// The end of the subject, or the line end that is its last character: \Z
 struct assert_subject_end_line {};
+/// Where the search begins, which may be behind the match before: \G
+struct assert_search_begin {};
 /// The begin of the subject, or of a line with multiline: ^
 struct assert_line_begin {};
 /// The end of the subject, or of a line with multiline: $
@@ -1652,6 +1662,7 @@ constexpr bool is_about_place(part kind) {
   case part::word_edge:
   case part::subject_begin:
   case part::subject_end:
+  case part::search_begin:
   case part::last_line_end:
   case part::line_begin:
   case part::line_end:
@@ -1886,10 +1897,11 @@ struct builder : parts {
     for (int i = 0; i < reference_count; ++i) {
       node &who = nodes[references[i].node];
       if (who.b != none) {
-        who.a = find_name(who.b).number;
-        who.traits |= by_name;
+        resolve_name(who);
       }
-      if (!has_group(who.a)) {
+      const bool may_be_all =
+          who.kind == part::call || (who.traits & in_call) != 0;
+      if (!has_group(who.a) && !(may_be_all && who.a == 0)) {
         return i;
       }
       who.b = groups[who.a];
@@ -1939,6 +1951,17 @@ private:
     if (one.off != 0) { // The parts that come next have to know it, too.
       const int letter = static_cast<int>(one.letter);
       add_fixed(part::mode, on ? letter : -letter, none);
+    }
+  }
+
+  /// Finds the number of the group that a part names. (?(R1)...) asks for a
+  /// group with the name R1 first, and only then for a call of group 1.
+  constexpr void resolve_name(node &who) {
+    const int number = find_name(who.b).number;
+    const bool may_be_call = who.traits == in_call;
+    if (!may_be_call || number != 0) {
+      who.a = number != 0 ? number : no_group;
+      who.traits = may_be_call ? by_name : who.traits | by_name;
     }
   }
 
@@ -3388,7 +3411,8 @@ protected:
     ++in.at;
     const int distance = read_number(in);
     const int here = out.newest;
-    if (distance == 0 || distance >= no_group - here) {
+    if (distance == 0 ||
+        distance > (sign == U'+' ? no_group - 1 - here : here)) {
       return no_group;
     }
     return sign == U'+' ? here + distance : here + 1 - distance;
@@ -3468,6 +3492,9 @@ protected:
       return read_python();
     case U'&':
       return refer(part::call, none, read_name(in, out, U')'));
+    case U'R':
+      in.need(U')', "(?R has to end here");
+      return refer(part::call, 0, none);
     case U'(':
       return read_condition();
     case U'C':
@@ -3592,18 +3619,25 @@ protected:
       in.need(U')', "the condition has to end here");
       return begin_test(none, name);
     }
+    if (in.take_word("R&")) {
+      return begin_test(none, read_name(in, out, U')'), in_call | by_name);
+    }
+    cursor call = in;
     const int name = read_name(in, out, U')');
     if (is_same_name(out.units + name, U"DEFINE")) {
       return out.begin(part::define);
     }
-    if (out.units[name] == U'R' && !is_letter(out.units[name + 1])) {
-      return in.fail("notre can't ask whether this is a recursion", 1);
+    if (call.take(U'R')) {
+      const int called = read_number(call);
+      if (call.take(U')')) {
+        return begin_test(called == none ? 0 : called, name, in_call);
+      }
     }
     begin_test(none, name);
   }
 
-  constexpr void begin_test(int number, int name) {
-    out.begin(part::test, number, name);
+  constexpr void begin_test(int number, int name, int traits = 0) {
+    out.begin(part::test, number, name, traits);
     out.top().at = began;
   }
 };
@@ -4080,6 +4114,8 @@ private:
       return out.add(part::subject_end);
     case U'Z':
       return out.add(part::last_line_end);
+    case U'G':
+      return out.add(part::search_begin);
     case U'b':
       return out.add(part::word_edge);
     case U'B':
@@ -4226,6 +4262,7 @@ namespace notre::detail {
 struct plain_types : says<part::dot, any>,
                      says<part::subject_begin, assert_subject_begin>,
                      says<part::subject_end, assert_subject_end>,
+                     says<part::search_begin, assert_search_begin>,
                      says<part::last_line_end, assert_subject_end_line>,
                      says<part::line_begin, assert_line_begin>,
                      says<part::line_end, assert_line_end>,
@@ -4455,7 +4492,9 @@ template <const auto &P, int I, bool Back> constexpr auto make_test() {
   } else {
     using yes = made_type<P, me.first, Back>;
     using no = decltype(branch_type<P, P.nodes[me.first].next, Back>());
-    if constexpr ((me.traits & by_name) != 0) {
+    if constexpr ((me.traits & in_call) != 0) {
+      return condition_call<static_cast<size_t>(me.a), yes, no>{};
+    } else if constexpr ((me.traits & by_name) != 0) {
       return condition_capture_with_name<group_name<P, me.b>, yes, no>{};
     } else {
       return condition_capture<static_cast<size_t>(me.a), yes, no>{};
@@ -4609,6 +4648,11 @@ constexpr void add_type(builder &out, callout_named<id<Cs...>>) {
 template <size_t Number, typename Yes, typename No>
 constexpr void add_type(builder &out, condition_capture<Number, Yes, No>) {
   out.begin(part::test, static_cast<int>(Number));
+  add_branches(out, Yes(), No());
+}
+template <size_t Number, typename Yes, typename No>
+constexpr void add_type(builder &out, condition_call<Number, Yes, No>) {
+  out.begin(part::test, static_cast<int>(Number), none, in_call);
   add_branches(out, Yes(), No());
 }
 template <typename Name, typename Yes, typename No>
@@ -5067,6 +5111,7 @@ constexpr std::string_view label_of(part kind) {
       {part::atomic, "atomic group (?>...)"},
       {part::subject_begin, "anchor \\A (subject begin)"},
       {part::subject_end, "anchor \\z (subject end)"},
+      {part::search_begin, "anchor \\G (search begin)"},
       {part::last_line_end, "anchor \\Z (subject end, before a final newline)"},
       {part::line_begin, "anchor ^ (line begin)"},
       {part::line_end, "anchor $ (line end)"},
@@ -5330,6 +5375,10 @@ private:
     }
     if (me.a == none) {
       return out.put("conditional on a look");
+    }
+    if ((me.traits & in_call) != 0) {
+      return me.a == 0 ? out.put("conditional on a call")
+                       : out.put_all("conditional on a call of #", me.a);
     }
     return is_named ? put_name("conditional on capture <", name, ">")
                     : out.put_all("conditional on capture #", me.a);
@@ -6362,6 +6411,12 @@ public:
     all[caller] = {caller, i, here};
   }
 
+  /// Whether the newest call is one of this group. 0 stands for any group.
+  constexpr bool is_called(int group) const {
+    return all[frame].n != 0 &&
+           (group == 0 || nodes[nodes[all[caller].n].b].a == group);
+  }
+
   /// Whether the end of a group is the end of the newest call.
   constexpr bool ends_call(int group) const {
     return all[frame].n != 0 && nodes[all[caller].n].b == group;
@@ -6793,8 +6848,10 @@ private:
   }
 
   constexpr int enter_test(const node &me) const {
-    return me.a == none || regs.group(me.a).is_set != 0 ? me.first
-                                                        : nodes[me.first].next;
+    const bool holds = (me.traits & in_call) != 0
+                           ? regs.is_called(me.a)
+                           : me.a == none || regs.group(me.a).is_set != 0;
+    return holds ? me.first : nodes[me.first].next;
   }
 
   /// Goes back as far as the content of a look at what comes before is long.
@@ -6844,6 +6901,8 @@ private:
       return here == text.begin;
     case part::subject_end:
       return here == text.end;
+    case part::search_begin:
+      return here == text.from;
     case part::last_line_end:
       return this->is_last_line_end();
     case part::line_begin:
@@ -9135,6 +9194,8 @@ struct simple_parts : scanner<Text> {
       return at.here == text.begin;
     } else if constexpr (me.kind == part::subject_end) {
       return at.here == text.end;
+    } else if constexpr (me.kind == part::search_begin) {
+      return at.here == text.from;
     } else if constexpr (me.kind == part::last_line_end) {
       return this->is_at_last_line_end(at.here);
     } else if constexpr (me.kind == part::line_begin) {
@@ -10083,7 +10144,8 @@ struct start_finder {
   const part_plan *plans;
   unsigned char mode;
 
-  /// Whether a row of parts matches only where the subject begins.
+  /// Whether a row of parts matches only where the subject or the search
+  /// begins, so that there is only one place to try.
   constexpr bool is_at_begin(int first) const {
     bool found = false;
     for (int i = first; i >= 0 && !found; i = code.nodes[i].next) {
@@ -10094,6 +10156,7 @@ struct start_finder {
         found = is_each_at_begin(me.first);
       } else {
         found = me.kind == part::subject_begin ||
+                me.kind == part::search_begin ||
                 (me.kind == part::line_begin &&
                  !has_mode(me, mode, lines, no_lines));
       }

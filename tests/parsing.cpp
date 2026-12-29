@@ -200,7 +200,7 @@ CHECK(NOTRE_TEST("\\g<name>"));
 CHECK(NOTRE_TEST("\\g'name'"));
 CHECK(NOTRE_TEST("\\g<1>"));
 CHECK(NOTRE_TEST("\\g'1'"));
-CHECK(!NOTRE_TEST("(?R)"));     // whole-pattern recursion is not supported
+CHECK(NOTRE_TEST("(?R)"));
 CHECK(!NOTRE_TEST("(?&)"));     // missing name
 CHECK(!NOTRE_TEST("\\g<name")); // unterminated
 CHECK(!NOTRE_TEST("\\g<>"));    // empty
@@ -218,7 +218,7 @@ template <ctll::fixed_string input> constexpr bool syntax_test() {
 #define NOTRE_SYNTAX(pattern) syntax_test<pattern>()
 #endif
 
-CHECK(!NOTRE_SYNTAX("(?0)"));     // recursion of the whole pattern
+CHECK(NOTRE_SYNTAX("(?0)"));      // recursion of the whole pattern
 CHECK(!NOTRE_SYNTAX("(?-1)"));    // no group defined before the call
 CHECK(!NOTRE_SYNTAX("(a)(?-2)")); // reaches before the first group
 CHECK(NOTRE_SYNTAX("(a)(?-1)"));
@@ -251,8 +251,9 @@ CHECK(!NOTRE_TEST("(?(1)a|b"));    // unterminated
 CHECK(!NOTRE_SYNTAX("(?(0)a)"));        // no group zero
 CHECK(!NOTRE_SYNTAX("(?(2)a)"));        // group must already exist
 CHECK(!NOTRE_SYNTAX("(?(-1)a)"));       // nothing behind
-CHECK(!NOTRE_SYNTAX("(?(R)a|b)"));      // recursion condition unsupported
+CHECK(!NOTRE_SYNTAX("(?(R1)a|b)"));     // no such group
 CHECK(!NOTRE_SYNTAX("(?(DEFINE)a|b)")); // DEFINE cannot have an alternative
+CHECK(NOTRE_SYNTAX("(?(R)a|b)"));
 CHECK(NOTRE_SYNTAX("(a)(?(1)b|c)"));
 CHECK(NOTRE_SYNTAX("(a)(?(+1)x)(b)"));
 

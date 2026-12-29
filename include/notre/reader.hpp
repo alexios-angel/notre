@@ -156,6 +156,8 @@ private:
       return out.add(part::subject_end);
     case U'Z':
       return out.add(part::last_line_end);
+    case U'G':
+      return out.add(part::search_begin);
     case U'b':
       return out.add(part::word_edge);
     case U'B':

@@ -156,6 +156,31 @@ CHECK(look_for(U"\\b(?:(a|b)(?1)?)+", "abab") == "0,4 2,3");
 CHECK(look_for(U"^((.)(?1)\\2|.?)$", "abcba") == "0,5 0,5 0,1");
 CHECK(look_for(U"(a(?1)?b)", "aabb") == "0,4 0,4");
 
+// or the whole pattern does
+CHECK(look_for(U"a(?R)?b", "aab") == "1,3");
+CHECK(look_for(U"\\w(?0)*\\w", "abc") == "0,2");
+CHECK(look_for(U"a\\g<0>?b", "aabb") == "0,4");
+CHECK(look_for(U"a\\K.(?R)*", "abcabc") == "1,2");
+CHECK(look_for(U"\\((?:[^()]|(?R))*\\)", "((a)") == "1,4");
+CHECK(look_for(U"(?:(.)(?R)\\1|.)", "abcba") == "0,5 0,1");
+CHECK(look_for(U"(a)|b(?R)c", "bbacc") == "0,5 -");
+CHECK(look_for(U"x(?:a|ab)(?:(?R)c)?", "xaxabc") == "0,6");
+CHECK(look_for(U"(?:a(?R)?b)(?i)", "aAbB") == "");
+
+// a condition can ask whether a group is being called, or any
+CHECK(look_for(U"(?(R)a|b(?R)?c)", "bbacc") == "1,4");
+CHECK(look_for(U"(?(R)a+|(?R)b)", "aaaabcde") == "0,5");
+CHECK(look_for(U"((?(R1)a+|(?1)b))", "aaaabcde") == "0,5 0,5");
+CHECK(look_for(U"(a(?2))((?(R1)c|d))", "add") == "0,3 0,2 2,3");
+CHECK(look_for(U"(a(?2))((?(R2)c|d))", "acd") == "0,3 0,2 2,3");
+CHECK(look_for(U"(?<n>a(?(R&n)x|(?&n))b)", "aaxbb") == "0,5 0,5");
+CHECK(look_for(U"(?(DEFINE)(?<x>(?(R&x)a|b)))(?&x)", "ba") == "1,2 -");
+CHECK(look_for(U"(?=(?(R)a|(?R)ab))", "aab") == "1,1");
+
+// but first it looks for a group with such a name
+CHECK(look_for(U"(?<R>a)?(?(R)b|c)", "ac") == "1,2 -");
+CHECK(look_for(U"(?(R1)b|c)(?<R1>a)?", "ca") == "0,2 1,2");
+
 // the begin of the match can move
 CHECK(look_for(U"a\\Kb", "ab") == "1,2");
 CHECK(look_for(U"(a\\K|b)+", "aab") == "2,3 2,3");
@@ -227,6 +252,12 @@ CHECK(look_for(U"\\b|a", "a", not_empty) == "0,1");
 CHECK(look_for(U"^b", "ab", {}, true, 1) == "");
 CHECK(look_for(U"\\bb", "ab", {}, true, 1) == "");
 CHECK(look_for(U"(?<=a)b", "ab", {}, true, 1) == "1,2");
+CHECK(look_for(U"\\Gb", "ab", {}, true, 1) == "1,2");
+CHECK(look_for(U"\\Gb", "ab") == "");
+CHECK(look_for(U"(?<=a)\\Gb", "ab") == "");
+CHECK(look_for(U"(?:\\G|,)\\d", "a,2") == "1,3");
+CHECK(look_for(U"(\\Ga|b)+", "aab") == "0,1 0,1");
+CHECK(look_for(U"(?!\\G)a", "aa") == "1,2");
 CHECK(look_for(U"A", "a", {folds, false, false}) == "0,1");
 CHECK(look_for(U"^.*$", "a\nb", {lines | dot_line, false, false}) == "0,1");
 
@@ -234,6 +265,8 @@ CHECK(look_for(U"^.*$", "a\nb", {lines | dot_line, false, false}) == "0,1");
 // call fails; PCRE2 gives up with an error
 CHECK(look_for(U"^(a|(?1)b)$", "ab") == "0,2 0,2");
 CHECK(look_for(U"((?1)a|b)", "ba") == "0,2 0,2");
+CHECK(look_for(U"(?R)a|b", "ba") == "0,2");
+CHECK(look_for(U"(?R)", "a") == "");
 CHECK(look_for(U"^((?1)a|b)$", "baa") == "");
 CHECK(look_for(U"^(?(DEFINE)(a|(?2)b)((?1)c))(?1)$", "acb") == "");
 

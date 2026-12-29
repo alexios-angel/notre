@@ -34,7 +34,8 @@ protected:
     ++in.at;
     const int distance = read_number(in);
     const int here = out.newest;
-    if (distance == 0 || distance >= no_group - here) {
+    if (distance == 0 ||
+        distance > (sign == U'+' ? no_group - 1 - here : here)) {
       return no_group;
     }
     return sign == U'+' ? here + distance : here + 1 - distance;
@@ -114,6 +115,9 @@ protected:
       return read_python();
     case U'&':
       return refer(part::call, none, read_name(in, out, U')'));
+    case U'R':
+      in.need(U')', "(?R has to end here");
+      return refer(part::call, 0, none);
     case U'(':
       return read_condition();
     case U'C':
@@ -238,18 +242,25 @@ protected:
       in.need(U')', "the condition has to end here");
       return begin_test(none, name);
     }
+    if (in.take_word("R&")) {
+      return begin_test(none, read_name(in, out, U')'), in_call | by_name);
+    }
+    cursor call = in;
     const int name = read_name(in, out, U')');
     if (is_same_name(out.units + name, U"DEFINE")) {
       return out.begin(part::define);
     }
-    if (out.units[name] == U'R' && !is_letter(out.units[name + 1])) {
-      return in.fail("notre can't ask whether this is a recursion", 1);
+    if (call.take(U'R')) {
+      const int called = read_number(call);
+      if (call.take(U')')) {
+        return begin_test(called == none ? 0 : called, name, in_call);
+      }
     }
     begin_test(none, name);
   }
 
-  constexpr void begin_test(int number, int name) {
-    out.begin(part::test, number, name);
+  constexpr void begin_test(int number, int name, int traits = 0) {
+    out.begin(part::test, number, name, traits);
     out.top().at = began;
   }
 };

@@ -390,8 +390,10 @@ private:
   }
 
   constexpr int enter_test(const node &me) const {
-    return me.a == none || regs.group(me.a).is_set != 0 ? me.first
-                                                        : nodes[me.first].next;
+    const bool holds = (me.traits & in_call) != 0
+                           ? regs.is_called(me.a)
+                           : me.a == none || regs.group(me.a).is_set != 0;
+    return holds ? me.first : nodes[me.first].next;
   }
 
   /// Goes back as far as the content of a look at what comes before is long.
@@ -441,6 +443,8 @@ private:
       return here == text.begin;
     case part::subject_end:
       return here == text.end;
+    case part::search_begin:
+      return here == text.from;
     case part::last_line_end:
       return this->is_last_line_end();
     case part::line_begin:
