@@ -57,9 +57,11 @@ struct route {
 
   /// How many characters to look for before a step, so that the parts from
   /// there on don't have to do it one by one. They reach up to the first one
-  /// that can take more or fewer. The step before may have looked already.
-  constexpr int room_for(int first, int steps_before) const {
-    if (steps_before > 0 && is_fixed(go_to(first, steps_before - 1))) {
+  /// that can take more or fewer. The step before may have looked already, or
+  /// somebody else.
+  constexpr int room_for(int first, int steps_before, bool has_room) const {
+    if (has_room ||
+        (steps_before > 0 && is_fixed(go_to(first, steps_before - 1)))) {
       return 0;
     }
     length room = no_length;

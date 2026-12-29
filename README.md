@@ -776,8 +776,8 @@ flowchart LR
 4. The **matcher** (`compiled.hpp`) makes code of it: a few functions that are templates over the number of a node,
    which the compiler inlines into each other.
 5. The **finder** (`needles.hpp`, `finder.hpp`) knows which characters every match has to have, and which of them are
-   rare in texts. For `[a-z]shing` it looks for a g four places behind an s, at 16 places at once, and the matcher only
-   sees what is left.
+   rare in texts. For `[a-z]shing` it looks for a g four places behind an s, at 16 places at once or at 32 with
+   `-mavx2`, and the matcher only sees what is left.
 6. CTRE's **types** (`ast.hpp`) are made only when somebody asks for them.
 
 Where a wrong answer would be possible, notre takes the slower way. That is why some loops go to the machine at run

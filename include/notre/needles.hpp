@@ -25,7 +25,13 @@ constexpr int frequency_of(char32_t c) {
   if (c >= U'a' && c <= U'z') {
     return letters[c - U'a'];
   }
-  return c == U' ' ? 170 : c == U'\n' ? 20 : c > U' ' && c < 127 ? 4 : 1;
+  if (c == U' ') {
+    return 170;
+  }
+  if (c == U'\n') {
+    return 20;
+  }
+  return c > U' ' && c < 127 ? 4 : 1;
 }
 
 struct frequencies {
@@ -83,24 +89,28 @@ constexpr byte_range cover(const byte_set &set) {
 
 // Needles
 
-/// One character of a needle: a byte that is in a range.
-struct needle_test {
-  byte_range range;
-  unsigned char offset; ///< from where the needle begins
-};
-
 inline constexpr int most_needles = 8;
-inline constexpr int most_tests = 3;
+inline constexpr int most_tests = 4;
+
+/// What a match can have before a needle.
+struct needle_front {
+  length size;   ///< of all but the loop
+  byte_set head; ///< the characters that can be in that
+  int loop; ///< the part right before the needle, if that repeats a character
+};
 
 /// The needles of a pattern, or none when it is as good to try all places.
+/// Each one has a few characters, and all have them at the same places.
 struct needle_plan {
-  needle_test tests[most_needles][most_tests];
-  int count;     ///< how many needles there are
-  int size;      ///< how many tests each of them has
-  length before; ///< how much of a match comes before them
-  byte_set head; ///< the characters that can be there
-  int cost;      ///< for 16 places, in thousandths of a step
+  byte_range tests[most_needles][most_tests];
+  unsigned char offsets[most_tests]; ///< from where a needle begins
+  int count;                         ///< how many needles there are
+  int size;                          ///< how many tests each of them has
+  needle_front front;
+  int cost; ///< for 16 places, in thousandths of a step
 };
+
+inline constexpr needle_plan no_needles{{}, {}, 0, 0, {no_length, {}, none}, 0};
 
 /// Follows one way through a pattern, as long as each character has its place.
 struct tracer {
@@ -188,6 +198,94 @@ private:
   }
 };
 
+/// The characters that come next for each way through a pattern.
+struct all_ways {
+  byte_range at[most_needles][16]{};
+  int chances[most_needles][16]{}; ///< that a place has them, in a million
+  int count = 1;
+  int length = 16; ///< as far as all ways have some
+
+  constexpr void add(int way, const tracer &one) {
+    for (int i = 0; i < one.length; ++i) {
+      at[way][i] = one.at[i];
+      chances[way][i] = one.chances[i];
+    }
+    count = one.choices > count ? one.choices : count;
+    length = one.length < length ? one.length : length;
+  }
+};
+
+/// Chooses at which places the needles have their tests.
+struct test_chooser {
+  const all_ways &all;
+  needle_plan plan = no_needles;
+  int hits[most_needles]{}; ///< of each needle so far, in a million places
+
+  /// Takes the places where the characters are the rarest, as long as one more
+  /// is worth its time. A test takes about one step for 16 places. A place
+  /// where all tests of a needle are right, but no match begins, takes about
+  /// 30, and texts may have more of them than English ones.
+  constexpr needle_plan choose() {
+    plan.cost = 1000000000;
+    while (plan.size < most_tests && plan.size < all.length) {
+      const int place = find_rarest();
+      const int cost = (1000 * (plan.size + 1) * all.count) +
+                       (count_hits(place) / 1000 * 16 * 60);
+      if (cost >= plan.cost) {
+        break;
+      }
+      plan.cost = cost;
+      add(place);
+    }
+    return plan;
+  }
+
+private:
+  constexpr void add(int place) {
+    for (int way = 0; way < all.count; ++way) {
+      hits[way] = count_hits(way, place);
+      plan.tests[way][plan.size] = all.at[way][place];
+    }
+    plan.offsets[plan.size++] = static_cast<unsigned char>(place);
+    plan.count = all.count;
+  }
+
+  constexpr int find_rarest() const {
+    int best = 0;
+    int least = 1000000000;
+    for (int place = 0; place < all.length; ++place) {
+      bool is_new = true;
+      for (int i = 0; i < plan.size; ++i) {
+        is_new = is_new && plan.offsets[i] != place;
+      }
+      const int sum = is_new ? count_hits(place) : least;
+      best = sum < least ? place : best;
+      least = sum < least ? sum : least;
+    }
+    return best;
+  }
+
+  /// How many hits all needles have with one more test at a place.
+  constexpr int count_hits(int place) const {
+    int sum = 0;
+    for (int way = 0; way < all.count; ++way) {
+      sum += count_hits(way, place);
+    }
+    return sum;
+  }
+
+  /// The same for one needle. The letters of a word don't come together by
+  /// chance: where one test is right, the odds of the others are about four
+  /// times as high.
+  constexpr int count_hits(int way, int place) const {
+    const int chance = all.chances[way][place];
+    const int share = chance / 1000;
+    return plan.size == 0
+               ? chance
+               : hits[way] / 1000 * (4000 * share / (1000 + 3 * share));
+  }
+};
+
 /// Chooses the needles.
 struct needle_chooser {
   const program &code;
@@ -197,85 +295,58 @@ struct needle_chooser {
   /// Tries the begin of the pattern, and then what comes behind the parts that
   /// have no fixed length.
   constexpr needle_plan choose() const {
-    needle_plan best{};
+    needle_plan best = no_needles;
     best.cost = 40000; // of trying all places
-    length before = no_length;
-    byte_set head{};
+    needle_front front = no_needles.front;
     int tries = 0;
     bool is_fixed = false;
     for (int i = code.nodes[code.count.nodes - 1].first; i >= 0 && tries < 4;
          i = code.nodes[i].next) {
       if (!is_fixed) {
         needle_plan one = begin_at(i);
-        one.before = before;
-        one.head = head;
+        one.front = front;
         best = one.count > 0 && one.cost < best.cost ? one : best;
         ++tries;
       }
-      before = before + plans[i].size;
+      add(front, i);
       is_fixed = plans[i].size.least == plans[i].size.most;
-      for (int word = 0; word < 4; ++word) {
-        head.words[word] |= plans[i].inside.bytes.words[word];
-      }
     }
     return best;
   }
 
 private:
+  /// Adds a part to what comes before a needle.
+  constexpr void add(needle_front &front, int i) const {
+    const length &size = plans[i].size;
+    // Only a loop that can be long is worth the time that it takes to go back
+    // over it.
+    const bool is_loop = is_over_single(code.nodes[i], code.nodes, plans) &&
+                         (size.most == none || size.most - size.least > 8);
+    if (front.loop != none) {
+      put(front, plans[front.loop]);
+    }
+    if (!is_loop) {
+      put(front, plans[i]);
+    }
+    front.loop = is_loop ? i : none;
+  }
+
+  static constexpr void put(needle_front &front, const part_plan &one) {
+    front.size = front.size + one.size;
+    for (int word = 0; word < 4; ++word) {
+      front.head.words[word] |= one.inside.bytes.words[word];
+    }
+  }
+
   /// The needles for all ways from part i on.
   constexpr needle_plan begin_at(int i) const {
-    needle_plan all{};
-    int ways = 1;
-    for (all.count = 0; all.count < ways; ++all.count) {
-      tracer one{code, plans, mode, all.count};
+    all_ways all;
+    for (int way = 0; way < all.count; ++way) {
+      tracer one{code, plans, mode, way};
       one.follow_row(i);
-      if (one.length == 0) {
-        return {};
-      }
-      take_best(one, all.tests[all.count]);
-      ways = ways > one.choices ? ways : one.choices;
+      all.add(way, one);
     }
-    for (int size = 1; size <= most_tests; ++size) {
-      const int cost = cost_of(all, size);
-      if (size == 1 || cost < all.cost) {
-        all.cost = cost;
-        all.size = size;
-      }
-    }
-    return all;
-  }
-
-  /// Takes the rarest characters. When there are too few, one is there twice.
-  static constexpr void take_best(tracer &from, needle_test *tests) {
-    int best = 0;
-    for (int i = 0; i < most_tests; ++i) {
-      for (int k = 0; k < from.length; ++k) {
-        best = from.chances[k] < from.chances[best] ? k : best;
-      }
-      tests[i] = {from.at[best], static_cast<unsigned char>(best)};
-      if (i + 1 < from.length) {
-        from.chances[best] = 1000000;
-      }
-    }
-  }
-
-  /// A test takes about one step for 16 places. A place where all tests of a
-  /// needle are right, but no match begins, takes about 30, and texts may have
-  /// more of them than English ones.
-  static constexpr int cost_of(const needle_plan &all, int size) {
-    int cost = 0;
-    for (int i = 0; i < all.count; ++i) {
-      int chance = 1000000;
-      for (int k = 0; k < size; ++k) {
-        const needle_test &one = all.tests[i][k];
-        const bool is_new = k == 0 || one.offset != all.tests[i][k - 1].offset;
-        const int same =
-            is_new ? frequency_table.chance_of(one.range) : 1000000;
-        chance = chance / 1000 * (same / 1000);
-      }
-      cost += 1000 * size + chance * 16 / 1000 * 60;
-    }
-    return cost;
+    return test_chooser{all}.choose();
   }
 };
 

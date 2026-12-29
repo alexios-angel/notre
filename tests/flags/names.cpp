@@ -27,9 +27,10 @@ name_list get_all() {
   return get_names<decltype(notre::re<pattern>()), byte_test<1, 2, 3, 4>,
                    failures, memory<int, 4>, needle_set<1, 1, test_kind::byte>,
                    registers<const char *>, state<const char *, 1>,
-                   subject<const char *, const char *>, function<&is_in_class>,
-                   function<&is_in_item>, function<&is_in_set>,
-                   function<&names>, function<&ranges_of>>();
+                   subject<const char *, const char *>, function<&copy_few>,
+                   function<&is_in_class>, function<&is_in_item>,
+                   function<&is_in_set>, function<&names>,
+                   function<&ranges_of>>();
 }
 
 } // namespace

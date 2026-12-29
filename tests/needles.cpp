@@ -1,5 +1,7 @@
 #include "check.hpp"
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <notre/finder.hpp>
 #include <notre/reader.hpp>
 #include <string_view>
@@ -10,8 +12,9 @@
 
 using namespace notre::detail;
 
-/// Needles as text: the rarest characters of each one and their places, and
-/// before them how many characters a match can have there.
+/// Needles as text: the rarest characters of each one and their places. Before
+/// them comes how many characters a match can have there, and behind a + how
+/// many the loop has that is right before the needles.
 struct needle_text {
   char text[200]{};
   std::size_t size{0};
@@ -25,16 +28,16 @@ struct needle_text {
     put(static_cast<char>('0' + n % 10));
   }
 
-  constexpr void add(const needle_test &one) {
-    if (one.range.bits != 0) {
+  constexpr void add(const byte_range &one, int offset) {
+    if (one.bits != 0) {
       put('~'); // in both cases
     }
-    put(static_cast<char>(one.range.low));
-    if (one.range.high != one.range.low) {
+    put(static_cast<char>(one.low));
+    if (one.high != one.low) {
       put('-');
-      put(static_cast<char>(one.range.high));
+      put(static_cast<char>(one.high));
     }
-    put_number(one.offset);
+    put_number(offset);
   }
 
   constexpr void add(const length &before) {
@@ -43,7 +46,6 @@ struct needle_text {
     if (before.most != none) {
       put_number(before.most);
     }
-    put(':');
   }
 
   friend constexpr bool operator==(const needle_text &one,
@@ -60,15 +62,21 @@ constexpr needle_text needles_of(const char32_t (&what)[N]) {
   planner{code, plans, 0, false}.make();
   const needle_plan needles = needle_chooser{code, plans, 0}.choose();
   needle_text all;
-  if (needles.before.most != 0) {
-    all.add(needles.before);
+  const int loop = needles.front.loop;
+  if (needles.front.size.most != 0 || loop != none) {
+    all.add(needles.front.size);
+    if (loop != none) {
+      all.put('+');
+      all.add(plans[loop].size);
+    }
+    all.put(':');
   }
   for (int i = 0; i < needles.count; ++i) {
     if (i > 0) {
       all.put('|');
     }
     for (int k = 0; k < needles.size; ++k) {
-      all.add(needles.tests[i][k]);
+      all.add(needles.tests[i][k], needles.offsets[k]);
     }
   }
   return all;
@@ -82,18 +90,35 @@ CHECK(needles_of(U"[0-9]+") == "0-90");
 CHECK(needles_of(U"(?i)Zebra") == "~z0~b2");
 CHECK(needles_of(U"\\bq(?=x)[ab]") == "q0");
 
-// Each way through the pattern has a needle.
-CHECK(needles_of(U"Huck[a-z]+|Saw") == "H0k3|S0w2");
-CHECK(needles_of(U"(?:ab|cd)(?:x|y|z)") == "b1x-z2|x-z2c0");
-CHECK(needles_of(U"(?:j|k(?:q|x))+") == "j0j0|k0q-x1");
+// The letters of a word come together more often than by chance.
+CHECK(needles_of(U"the") == "h1t0e2");
+
+// A range that most characters are in still keeps some places out.
+CHECK(needles_of(U"e [a-z]") == "e0 1a-z2");
+
+// Short words are in many longer ones, unless there is something around them.
+CHECK(needles_of(U"(?: it| he|she) ") == "i1t2 0 3|h1e2 0 3|h1e2s0 3");
+
+// Each way through the pattern has a needle, and all have their characters at
+// the same places.
+CHECK(needles_of(U"Huck[a-z]+|Saw") == "H0c2|S0w2");
+CHECK(needles_of(U"(?:ab|cd)(?:x|y|z)") == "x-z2b1|x-z2d1");
+CHECK(needles_of(U"(?:j|k(?:q|x))+") == "j0|k0");
 CHECK(needles_of(U"j{2}(?:q|)") == "j0|j0");
+CHECK(needles_of(U"jj|k(?:qq|xx)") == "j1|q1|j1|x1");
 
 // They can come behind something that has no fixed length.
-CHECK(needles_of(U"[a-z]+ing") == "1,:g2i0");
-CHECK(needles_of(U".{0,2}(Tom|Finn)") == "0,2:T0m2|F0i1");
-CHECK(needles_of(U"\\s[a-z]{0,12}j") == "1,13:j0");
-CHECK(needles_of(U"\\w+@\\w+") == "1,:@0");
-CHECK(needles_of(U"(?i)\\w+@@") == "1,:@0@1");
+CHECK(needles_of(U"[a-z]+ing") == "0,0+1,:g2i0");
+CHECK(needles_of(U".{0,2}(Tom|Finn)") == "0,2:T0m2|F0n2");
+CHECK(needles_of(U"\\s[a-z]{0,12}j") == "1,1+0,12:j0");
+CHECK(needles_of(U"\\w+@\\w+") == "0,0+1,:@0");
+CHECK(needles_of(U"(?i)\\w+@@") == "0,0+1,:@0@1");
+
+// Only a loop that can be long, and is right before them, is something special.
+CHECK(needles_of(U"\\w{3,}[+-]?@") == "3,:@0");
+CHECK(needles_of(U"-?\\w{2,11}@") == "0,1+2,11:@0");
+CHECK(needles_of(U"-?\\w{2,10}@") == "2,11:@0");
+CHECK(needles_of(U"(?:ab)*e\\d+@@") == "1,+1,:@0@1");
 
 // Nothing is rare, or a match can be anywhere.
 CHECK(needles_of(U"\\w+") == "");
@@ -108,7 +133,8 @@ constexpr unsigned next(unsigned &seed) {
   return seed >> 16;
 }
 
-/// Needles that a few letters are likely to have.
+/// Needles that a few letters are likely to have. The bytes of a letter in both
+/// cases have the bit in which these differ.
 constexpr needle_plan some_needles(int count, int size, test_kind kind,
                                    unsigned &seed) {
   needle_plan all{};
@@ -116,26 +142,30 @@ constexpr needle_plan some_needles(int count, int size, test_kind kind,
   all.size = size;
   for (int i = 0; i < count * size; ++i) {
     const auto low = static_cast<unsigned char>('a' + next(seed) % 4);
-    const bool is_range = kind == test_kind::range;
+    const bool has_ranges =
+        kind == test_kind::range || kind == test_kind::letters;
+    const bool has_letters =
+        kind == test_kind::letter || kind == test_kind::letters;
     all.tests[i / size][i % size] = {
-        {kind == test_kind::byte ? static_cast<unsigned char>(0) : case_bit,
-         low, static_cast<unsigned char>(low + (is_range ? i % 3 : 0))},
-        static_cast<unsigned char>(next(seed) % 16)};
+        has_letters ? case_bit : static_cast<unsigned char>(0), low,
+        static_cast<unsigned char>(low + (has_ranges ? i % 3 : 0))};
+  }
+  for (int k = 0; k < size; ++k) {
+    all.offsets[k] = static_cast<unsigned char>(next(seed) % 16);
   }
   return all;
 }
 
-/// Whether one of the needles is at a place. Behind the end of the text there
-/// is nothing but NUL.
+/// Whether one of the needles is at a place, and ends before the text does.
 bool is_needle(const std::vector<unsigned char> &text, std::size_t at,
                const needle_plan &needles) {
   bool found = false;
   for (int i = 0; i < needles.count; ++i) {
     bool fits = true;
     for (int k = 0; k < needles.size; ++k) {
-      const std::size_t place = at + needles.tests[i][k].offset;
-      const unsigned char c = place < text.size() ? text[place] : 0;
-      fits = fits && needles.tests[i][k].range.has(c);
+      const std::size_t place = at + needles.offsets[k];
+      fits =
+          fits && place < text.size() && needles.tests[i][k].has(text[place]);
     }
     found = found || fits;
   }
@@ -189,3 +219,47 @@ CHECK_RUNNING(finds_needles<1, 2, test_kind::letter>());
 CHECK_RUNNING(finds_needles<3, 2, test_kind::letter>());
 CHECK_RUNNING(finds_needles<1, 3, test_kind::range>());
 CHECK_RUNNING(finds_needles<8, 3, test_kind::range>());
+CHECK_RUNNING(finds_needles<1, 3, test_kind::letters>());
+CHECK_RUNNING(finds_needles<8, 3, test_kind::letters>());
+
+// Going back over a loop
+
+/// A block of letters that a test may find right or not.
+std::vector<unsigned char> some_letters(unsigned &seed) {
+  std::vector<unsigned char> text(16);
+  for (unsigned char &c : text) {
+    c = static_cast<unsigned char>("abcxaBCaacb"[next(seed) % 11]);
+  }
+  return text;
+}
+
+/// Whether the bytes before a place that a test finds right are counted as if
+/// one looked at each. In a block of one byte nothing is counted.
+template <typename Test> bool counts_before() {
+  bool all = true;
+  if constexpr (widest_block > 1) {
+    unsigned seed = 1;
+    for (int i = 0; i < 1000 && all; ++i) {
+      const std::vector<unsigned char> text = some_letters(seed);
+      const auto wrong =
+          std::find_if_not(text.rbegin(), text.rend(), Test::has);
+      all = count_before<Test>(text.data() + 16) == wrong - text.rbegin();
+    }
+  }
+  return all;
+}
+
+/// The bit of a letter in the second word of a set.
+constexpr std::uint64_t bit(char letter) {
+  return std::uint64_t{1} << (letter - '@');
+}
+
+using one_range = byte_test<0, bit('a') | bit('b') | bit('c'), 0, 0>;
+using two_ranges = byte_test<0, bit('a') | bit('c'), 0, 0>;
+using three_ranges = byte_test<0, bit('a') | bit('c') | bit('x'), 0, 0>;
+using both_cases = byte_test<
+    0, bit('a') | bit('A') | bit('b') | bit('B') | bit('c') | bit('C'), 0, 0>;
+CHECK_RUNNING(counts_before<one_range>());
+CHECK_RUNNING(counts_before<two_ranges>());
+CHECK_RUNNING(counts_before<three_ranges>());
+CHECK_RUNNING(counts_before<both_cases>());

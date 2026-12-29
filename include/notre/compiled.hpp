@@ -18,8 +18,18 @@
 
 namespace notre::detail {
 
-/// Matches the pattern in the table T.
-template <const auto &T, unsigned char Mode, bool ToEnd, typename Text>
+/// Some characters of a text, or nothing.
+template <typename It, bool IsThere> struct row_of {
+  It begin;
+  It end;
+};
+
+template <typename It> struct row_of<It, false> {};
+
+/// Matches the pattern in the table T. A search knows already that some
+/// characters are right for the loop Known, which can take all of them.
+template <const auto &T, unsigned char Mode, bool ToEnd, typename Text,
+          int Known = none>
 struct compiled {
   using parts = simple_parts<T, Mode, ToEnd, Text>;
   using iterator = typename parts::iterator;
@@ -30,6 +40,7 @@ struct compiled {
   static constexpr int root = T.count.nodes - 1;
 
   parts simple;
+  row_of<iterator, Known != none> known{};
 
   /// Matches where the state is. Moves it behind the match.
   NOTRE_WHOLE bool match(spot &at) const {
@@ -74,12 +85,15 @@ private:
     constexpr int i = path.go_to(From, Later);
     constexpr node me = T.nodes[i];
     [[maybe_unused]] constexpr bool is_there = HasRoom || path.is_fixed(i);
-    constexpr int room = HasRoom ? 0 : path.room_for(From, Later);
+    constexpr int room = path.room_for(From, Later, HasRoom);
     if (!simple.template has_room<room>(at.here)) {
       return false;
     }
     if constexpr (plans.at[i].is_single) {
       return simple.template take<test_of<i>, 1, 1>(at.here);
+    } else if constexpr (i == Known) {
+      return simple.template take<test_of<me.first>, me.a, me.a>(at.here) &&
+             take_known(at.here);
     } else if constexpr (path.repeats_single(i)) {
       return simple.template take<test_of<me.first>, me.a, path.most_rounds(i)>(
           at.here);
@@ -310,6 +324,27 @@ private:
     }
   }
 
+  /// Takes all that the loop Known can take behind its least characters. When
+  /// it began before those that are known, then it goes there step by step.
+  NOTRE_PART bool take_known(iterator &here) const {
+    constexpr node me = T.nodes[Known];
+    using test = test_of<me.first>;
+    std::ptrdiff_t left = path.most_rounds(Known) - me.a;
+    if (here - known.begin >= me.a && here < known.end)
+      NOTRE_LIKELY {
+        left -= known.end - here;
+        here = known.end;
+      }
+    if constexpr (me.b == none) {
+      return simple.template take<test, 0, none>(here);
+    } else {
+      for (; left > 0 && simple.template is_next<test>(here); --left) {
+        ++here;
+      }
+      return true;
+    }
+  }
+
   /// Goes as far as it can, and then back by one character each time.
   template <int I> NOTRE_PART bool run_characters(spot &at) const {
     constexpr node me = T.nodes[I];
@@ -319,7 +354,11 @@ private:
       return false;
     }
     const iterator least = at.here;
-    simple.template take<test, 0, me.b == none ? none : me.b - me.a>(at.here);
+    if constexpr (I == Known) {
+      take_known(at.here);
+    } else {
+      simple.template take<test, 0, me.b == none ? none : me.b - me.a>(at.here);
+    }
     for (;; --at.here) {
       spot next = at;
       if (go_on<I>(next)) {

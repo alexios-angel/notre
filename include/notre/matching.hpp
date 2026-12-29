@@ -112,16 +112,18 @@ template <goal What, typename RE, unsigned char Mode, typename ResultIterator,
           typename Text>
 NOTRE_FORCE_INLINE auto find_compiled(const Text &text) {
   using pattern = matcher<RE>;
-  using code = compiled<pattern::table, Mode, What == goal::match, Text>;
+  using parts = simple_parts<pattern::table, Mode, What == goal::match, Text>;
   using result = return_type<ResultIterator, RE>;
-  const code all{{{text}}};
+  const parts simple{{text}};
   auto start = text.from;
-  typename code::spot at{{}, start};
+  typename parts::spot at{{}, start};
   bool found = false;
   if constexpr (What == goal::search) {
-    found = searcher<pattern::table, Mode, Text>{all}.search(at, start);
+    found = searcher<pattern::table, Mode, Text>{simple}.search(at, start);
   } else {
-    found = all.match(at);
+    found =
+        compiled<pattern::table, Mode, What == goal::match, Text>{simple}.match(
+            at);
   }
   if (found) {
     return make_result<ResultIterator, result>({start, at.here, 1}, at);

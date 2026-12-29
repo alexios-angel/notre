@@ -65,9 +65,18 @@ bool is_like_machine(std::string_view letters) {
   return is_right && all > 20;
 }
 
+/// The first match in a text whose end is known. Only there a search looks for
+/// needles.
+template <ctll::fixed_string Pattern>
+std::string_view first_match(std::string_view in) {
+  return notre::search<Pattern>(in).to_view();
+}
+
 // one needle
 CHECK_RUNNING(is_like_machine<"abcab">("abc"));
 CHECK_RUNNING(is_like_machine<"(?i)abCa">("abcABC"));
+CHECK_RUNNING(is_like_machine<"(?i)x@">("xX@`"));
+CHECK_RUNNING(is_like_machine<"(?i)[ab]x">("aBcxX"));
 CHECK_RUNNING(is_like_machine<"[a-c]ada">("abcd"));
 CHECK_RUNNING(is_like_machine<"[ab][^c]{5}c">("abcd"));
 CHECK_RUNNING(is_like_machine<"[0-9]+">("ab1"));
@@ -107,6 +116,35 @@ CHECK_RUNNING(is_like_machine<"[a-d]+cdb">("bcd "));
 CHECK_RUNNING(is_like_machine<"[ab]+[bc]{1,3}[cd]{0,2}cda">("abcd"));
 CHECK_RUNNING(is_like_machine<"['\"][^'\"]{0,5}[?!.][\"']">("a'\"?."));
 CHECK_RUNNING(is_like_machine<"(?:[ab]c)+dd">("abcd"));
+CHECK_RUNNING(is_like_machine<"(?:[ab][^a])+j">("abj"));
+
+// a loop in front of them that is longer than a block
+CHECK_RUNNING(is_like_machine<"[a-y]+z">("abcdefgxyabcdefgxy.z"));
+CHECK_RUNNING(is_like_machine<"[ax]+b">("axaxaxaxaxaxaxaxaxbc"));
+CHECK_RUNNING(is_like_machine<"[acx]+b">("acxacxacxacxacxacxbd"));
+CHECK_RUNNING(is_like_machine<"[acxz]+b">("acxzacxzacxzacxzacxzbd"));
+CHECK_RUNNING(is_like_machine<"[^b]+b">("aaaaaaaaaaaaaaaaaaab"));
+CHECK_RUNNING(is_like_machine<"(?i)[a-c]+d">("abcABCabcABCabcABCdD."));
+CHECK_RUNNING(is_like_machine<"\\x00?[^\\s\\S]*b">(
+    {"\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0b", 19}));
+CHECK_RUNNING(is_like_machine<"[ax]{0,20}b">("axaxaxaxaxaxaxaxaxbc"));
+CHECK_RUNNING(is_like_machine<"[ax]{3,18}b">("axaxaxaxaxaxaxaxaxbc"));
+CHECK_RUNNING(is_like_machine<"c[ax]{0,30}b">("axaxaxaxaxaxaxaxaxbc"));
+CHECK_RUNNING(is_like_machine<"[ax]+?b">("axaxaxaxaxaxaxaxaxbc"));
+CHECK_RUNNING(is_like_machine<"[ax]++b">("axaxaxaxaxaxaxaxaxbc"));
+
+// what the search knows about this loop, when a match begins behind its start
+CHECK_RUNNING(first_match<"[a-z]{0,10}ing">("abcingdefghijing") == "abcing");
+CHECK_RUNNING(first_match<"[a-z]{0,12}ing">("abcdefghijklmnoping") ==
+              "efghijklmnoping");
+CHECK_RUNNING(first_match<"(x?)[a-z]{2,11}ing\\1">("xabcdefghijking") ==
+              "abcdefghijking");
+CHECK_RUNNING(is_like_machine<"(c?)[a-c]{2,11}d\\1">("abcabcabcabcabcabcd"));
+CHECK_RUNNING(is_like_machine<"[a-c]{0,10}ca">("abcabcabcabcd"));
+CHECK_RUNNING(is_like_machine<"[a-c]{0,10}ca(?!a)">("abcabcabcabcd"));
+CHECK_RUNNING(is_like_machine<"(c?)[a-c]{0,9}ab\\1">("abc"));
+CHECK_RUNNING(is_like_machine<"(c*)[a-c]+ab\\1d">("abcd"));
+CHECK_RUNNING(is_like_machine<"d?[a-c]{2,}bd">("abcd"));
 
 // nothing to look for
 CHECK_RUNNING(is_like_machine<"\\w+">("ab "));
