@@ -145,8 +145,8 @@ constexpr char32_t digit_value(char32_t c) {
   if (is_digit(c)) {
     return c - U'0';
   }
-  const char32_t small = c | 0x20U;
-  return small >= U'a' && small <= U'f' ? small - U'a' + 10 : 16;
+  const char32_t letter = c | 0x20U;
+  return letter >= U'a' && letter <= U'f' ? letter - U'a' + 10 : 16;
 }
 
 } // namespace notre::detail

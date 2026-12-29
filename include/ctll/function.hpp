@@ -48,20 +48,20 @@ CTLL_EXPORT template <typename R, typename... Args> class function<R(Args...)> {
   // A table of functions written by hand. In constant expressions, GCC 10 says
   // that an object with virtual functions is never freed, and MSVC finds no
   // members in it.
-  struct interface {
-    R (*invoke)(interface &, Args...);
-    interface *(*clone)(const interface &);
-    void (*destroy)(interface *);
+  struct base {
+    R (*invoke)(base &, Args...);
+    base *(*clone)(const base &);
+    void (*destroy)(base *);
   };
 
-  template <typename F> struct implementation : interface {
+  template <typename F> struct implementation : base {
     F callable;
 
     constexpr explicit implementation(F f) noexcept(
         std::is_nothrow_move_constructible_v<F>)
-        : interface{call, copy, remove}, callable(std::move(f)) {}
+        : base{call, copy, remove}, callable(std::move(f)) {}
 
-    static constexpr R call(interface &self, Args... args) {
+    static constexpr R call(base &self, Args... args) {
       F &target = static_cast<implementation &>(self).callable;
       if constexpr (std::is_void_v<R>) {
         std::invoke(target, std::forward<Args>(args)...);
@@ -69,19 +69,19 @@ CTLL_EXPORT template <typename R, typename... Args> class function<R(Args...)> {
         return std::invoke(target, std::forward<Args>(args)...);
       }
     }
-    static constexpr interface *copy(const interface &self) {
+    static constexpr base *copy(const base &self) {
       return new implementation(
           static_cast<const implementation &>(self).callable);
     }
-    static constexpr void remove(interface *self) {
+    static constexpr void remove(base *self) {
       delete static_cast<implementation *>(self);
     }
   };
 
-  static constexpr interface *copy_of(const function &other) {
+  static constexpr base *copy_of(const function &other) {
     return other.target ? other.target->clone(*other.target) : nullptr;
   }
-  constexpr void reset(interface *next) noexcept {
+  constexpr void reset(base *next) noexcept {
     if (target) {
       target->destroy(target);
     }
@@ -96,7 +96,7 @@ CTLL_EXPORT template <typename R, typename... Args> class function<R(Args...)> {
 
   // a null function pointer or member pointer produces an empty function,
   // matching std::function
-  template <typename F> static constexpr interface *make_target(F &&f) {
+  template <typename F> static constexpr base *make_target(F &&f) {
     using D = std::decay_t<F>;
     static_assert(std::is_copy_constructible_v<D>,
                   "ctll::function requires a copy constructible callable (the "
@@ -112,7 +112,7 @@ CTLL_EXPORT template <typename R, typename... Args> class function<R(Args...)> {
     return new implementation<D>(std::forward<F>(f));
   }
 
-  interface *target{nullptr};
+  base *target{nullptr};
 
 public:
   using result_type = R;

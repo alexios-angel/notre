@@ -306,10 +306,10 @@ public:
   }
 
   // MSVC 14.29 takes `false` for a null pointer, and so for a string_view too.
-  template <typename Bool,
-            typename = std::enable_if_t<std::is_same_v<Bool, bool>>>
+  template <typename Flag,
+            typename = std::enable_if_t<std::is_same_v<Flag, bool>>>
   friend constexpr bool operator==(const regex_results &left,
-                                   Bool right) noexcept {
+                                   Flag right) noexcept {
     return static_cast<bool>(left) == right;
   }
 
