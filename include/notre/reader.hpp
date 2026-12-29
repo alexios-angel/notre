@@ -2,6 +2,7 @@
 #define NOTRE__READER__HPP
 
 #include "builder.hpp"
+#include "lengths.hpp"
 #include "set_reader.hpp"
 
 // Reads a pattern. This is plain code that the compiler runs: it goes through
@@ -12,32 +13,9 @@
 
 namespace notre::detail {
 
-/// A part that names a group, which may come later.
-struct reference {
-  int node;
-  int at;
-};
-
-/// Stands for a group that can't exist.
-inline constexpr int no_group = (std::numeric_limits<int>::max)();
-
-/// A letter as in (?i): what it switches on, and what that switches off.
-struct mode_letter {
-  char32_t letter;
-  unsigned char on;
-  unsigned char off;
-};
-
-inline constexpr mode_letter mode_letters[]{{U'i', folds, keeps_case},
-                                            {U'c', keeps_case, folds},
-                                            {U'm', lines, no_lines},
-                                            {U's', dot_all, dot_line}};
-
 struct reader {
   cursor in;
   builder out;
-  reference *references;
-  int reference_count;
   int began; ///< where the thing that is being read begins
 
   constexpr void read() {
@@ -56,15 +34,10 @@ struct reader {
 
   /// Looks for the groups that parts have named.
   constexpr void resolve() {
-    for (int i = 0; i < reference_count; ++i) {
-      node &who = out.nodes[references[i].node];
-      if (who.b != none) {
-        who.a = find_group(who.b);
-      }
-      if (who.a < 1 || who.a > out.count.groups) {
-        in.at = references[i].at;
-        return in.fail("there is no such group");
-      }
+    const int missing = out.resolve();
+    if (missing != none) {
+      in.at = out.references[missing].at;
+      in.fail("there is no such group");
     }
   }
 
@@ -105,11 +78,7 @@ private:
     if (out.depth == 1) {
       return in.fail("this ) has no (", 1);
     }
-    const open_group group = out.top();
-    const int me = out.end();
-    if (group.kind == part::test && (group.a != none || group.b != none)) {
-      references[reference_count++] = {me, group.at};
-    }
+    out.end();
   }
 
   constexpr void read_bar() {
@@ -213,8 +182,7 @@ private:
   // References to groups
 
   constexpr void refer(part kind, int number, int name) {
-    out.add(kind, number, name);
-    references[reference_count++] = {out.top().last.first, began};
+    out.refer(kind, number, name, began);
   }
 
   /// Reads the number of a group. With a sign it counts from here: -1 is the
@@ -278,26 +246,6 @@ private:
     refer(part::again, none, read_name(in, out, last));
   }
 
-  /// The number of the group with a name, or no_group.
-  constexpr int find_group(int name) const {
-    for (int number = 1; number <= out.count.groups; ++number) {
-      const int other = out.nodes[out.groups[number]].b;
-      if (other != none && is_named(other, out.units + name)) {
-        return number;
-      }
-    }
-    return no_group;
-  }
-
-  constexpr bool is_named(int name, const char32_t *word) const {
-    const char32_t *unit = out.units + name;
-    while (*unit == *word && *word != U'\0') {
-      ++unit;
-      ++word;
-    }
-    return *unit == *word;
-  }
-
   // What begins with a parenthesis
 
   constexpr void read_parenthesis() {
@@ -305,7 +253,7 @@ private:
       return in.fail("notre has no verbs such as (*FAIL)");
     }
     if (!in.take(U'?')) {
-      return out.begin(part::group, ++out.count.groups);
+      return out.begin(part::group, out.count.groups + 1);
     }
     const char32_t kind = in.peek();
     ++in.at;
@@ -350,7 +298,7 @@ private:
 
   constexpr void begin_named(char32_t last) {
     const int name = read_name(in, out, last);
-    out.begin(part::group, ++out.count.groups, name);
+    out.begin(part::group, out.count.groups + 1, name);
   }
 
   /// (?P<name>...), (?P>name) and (?P=name) come from Python.
@@ -379,18 +327,10 @@ private:
       return refer(part::call, number, none);
     }
     do {
-      const char32_t letter = in.peek();
-      const mode_letter *found = nullptr;
-      for (const mode_letter &one : mode_letters) {
-        found = one.letter == letter ? &one : found;
-      }
-      if (found == nullptr) {
+      if (!out.switch_mode(in.peek())) {
         return in.fail("there is no such group or option");
       }
       ++in.at;
-      out.mode =
-          static_cast<unsigned char>((out.mode & ~found->off) | found->on);
-      out.add_fixed(part::mode, static_cast<int>(letter), none);
     } while (!in.take(U')'));
   }
 
@@ -428,7 +368,7 @@ private:
       return begin_test(none, name);
     }
     const int name = read_name(in, out, U')');
-    if (is_named(name, U"DEFINE")) {
+    if (is_same_name(out.units + name, U"DEFINE")) {
       return out.begin(part::define);
     }
     if (out.units[name] == U'R' && !is_letter(out.units[name + 1])) {
@@ -456,31 +396,45 @@ template <int Size> struct reading {
   bool grammatical;   ///< has no mistake, but may name groups that it lacks
   int problem;        ///< where the first mistake is, or none
   const char *reason; ///< what is wrong there
+
+  constexpr program view() const { return {nodes, units, items, sets, count}; }
+};
+
+/// Everything that is needed to make a pattern up to this size.
+template <int Size> struct workshop {
+  reading<Size> result{};
+  open_group open[Size + 8]{};
+  reference references[Size + 8]{};
+
+  constexpr builder begin(bool fills) {
+    const parts arrays{result.nodes, result.units,  result.items,
+                       result.sets,  result.groups, {}};
+    return {arrays, open, references, 0, 0, 0, false, false, fills, 0};
+  }
+
+  constexpr void end(const builder &out) {
+    result.count = out.count;
+    if (result.problem == none && out.goes_back) {
+      measure_ways_back<2 * Size + 8>(out);
+    }
+  }
 };
 
 /// Reads a pattern up to this size.
 template <int Size>
 constexpr reading<Size> read(const char32_t *text, int size = Size) {
-  reading<Size> result{};
-  open_group open[Size + 8]{};
-  reference references[Size + 8]{};
-  const parts arrays{result.nodes, result.units,  result.items,
-                     result.sets,  result.groups, {}};
-  reader all{{text, size, 0, none, nullptr},
-             {arrays, open, 0, 0, 0},
-             references,
-             0,
-             0};
+  workshop<Size> here;
+  reader all{{text, size, 0, none, nullptr}, here.begin(false), 0};
   all.read();
-  result.grammatical = all.in.problem == none;
-  if (result.grammatical) {
+  here.result.grammatical = all.in.problem == none;
+  if (here.result.grammatical) {
     all.resolve();
   }
-  result.count = all.out.count;
-  result.size = size;
-  result.problem = all.in.problem;
-  result.reason = all.in.reason;
-  return result;
+  here.result.size = size;
+  here.result.problem = all.in.problem;
+  here.result.reason = all.in.reason;
+  here.end(all.out);
+  return here.result;
 }
 
 } // namespace notre::detail

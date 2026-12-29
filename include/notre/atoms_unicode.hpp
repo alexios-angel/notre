@@ -27,8 +27,13 @@ template <auto Type, auto Value> using make_property = property<std::remove_cons
 
 // unicode TS#18 level 1.2 general_category
 template <uni::detail::binary_prop Property> struct binary_property<uni::detail::binary_prop, Property> {
-	template <typename CharT> inline static constexpr bool match_char(CharT c, const flags &) noexcept {
-		return uni::detail::get_binary_prop<Property>(static_cast<char32_t>(static_cast<std::make_unsigned_t<CharT>>(c)));
+	// When case doesn't matter, \p{Lu}, \p{Ll} and \p{Lt} are all letters that have a case, as in PCRE2.
+	static constexpr bool is_one_case = Property == uni::detail::binary_prop_from_string("lu") || Property == uni::detail::binary_prop_from_string("ll") || Property == uni::detail::binary_prop_from_string("lt");
+	static constexpr auto any_case = is_one_case ? uni::detail::binary_prop_from_string("lc") : Property;
+
+	template <typename CharT> inline static constexpr bool match_char(CharT c, const flags & f) noexcept {
+		const auto code = static_cast<char32_t>(static_cast<std::make_unsigned_t<CharT>>(c));
+		return is_case_insensitive(f) ? uni::detail::get_binary_prop<any_case>(code) : uni::detail::get_binary_prop<Property>(code);
 	}
 };
 

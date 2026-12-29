@@ -16,24 +16,26 @@ enum class part : unsigned char {
   one_of,        ///< a character of set a
   loop,          ///< what is inside, a to b times
   either,        ///< one of the branches inside
-  branch,        ///< a row of parts in an either or in a test
+  branch,        ///< a row of parts in part a, which is an either or a test
   group,         ///< a capture: number a, and unit b begins its name
   atomic,        ///< what is inside, only in the first way that matches
-  look,          ///< looks whether what is inside is here
-  word_edge,     ///< a word begins or ends here
+  look,          ///< looks whether what is inside is here. When a isn't none,
+                 ///< this decides for test a
+  word_edge,     ///< a word begins or ends here. Its characters are in set a,
+                 ///< or they are those of \w when a is none
   subject_begin, ///< \A
   subject_end,   ///< \z
   last_line_end, ///< \Z
   line_begin,    ///< ^
   line_end,      ///< $
-  again,         ///< what group a has matched; unit b begins its name
-  call,          ///< matches like group a; b as in again
-  test,          ///< the first branch if group a is set; b as in again. When
-                 ///< a is none, a look before the branches decides
+  again,         ///< what group a has matched
+  call,          ///< matches like group a, which is part b
+  test,          ///< the first branch if group a is set. When a is none, a look
+                 ///< before the branches decides
   define,        ///< groups that are there only to be called
   reset,         ///< the match begins here
   callout,       ///< number a, or a name of a units that begins at unit b
-  back,          ///< goes a to b characters back, before a look at them
+  back,          ///< goes a to b characters back, the longest way first
   mode           ///< the letter a has changed the mode of what comes behind
 };
 
@@ -42,7 +44,10 @@ enum trait : unsigned char {
   lazy = 1,       ///< a loop that takes as few rounds as it can
   possessive = 2, ///< a loop that never gives a round back
   negative = 4,   ///< what is inside of a look must not be here
-  behind = 8      ///< a look at what comes before
+  behind = 8,     ///< a look at what comes before
+  simple = 16,    ///< a loop over one part that is always one character
+  filled = 32,    ///< a loop that takes no empty round, as CTRE's types want it
+  by_name = 64    ///< the pattern names the group, and not its number
 };
 
 /// What the pattern says about how to match a part. The options of the call
@@ -72,10 +77,11 @@ struct node {
 
 /// What an item of a set is.
 enum class item_kind : unsigned char {
-  range,   ///< the characters from low to high
-  escape,  ///< \d and its like: low is the class
-  posix,   ///< [:digit:] and its like: low is the class
-  property ///< \p{...}: unit low begins its name
+  range,    ///< the characters from low to high
+  escape,   ///< \d and its like: low is the class
+  posix,    ///< [:digit:] and its like: low is the class
+  property, ///< \p{...}: unit low begins its name, and has() knows it
+  type      ///< a type that somebody wrote, and has() knows it
 };
 
 /// A part of a set.
@@ -84,6 +90,7 @@ struct set_item {
   bool negative;
   char32_t low;
   char32_t high;
+  bool (*has)(char32_t c, bool folds) = nullptr;
 };
 
 /// A set of characters.
@@ -124,6 +131,15 @@ struct parts {
     sets[count.sets] = {first, count.items - first, negative, bare};
     return count.sets++;
   }
+};
+
+/// A pattern that is ready to be matched. The last part is the whole of it.
+struct program {
+  const node *nodes;
+  const char32_t *units;
+  const set_item *items;
+  const char_set *sets;
+  part_counts count;
 };
 
 } // namespace notre::detail

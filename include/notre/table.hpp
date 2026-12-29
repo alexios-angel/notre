@@ -1,0 +1,147 @@
+#ifndef NOTRE__TABLE__HPP
+#define NOTRE__TABLE__HPP
+
+#include "ast.hpp"
+
+// The tables that patterns are matched with. Each is as large as it has to be,
+// because it becomes a part of the program.
+
+namespace notre::detail {
+
+template <int Nodes, int Units, int Items, int Sets> struct table {
+  node nodes[Nodes];
+  char32_t units[Units + 1]; // because no array may be empty
+  set_item items[Items + 1];
+  char_set sets[Sets + 1];
+  part_counts count;
+
+  constexpr program view() const { return {nodes, units, items, sets, count}; }
+};
+
+template <typename T> constexpr void copy(const T *from, T *to, int count) {
+  for (int i = 0; i < count; ++i) {
+    to[i] = from[i];
+  }
+}
+
+/// Finds the function that knows the characters of item I, if it needs one.
+template <const auto &P, int I> constexpr auto find_has() {
+  constexpr set_item item = P.items[I];
+  if constexpr (item.kind == item_kind::property) {
+    using known = decltype(make_property_type<P, static_cast<int>(item.low)>());
+    return type_has<known>;
+  } else {
+    return item.has;
+  }
+}
+
+template <const auto &P, int... Is>
+constexpr void set_has(set_item *items, std::integer_sequence<int, Is...>) {
+  ((items[Is].has = find_has<P, Is>()), ...);
+}
+
+constexpr bool has_property(const set_item *items, int count) {
+  for (int i = 0; i < count; ++i) {
+    if (items[i].kind == item_kind::property) {
+      return true;
+    }
+  }
+  return false;
+}
+
+template <const auto &P> constexpr auto cut_to_size() {
+  constexpr part_counts count = P.count;
+  table<count.nodes, count.units, count.items, count.sets> result{};
+  copy(P.nodes, result.nodes, count.nodes);
+  copy(P.units, result.units, count.units);
+  copy(P.items, result.items, count.items);
+  copy(P.sets, result.sets, count.sets);
+  result.count = count;
+  if constexpr (has_property(P.items, count.items)) {
+    set_has<P>(result.items, std::make_integer_sequence<int, count.items>());
+  }
+  return result;
+}
+
+// Patterns that are written as types
+
+/// No part of a type needs more parts, characters or items than this.
+template <typename T> struct room_for {
+  static constexpr int value = 4;
+};
+template <template <typename...> class Of, typename... Ts>
+struct room_for<Of<Ts...>> {
+  static constexpr int value = (4 + ... + room_for<Ts>::value);
+};
+template <auto... Cs> struct room_for<string<Cs...>> {
+  static constexpr int value = 4 + static_cast<int>(sizeof...(Cs));
+};
+template <auto... Cs> struct room_for<id<Cs...>> : room_for<string<Cs...>> {};
+template <auto... Cs>
+struct room_for<enumeration<Cs...>> : room_for<string<Cs...>> {};
+template <template <size_t, typename...> class Of, size_t N, typename... Ts>
+struct room_for<Of<N, Ts...>> {
+  static constexpr int value =
+      ((4 + static_cast<int>(N)) + ... + room_for<Ts>::value);
+};
+template <template <size_t, size_t, typename...> class Of, size_t A, size_t B,
+          typename... Ts>
+struct room_for<Of<A, B, Ts...>> {
+  static constexpr int value = (4 + ... + room_for<Ts>::value);
+};
+
+template <const auto &P> struct room_for<parsed<P>> : room_for<ast<P>> {};
+
+/// Reads a pattern that is written as a type. CTRE's rule for its loops is
+/// that no round may be empty.
+template <typename RE> constexpr auto read_type() {
+  workshop<room_for<RE>::value> here;
+  builder out = here.begin(true);
+  out.begin(part::group, 0);
+  add_type(out, RE());
+  out.end();
+  here.result.problem = out.resolve();
+  here.end(out);
+  return here.result;
+}
+
+/// The table of a pattern that is written as a type.
+template <typename RE> struct pattern_of {
+  static constexpr auto read = read_type<RE>();
+  static_assert(read.problem == none,
+                "notre: a part of this type names a group that isn't there");
+  static constexpr auto table = cut_to_size<read>();
+};
+
+/// The table of a pattern that was read.
+template <const auto &P> struct pattern_of<parsed<P>> {
+  static constexpr auto table = cut_to_size<P>();
+};
+
+// The groups of a pattern, in the order in which they begin
+
+/// The part that comes next when a part is left out.
+constexpr int find_next(const node *nodes, int i) {
+  while (nodes[i].next < 0 && nodes[i].next != ~i) {
+    i = ~nodes[i].next;
+  }
+  return nodes[i].next;
+}
+
+/// Calls something for each group except the whole pattern. Those that are
+/// only defined to be called give no result.
+template <typename Found>
+constexpr void find_groups(const node *nodes, int whole, Found &found) {
+  int i = nodes[whole].first;
+  while (i >= 0) {
+    if (nodes[i].kind == part::group) {
+      found(i);
+    }
+    const bool goes_in = nodes[i].first >= 0 && nodes[i].kind != part::define;
+    i = goes_in ? nodes[i].first : find_next(nodes, i);
+  }
+}
+
+} // namespace notre::detail
+
+#endif

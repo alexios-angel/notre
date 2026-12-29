@@ -1,0 +1,74 @@
+#include "check.hpp"
+#include <notre.hpp>
+#include <notre/table.hpp>
+#include <type_traits>
+
+// CTRE has a type for each part of a pattern, and patterns can be written as
+// such types. A type that is read and made again has to be the same type.
+
+using namespace notre;
+
+struct odd_digits {
+  template <typename CharT>
+  static constexpr bool match_char(CharT c, const flags &) {
+    return c >= '1' && c <= '9' && (c - '0') % 2 == 1;
+  }
+};
+
+template <typename RE>
+inline constexpr bool stays =
+    std::is_same_v<detail::ast<detail::pattern_of<RE>::read>, RE>;
+
+using a = character<'a'>;
+using b = character<'b'>;
+using name = id<'n', 'o'>;
+
+CHECK(stays<empty>);
+CHECK(stays<a>);
+CHECK(stays<character<U'\u2026'>>);
+CHECK(stays<string<'a', 'b', 'c'>>);
+CHECK(stays<sequence<any, a, any>>);
+CHECK(stays<notre::select<a, string<'b', 'c'>, empty>>);
+
+CHECK(stays<star<a>>);
+CHECK(stays<sequence<repeat<2, 5, a>, b>>);
+CHECK(stays<lazy_plus<string<'a', 'b'>>>);
+CHECK(stays<possessive_repeat<0, 3, notre::select<a, b>>>);
+
+CHECK(stays<set<a, char_range<'0', '9'>>>);
+CHECK(stays<negative_set<a, b>>);
+
+CHECK(stays<sequence<capture<1, a>, back_reference<1>>>);
+CHECK(stays<sequence<capture<1, a>, subroutine_call<1>>>);
+CHECK(stays<
+      sequence<capture_with_name<1, name, a>, back_reference_with_name<name>>>);
+CHECK(stays<sequence<define_group<capture_with_name<1, name, a>>,
+                     subroutine_call_with_name<name>>>);
+CHECK(stays<sequence<optional<capture<1, a>>, condition_capture<1, a, b>>>);
+CHECK(stays<sequence<optional<capture_with_name<1, name, a>>,
+                     condition_capture_with_name<name, a, b>>>);
+
+CHECK(stays<sequence<a, atomic_group<star<a>>, b>>);
+CHECK(stays<sequence<lookahead_positive<a>, lookahead_negative<b>, any>>);
+CHECK(stays<sequence<lookbehind_positive<string<'b', 'a'>, any>, a>>);
+CHECK(stays<sequence<lookbehind_negative<a, lookahead_positive<b, any>>, a>>);
+
+CHECK(stays<sequence<assert_subject_begin, assert_line_begin, word_boundary>>);
+CHECK(stays<sequence<assert_subject_end, assert_line_end, not_word_boundary>>);
+CHECK(stays<sequence<assert_subject_end_line, match_point_reset, a>>);
+CHECK(stays<sequence<mode_switch<pcre::mode_case_insensitive>, a>>);
+CHECK(stays<sequence<callout_numbered<7>, a, callout_named<name>>>);
+
+// groups that aren't there
+CHECK(detail::read_type<back_reference<1>>().problem == 0);
+CHECK(detail::read_type<sequence<capture<2, a>, a, back_reference<1>>>()
+          .problem == 0);
+CHECK(detail::read_type<
+          sequence<capture<1, a>, subroutine_call_with_name<name>>>()
+          .problem == 0);
+
+// a type of somebody else counts as a set, if it knows characters
+constexpr auto read = detail::read_type<plus<odd_digits>>();
+CHECK(read.items[0].kind == detail::item_kind::type);
+CHECK(read.items[0].has(U'3', false));
+CHECK(!read.items[0].has(U'4', false));

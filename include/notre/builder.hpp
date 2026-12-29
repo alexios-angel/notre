@@ -3,6 +3,10 @@
 
 #include "pattern.hpp"
 
+#ifndef NOTRE_IN_A_MODULE
+#include <limits>
+#endif
+
 // Puts the parts of a pattern together. The parts come from left to right,
 // and groups begin and end around them. A stack of open groups takes the
 // place of recursion, so no pattern can nest too deeply.
@@ -16,6 +20,35 @@ struct row {
 };
 
 inline constexpr row nothing{none, none};
+
+constexpr bool is_same_name(const char32_t *one, const char32_t *other) {
+  while (*one == *other && *one != U'\0') {
+    ++one;
+    ++other;
+  }
+  return *one == *other;
+}
+
+/// A letter as in (?i): what it switches on, and what that switches off.
+struct mode_letter {
+  char32_t letter;
+  unsigned char on;
+  unsigned char off;
+};
+
+inline constexpr mode_letter mode_letters[]{{U'i', folds, keeps_case},
+                                            {U'c', keeps_case, folds},
+                                            {U'm', lines, no_lines},
+                                            {U's', dot_all, dot_line}};
+
+/// A part that names a group, which may come later.
+struct reference {
+  int node;
+  int at; ///< where it is in the text
+};
+
+/// Stands for a group that can't exist.
+inline constexpr int no_group = (std::numeric_limits<int>::max)();
 
 /// A group whose end hasn't come yet.
 struct open_group {
@@ -39,8 +72,13 @@ struct open_group {
 
 struct builder : parts {
   open_group *open;
+  reference *references;
+  int reference_count;
   int depth;
   int looks;          ///< how many of the open groups are looks
+  bool goes_back;     ///< the pattern looks at what comes before
+  bool backwards;     ///< the parts come from right to left
+  bool fills;         ///< loops take no empty round
   unsigned char mode; ///< what (?i) and its like have changed
 
   constexpr open_group &top() { return open[depth - 1]; }
@@ -104,13 +142,38 @@ struct builder : parts {
     add(part::one_of, add_set(count.items - 1, negative, true));
   }
 
+  /// Changes the mode of what comes next. Gives false when there is no such
+  /// letter.
+  constexpr bool switch_mode(char32_t letter) {
+    for (const mode_letter &one : mode_letters) {
+      if (one.letter == letter) {
+        mode = static_cast<unsigned char>((mode & ~one.off) | one.on);
+        add_fixed(part::mode, static_cast<int>(letter), none);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Adds a part that names a group by its number, or by a name.
+  constexpr void refer(part kind, int number, int name, int at) {
+    add(kind, number, name);
+    references[reference_count++] = {top().last.first, at};
+  }
+
   /// Repeats the last part. Gives false when there is none.
   constexpr bool repeat(int low, int high, int traits) {
     const row what = top().last;
     if (what.first == none) {
       return false;
     }
-    const int loop = enclose(what, part::loop, low, high, traits);
+    const bool is_simple =
+        what.first == what.last && is_character(nodes[what.first]);
+    traits |= (is_simple ? simple : 0) | (fills ? filled : 0);
+    int loop = enclose(what, part::loop, low, high, traits);
+    if ((traits & (possessive | simple)) == possessive) {
+      loop = enclose({loop, loop}, part::atomic, none, none, possessive);
+    }
     top().last = {loop, loop};
     settle();
     return true;
@@ -123,6 +186,9 @@ struct builder : parts {
                      0,       nothing,
                      nothing, nothing};
     looks += kind == part::look ? 1 : 0;
+    if (kind == part::group && a > count.groups) {
+      count.groups = a;
+    }
     begin_branch();
   }
 
@@ -145,6 +211,7 @@ struct builder : parts {
     row inside = join(group.branches, group.done);
     if (group.bars > 0 && group.kind != part::test) {
       const int either = enclose(inside, part::either);
+      set_around(either);
       inside = {either, either};
     }
     if (group.kind == part::branch) {
@@ -156,6 +223,11 @@ struct builder : parts {
     const int me = enclose(inside, group.kind, group.a, group.b, group.traits);
     if (group.kind == part::group) {
       groups[group.a] = me;
+    } else if (group.kind == part::test) {
+      set_around(me);
+      if (group.a != none || group.b != none) {
+        references[reference_count++] = {me, group.at};
+      }
     }
     if (depth == 0) {
       return me;
@@ -168,7 +240,53 @@ struct builder : parts {
     return me;
   }
 
+  /// Looks for the groups that parts have named. Gives the first reference
+  /// whose group isn't there, or none.
+  constexpr int resolve() {
+    for (int i = 0; i < reference_count; ++i) {
+      node &who = nodes[references[i].node];
+      if (who.b != none) {
+        who.a = find_group(who.b);
+        who.traits |= by_name;
+      }
+      if (!has_group(who.a)) {
+        return i;
+      }
+      who.b = groups[who.a];
+    }
+    return none;
+  }
+
 private:
+  static constexpr bool is_character(const node &one) {
+    return one.kind == part::dot || one.kind == part::one_of ||
+           (one.kind == part::text && one.b == 1);
+  }
+
+  /// Tells the branches of a part, and a look that decides, where they are.
+  constexpr void set_around(int me) {
+    for (int i = nodes[me].first; i >= 0; i = nodes[i].next) {
+      nodes[i].a = me;
+    }
+  }
+
+  constexpr bool has_group(int number) const {
+    return number > 0 && number <= count.groups &&
+           nodes[groups[number]].kind == part::group &&
+           nodes[groups[number]].a == number;
+  }
+
+  /// The number of the group with a name, or no_group.
+  constexpr int find_group(int name) const {
+    for (int number = 1; number <= count.groups; ++number) {
+      const int other = nodes[groups[number]].b;
+      if (other != none && is_same_name(units + other, units + name)) {
+        return number;
+      }
+    }
+    return no_group;
+  }
+
   /// The last part is complete, because no quantifier has come.
   constexpr void settle() {
     open_group &here = top();
@@ -198,6 +316,7 @@ private:
   constexpr void begin_branch() {
     if (top().kind == part::look && (top().traits & behind) != 0) {
       add_fixed(part::back, 0, 0);
+      goes_back = true;
     }
   }
 
