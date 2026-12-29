@@ -3,6 +3,7 @@
 
 #include "memory.hpp"
 #include "sets.hpp"
+#include "state.hpp"
 #include "subject.hpp"
 
 #ifndef NOTRE_IN_A_MODULE
@@ -82,9 +83,11 @@ public:
     return where == matched;
   }
 
-  /// Where a group begins, and at the next number where it ends. The number
-  /// of a slot is 0 when the group isn't part of the match.
-  constexpr const reg &found(int which) const { return slots[groups + which]; }
+  /// What a group has matched. The whole match has the number 0.
+  constexpr group_state<iterator> find_group(int which) const {
+    const reg &end = slots[groups + 2 * which + 1];
+    return {slots[groups + 2 * which].at, end.at, end.n};
+  }
 
 private:
   constexpr void count_step() {
@@ -559,12 +562,13 @@ private:
   }
 };
 
-/// Searches with the machine, or tries only the first place. Copies the slots
-/// of the groups, of which there are two for each.
+/// Searches with the machine, or tries only the first place. Says where the
+/// whole match is, and each group.
 template <typename Callouts, typename Text>
 constexpr bool run_machine(const program &code, const Text &text, options how,
                            bool searches,
-                           slot<typename Text::iterator> *groups) {
+                           group_state<typename Text::iterator> &whole,
+                           group_state<typename Text::iterator> *groups) {
   memory<typename Text::iterator> room;
   machine<Text, Callouts> all(code, text, how, room);
   auto start = text.from;
@@ -572,8 +576,11 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
   while (!found && searches && start != text.end) {
     found = all.match_at(++start);
   }
-  for (int i = 0; found && i < 2 * code.count.groups + 2; ++i) {
-    groups[i] = all.found(i);
+  if (found) {
+    whole = all.find_group(0);
+    for (int i = 0; i < code.count.groups; ++i) {
+      groups[i] = all.find_group(i + 1);
+    }
   }
   room.release();
   return found;

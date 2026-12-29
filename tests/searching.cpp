@@ -29,7 +29,8 @@ auto ask_machine(std::string_view in, iterator from) {
   using namespace notre::detail;
   using pattern = typename notre::regex_builder<Pattern>::type;
   return_type<iterator, pattern> result;
-  find_with_machine<goal::search, pattern, ctll::list<notre::singleline>>(
+  find_with_machine<goal::search, pattern, ctll::list<notre::singleline>,
+                    iterator>(
       result, subject<iterator, iterator>{in.begin(), from, in.end()});
   return result;
 }

@@ -41,42 +41,6 @@ template <typename RE> struct matcher {
         decltype(make_group_result<table, groups.at[Is]>())...>{};
   }
 
-  /// Puts what the machine has found into a result.
-  template <typename Result, typename It, int... Is>
-  static constexpr void fill(Result &result, const slot<It> *found,
-                             std::integer_sequence<int, Is...>) {
-    result.set_start_mark(found[0].at).set_end_mark(found[1].at).matched();
-    (fill_group<table.nodes[groups.at[Is]].a>(result, found), ...);
-  }
-
-  template <int Number, typename Result, typename It>
-  static constexpr void fill_group(Result &result, const slot<It> *found) {
-    if (found[2 * Number + 1].n != 0) {
-      result.template start_capture<Number>(found[2 * Number].at);
-      result.template end_capture<Number>(found[2 * Number + 1].at);
-    }
-  }
-
-  /// Puts what compiled code has found into a result.
-  template <typename Result, typename It, int... Is>
-  static constexpr void fill(Result &result, It start,
-                             const state<It, table.count.groups> &found,
-                             std::integer_sequence<int, Is...>) {
-    result.set_start_mark(start).set_end_mark(found.here).matched();
-    (fill_group<table.nodes[groups.at[Is]].a>(
-         result, found.groups[table.nodes[groups.at[Is]].a - 1]),
-     ...);
-  }
-
-  template <int Number, typename Result, typename It>
-  static constexpr void fill_group(Result &result,
-                                   const group_state<It> &found) {
-    if (found.is_set != 0) {
-      result.template start_capture<Number>(found.begin);
-      result.template end_capture<Number>(found.end);
-    }
-  }
-
   /// Says what a pattern needs that the subject can't do.
   template <typename It> static constexpr void check_iterator() {
     static_assert(goes_back<It> || !has_part(table.view(), part::word_edge),
@@ -97,6 +61,23 @@ template <typename ResultIterator, typename RE>
 using return_type = decltype(matcher<RE>::template make_result<ResultIterator>(
     typename matcher<RE>::group_indices()));
 
+/// Makes a result, whose iterator may be another one than that of the search.
+template <typename ResultIterator, typename Result, typename It, int Groups>
+constexpr void fill(Result &result, const group_state<It> &whole,
+                    const group_list<It, Groups> &inside) {
+  if constexpr (std::is_same_v<ResultIterator, It>) {
+    result = Result(captured_text<It>(whole), inside);
+  } else {
+    group_list<ResultIterator, Groups> all{};
+    for (int i = 0; i < Groups; ++i) {
+      all.groups[i] = {inside.groups[i].begin, inside.groups[i].end,
+                       inside.groups[i].is_set};
+    }
+    result =
+        Result(captured_text<ResultIterator>({whole.begin, whole.end, 1}), all);
+  }
+}
+
 /// The plan for a whole pattern. A long one is left to the machine, for else
 /// compilers would take long for it.
 template <const auto &T, unsigned char Mode, bool ToEnd>
@@ -111,8 +92,8 @@ constexpr part_plan make_whole_plan() {
 }
 
 /// Matches with compiled code.
-template <goal What, typename RE, unsigned char Mode, typename Result,
-          typename Text>
+template <goal What, typename RE, unsigned char Mode, typename ResultIterator,
+          typename Result, typename Text>
 NOTRE_FORCE_INLINE void find_compiled(Result &result, const Text &text) {
   using pattern = matcher<RE>;
   using code = compiled<pattern::table, Mode, What == goal::match, Text>;
@@ -126,23 +107,24 @@ NOTRE_FORCE_INLINE void find_compiled(Result &result, const Text &text) {
     found = all.match(at);
   }
   if (found) {
-    pattern::fill(result, start, at, typename pattern::group_indices());
+    fill<ResultIterator>(result, {start, at.here, 1}, at);
   }
 }
 
 /// Matches with the machine.
-template <goal What, typename RE, typename Modifier, typename Result,
-          typename It, typename End>
+template <goal What, typename RE, typename Modifier, typename ResultIterator,
+          typename Result, typename It, typename End>
 constexpr void find_with_machine(Result &result, const subject<It, End> &text,
                                  bool not_empty = false) {
   using pattern = matcher<RE>;
   using caller = callout_caller_for<pattern::table, Modifier>;
-  slot<It> found[2 * pattern::table.count.groups + 2]{};
+  group_state<It> whole{};
+  group_list<It, pattern::table.count.groups> groups{};
   const options how{get_mode(flags(Modifier())), What == goal::match,
                     not_empty};
   if (run_machine<caller>(pattern::table.view(), text, how,
-                          What == goal::search, found)) {
-    pattern::fill(result, found, typename pattern::group_indices());
+                          What == goal::search, whole, groups.groups)) {
+    fill<ResultIterator>(result, whole, groups);
   }
 }
 
@@ -159,11 +141,11 @@ constexpr NOTRE_FORCE_INLINE auto find(It begin, It from, End end) {
   return_type<ResultIterator, RE> result;
   if constexpr (plan.how != way::unknown) {
     if (!is_constant_evaluated()) {
-      find_compiled<What, RE, mode>(result, text);
+      find_compiled<What, RE, mode, ResultIterator>(result, text);
       return result;
     }
   }
-  find_with_machine<What, RE, Modifier>(result, text);
+  find_with_machine<What, RE, Modifier, ResultIterator>(result, text);
   return result;
 }
 
@@ -174,7 +156,8 @@ template <goal What, typename RE, typename Modifier, typename ResultIterator,
 constexpr auto find_behind_empty(It begin, It from, End end) {
   return_type<ResultIterator, RE> result;
   const subject<It, End> text{begin, from, end};
-  find_with_machine<goal::starts_with, RE, Modifier>(result, text, true);
+  find_with_machine<goal::starts_with, RE, Modifier, ResultIterator>(
+      result, text, true);
   if (result || What != goal::search || from == end) {
     return result;
   }

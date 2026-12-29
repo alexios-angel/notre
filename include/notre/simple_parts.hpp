@@ -34,9 +34,7 @@ struct simple_parts {
   /// Whether the length of the rest of the subject is known.
   static constexpr bool knows_length =
       std::is_same_v<iterator, decltype(Text::end)> &&
-      std::is_base_of_v<
-          std::random_access_iterator_tag,
-          typename std::iterator_traits<iterator>::iterator_category>;
+      is_random_access<iterator>;
 
   static constexpr bool is_bytes = sizeof(*std::declval<iterator>()) == 1;
 

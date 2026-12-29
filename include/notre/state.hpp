@@ -18,12 +18,16 @@ template <typename It> struct group_state {
   std::ptrdiff_t is_set; ///< not a bool, for a gap would slow compilers down
 };
 
-/// How far a match has come.
-template <typename It, int Groups> struct state {
-  It here;
+/// What each group has matched. The first one has the number 1.
+template <typename It, int Groups> struct group_list {
   group_state<It> groups[Groups];
 };
-template <typename It> struct state<It, 0> {
+template <typename It> struct group_list<It, 0> {
+  static constexpr group_state<It> *groups = nullptr;
+};
+
+/// How far a match has come.
+template <typename It, int Groups> struct state : group_list<It, Groups> {
   It here;
 };
 

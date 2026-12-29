@@ -19,7 +19,6 @@ include/notre/iterators.hpp
 include/notre/literals.hpp
 include/notre/operators.hpp
 include/notre/range.hpp
-include/notre/return_type.hpp
 include/notre/utf8.hpp
 include/notre/utility.hpp
 include/notre/wrapper.hpp

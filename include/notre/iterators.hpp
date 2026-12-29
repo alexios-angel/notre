@@ -106,17 +106,14 @@ template <typename BeginIterator, typename EndIterator, typename RE, typename Re
 	constexpr NOTRE_FORCE_INLINE void modify_match() {
 		auto tmp = current_match.template get<0>().end();
 		is_behind_empty = current_match.begin() == tmp;
-		current_match.set_end_mark(current_match.template get<0>().begin());
-		current_match.set_start_mark(current);
+		current_match.assign(current, current_match.begin());
 		current = tmp;
 	}
 	
 	constexpr NOTRE_FORCE_INLINE void match_rest() {
 		auto last = current;
 		while (last != end) { ++last; }
-		current_match.set_end_mark(last);
-		current_match.set_start_mark(current);
-		current_match.matched();
+		current_match.assign(current, last);
 		current = current_match.template get<0>().end();
 		last_match = true;
 	}

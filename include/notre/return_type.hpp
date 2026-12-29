@@ -1,19 +1,25 @@
 #ifndef NOTRE__RETURN_TYPE__HPP
 #define NOTRE__RETURN_TYPE__HPP
 
+#include "../ctll/fixed_string.hpp"
 #include "id.hpp"
-#include "utf8.hpp"
+#include "state.hpp"
+#include "subject.hpp"
+
 #ifndef NOTRE_IN_A_MODULE
-#include <type_traits>
-#include <tuple>
-#include <string_view>
-#include <string>
+#include <cstddef>
+#include <initializer_list>
+#include <iosfwd>
 #include <iterator>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <type_traits>
+#include <utility>
 #ifdef _MSC_VER
 #include <memory>
 #endif
-#include <iosfwd>
 #if __has_include(<charconv>)
 #include <charconv>
 #endif
@@ -22,536 +28,360 @@
 #endif
 #endif
 
+// What a match gives: the places of the whole match and of its groups, and
+// everything that they can be turned into.
+
 namespace notre {
+namespace detail {
 
-constexpr auto is_random_accessible_f(const std::random_access_iterator_tag &) { return std::true_type{}; }
-constexpr auto is_random_accessible_f(...) { return std::false_type{}; }
+/// A piece of a subject. The whole match is one, and so is each group.
+template <typename Iterator> class captured_text {
+  group_state<Iterator> all{};
 
-template <typename T> constexpr auto is_reverse_iterator_f(const std::reverse_iterator<T> &) { return std::true_type{}; }
-constexpr auto is_reverse_iterator_f(...) { return std::false_type{}; }
+public:
+  /// The type of one character.
+  using char_type = typename std::iterator_traits<Iterator>::value_type;
 
-template <typename T> constexpr bool is_random_accessible = decltype(is_random_accessible_f(std::declval<const T &>())){};
-template <typename T> constexpr bool is_reverse_iterator = decltype(is_reverse_iterator_f(std::declval<const T &>())){};
+  constexpr captured_text() noexcept = default;
 
-struct not_matched_tag_t { };
+  constexpr explicit captured_text(const group_state<Iterator> &found) noexcept
+      : all(found) {}
 
-constexpr inline auto not_matched = not_matched_tag_t{};
-	
-template <size_t Id, typename Name = void> struct captured_content {
-	template <typename Iterator> class storage {
-		Iterator _begin{};
-		Iterator _end{};
-		
-		bool _matched{false};
-	public:
-		using char_type = typename std::iterator_traits<Iterator>::value_type;
-		
-		using name = Name;
-	
-		constexpr NOTRE_FORCE_INLINE storage() noexcept {}
-	
-		constexpr NOTRE_FORCE_INLINE void matched() noexcept {
-			_matched = true;
-		}
-		constexpr NOTRE_FORCE_INLINE void unmatch() noexcept {
-			_matched = false;
-		}
-		constexpr NOTRE_FORCE_INLINE void set_start(Iterator pos) noexcept {
-			_begin = pos;
-		}
-		constexpr NOTRE_FORCE_INLINE storage & set_end(Iterator pos) noexcept {
-			_end = pos;
-			return *this;
-		}
-		constexpr NOTRE_FORCE_INLINE Iterator get_end() const noexcept {
-			return _end;
-		}
-		
-	
-		constexpr auto begin() const noexcept {
-			return _begin;
-		}
-		constexpr auto end() const noexcept {
-			return _end;
-		}
-	
-		constexpr explicit NOTRE_FORCE_INLINE operator bool() const noexcept {
-			return _matched;
-		}
-		
-		template <typename It = Iterator> constexpr NOTRE_FORCE_INLINE const auto * data_unsafe() const noexcept {
-			static_assert(!is_reverse_iterator<It>, "Iterator in your capture must not be reverse!");
-			
-#if defined(__cpp_char8_t) && __cpp_char8_t >= 201811
-			if constexpr (std::is_same_v<Iterator, utf8_iterator>) {
-				return _begin.ptr;
-			} else { // I'm doing this to avoid warning about dead code
-#endif
-			
+  /// Where the text begins.
+  constexpr Iterator begin() const noexcept { return all.begin; }
+
+  /// Where the text ends.
+  constexpr Iterator end() const noexcept { return all.end; }
+
+  /// Whether this is part of the match. If not, it has no text.
+  constexpr explicit operator bool() const noexcept { return all.is_set != 0; }
+
+  /// The number of characters.
+  constexpr size_t size() const noexcept {
+    return static_cast<size_t>(std::distance(all.begin, all.end));
+  }
+
+  /// The number of code units. In UTF-8 a character has up to four of them.
+  constexpr size_t unit_size() const noexcept {
+    if constexpr (is_utf8<Iterator>) {
+      return static_cast<size_t>(all.end.ptr - all.begin.ptr);
+    } else {
+      return size();
+    }
+  }
+
+  /// The place of the first character in memory. The subject has to lie there
+  /// in one piece.
+  constexpr const char_type *data() const noexcept {
+    static_assert(is_random_access<Iterator> && !is_reverse<Iterator>,
+                  "notre: only a match in contiguous text has a pointer to it");
+    return data_unsafe();
+  }
+
+  /// The same for a subject that may lie in pieces.
+  constexpr const char_type *data_unsafe() const noexcept {
+    static_assert(!is_reverse<Iterator>,
+                  "notre: a match that was found backwards has no pointer");
+    if constexpr (is_utf8<Iterator>) {
+      return all.begin.ptr;
+    } else if constexpr (std::is_pointer_v<Iterator>) {
+      return all.begin;
+    } else {
 #ifdef _MSC_VER
-			return std::to_address(_begin); // I'm enabling this only for MSVC for now, as some clang old versions with various libraries (random combinations) has different problems
+      return std::to_address(all.begin);
 #else
-			return &*_begin; 
+      return &*all.begin;
 #endif
-			
-#if defined(__cpp_char8_t) && __cpp_char8_t >= 201811
-			}
-#endif
-		}
-		
-		template <typename It = Iterator> constexpr NOTRE_FORCE_INLINE const auto * data() const noexcept {
-			constexpr bool must_be_contiguous_nonreverse_iterator = is_random_accessible<typename std::iterator_traits<It>::iterator_category> && !is_reverse_iterator<It>;
-			
-			static_assert(must_be_contiguous_nonreverse_iterator, "To access result as a pointer you need to provide a random access iterator/range to regex (which is not reverse iterator based).");
-			
-			return data_unsafe();
-		}
+    }
+  }
 
-		constexpr NOTRE_FORCE_INLINE auto size() const noexcept {
-			return static_cast<size_t>(std::distance(begin(), end()));
-		}
-		
-		constexpr NOTRE_FORCE_INLINE size_t unit_size() const noexcept {
-#if defined(__cpp_char8_t) && __cpp_char8_t >= 201811
-			if constexpr (std::is_same_v<Iterator, utf8_iterator>) {
-				return static_cast<size_t>(std::distance(_begin.ptr, _end.ptr));
-			} else {
-				return static_cast<size_t>(std::distance(begin(), end()));
-			}
-#else
-			return static_cast<size_t>(std::distance(begin(), end()));
-#endif
-		}
-		
+  /// The text as a string_view, for as long as the subject is there.
+  constexpr std::basic_string_view<char_type> to_view() const noexcept {
+    static_assert((is_random_access<Iterator> || is_utf8<Iterator>) &&
+                      !is_reverse<Iterator>,
+                  "notre: only a match in contiguous text can be a "
+                  "string_view; to_string() works for all");
+    return {data_unsafe(), unit_size()};
+  }
+
+  /// The same as to_view().
+  constexpr std::basic_string_view<char_type> view() const noexcept {
+    return to_view();
+  }
+
+  /// The text as a string_view, or nothing if this isn't part of the match.
+  constexpr std::optional<std::basic_string_view<char_type>>
+  to_optional_view() const noexcept {
+    if (all.is_set == 0) {
+      return std::nullopt;
+    }
+    return to_view();
+  }
+
+  /// A copy of the text.
+  constexpr std::basic_string<char_type> to_string() const noexcept {
+    if constexpr (is_utf8<Iterator>) {
+      return {data_unsafe(), unit_size()};
+    } else {
+      return std::basic_string<char_type>(all.begin, all.end);
+    }
+  }
+
+  /// The same as to_string().
+  constexpr std::basic_string<char_type> str() const noexcept {
+    return to_string();
+  }
+
+  /// A copy of the text, or nothing if this isn't part of the match.
+  constexpr std::optional<std::basic_string<char_type>>
+  to_optional_string() const noexcept {
+    if (all.is_set == 0) {
+      return std::nullopt;
+    }
+    return to_string();
+  }
+
 #if __has_include(<charconv>)
-		template <typename R = int, typename... Ts> constexpr NOTRE_FORCE_INLINE auto to_number(Ts && ... args) const noexcept -> R {
-			R result{0};
-			const auto view = to_view();
-			std::from_chars(view.data(), view.data() + view.size(), result, std::forward<Ts>(args)...);
-			return result;
-		}
-		
-		template <typename R = int, typename... Ts> constexpr NOTRE_FORCE_INLINE auto to_optional_number(Ts && ... args) const noexcept -> std::optional<R> {
-			if (!static_cast<bool>(*this)) {
-				return std::nullopt;
-			}
-		
-			return to_number<R>(std::forward<Ts>(args)...);
-		}
+  /// The number that the text says, or 0 if it says none. What std::from_chars
+  /// takes behind the number, such as its base, can be given.
+  template <typename R = int, typename... Args>
+  constexpr R to_number(Args &&...args) const noexcept {
+    R result{0};
+    const auto text = to_view();
+    std::from_chars(text.data(), text.data() + text.size(), result,
+                    std::forward<Args>(args)...);
+    return result;
+  }
+
+  /// The same, or nothing if this isn't part of the match.
+  template <typename R = int, typename... Args>
+  constexpr std::optional<R> to_optional_number(Args &&...args) const noexcept {
+    if (all.is_set == 0) {
+      return std::nullopt;
+    }
+    return to_number<R>(std::forward<Args>(args)...);
+  }
 #endif
-		
-		template <typename It = Iterator> constexpr NOTRE_FORCE_INLINE auto to_view() const noexcept {
-			// random access, because C++ (waving hands around)
-			constexpr bool must_be_nonreverse_contiguous_iterator = is_random_accessible<typename std::iterator_traits<std::remove_const_t<It>>::iterator_category> && !is_reverse_iterator<It>;
-			
-			static_assert(must_be_nonreverse_contiguous_iterator, "To convert capture into a basic_string_view you need to provide a pointer or a contiguous non-reverse iterator/range to regex.");
-	
-			return std::basic_string_view<char_type>(data_unsafe(), static_cast<size_t>(unit_size()));
-		}
-		
-		constexpr NOTRE_FORCE_INLINE auto view() const noexcept {
-			return to_view();
-		}
-		
-		template <typename It = Iterator> constexpr NOTRE_FORCE_INLINE auto to_optional_view() const noexcept -> std::optional<std::basic_string_view<char_type>> {
-			if (!static_cast<bool>(*this)) {
-				return std::nullopt;
-			}
-			return to_view();
-		}
-		
-		constexpr NOTRE_FORCE_INLINE std::basic_string<char_type> to_string() const noexcept {
-#if defined(__cpp_char8_t) && __cpp_char8_t >= 201811
-			if constexpr (std::is_same_v<Iterator, utf8_iterator>) {
-				return std::basic_string<char_type>(data_unsafe(), static_cast<size_t>(unit_size()));
-			} else {
-				return std::basic_string<char_type>(begin(), end());
-			}
-#else
-			return std::basic_string<char_type>(begin(), end());
-#endif
-		}
-		
-		constexpr NOTRE_FORCE_INLINE auto str() const noexcept {
-			return to_string();
-		}
-		
-		template <typename It = Iterator> constexpr NOTRE_FORCE_INLINE auto to_optional_string() const noexcept -> std::optional<std::basic_string<char_type>> {
-			if (!static_cast<bool>(*this)) {
-				return std::nullopt;
-			}
-			return to_string();
-		}
-		
-		constexpr NOTRE_FORCE_INLINE operator std::basic_string_view<char_type>() const noexcept {
-			return to_view();
-		}
-		
-		constexpr NOTRE_FORCE_INLINE explicit operator std::basic_string<char_type>() const noexcept {
-			return to_string();
-		}
-		
-		constexpr NOTRE_FORCE_INLINE operator std::optional<std::basic_string_view<char_type>>() const noexcept {
-			return to_optional_view();
-		}
-		
-		constexpr NOTRE_FORCE_INLINE explicit operator std::optional<std::basic_string<char_type>>() const noexcept {
-			return to_optional_string();
-		}
-		
-		constexpr NOTRE_FORCE_INLINE static size_t get_id() noexcept {
-			return Id;
-		}
-		
-		friend NOTRE_FORCE_INLINE constexpr bool operator==(const storage & lhs, std::basic_string_view<char_type> rhs) noexcept {
-			return bool(lhs) ? lhs.view() == rhs : false;
-		}
-		friend NOTRE_FORCE_INLINE constexpr bool operator!=(const storage & lhs, std::basic_string_view<char_type> rhs) noexcept {
-			return bool(lhs) ? lhs.view() != rhs : false;
-		}
-		friend NOTRE_FORCE_INLINE constexpr bool operator==(std::basic_string_view<char_type> lhs, const storage & rhs) noexcept {
-			return bool(rhs) ? lhs == rhs.view() : false;
-		}
-		friend NOTRE_FORCE_INLINE constexpr bool operator!=(std::basic_string_view<char_type> lhs, const storage & rhs) noexcept {
-			return bool(rhs) ? lhs != rhs.view() : false;
-		}
-		friend NOTRE_FORCE_INLINE std::ostream & operator<<(std::ostream & str, const storage & rhs) {
-			return str << rhs.view();
-		}
-	};
+
+  constexpr operator std::basic_string_view<char_type>() const noexcept {
+    return to_view();
+  }
+  constexpr explicit operator std::basic_string<char_type>() const noexcept {
+    return to_string();
+  }
+  constexpr
+  operator std::optional<std::basic_string_view<char_type>>() const noexcept {
+    return to_optional_view();
+  }
+  constexpr explicit
+  operator std::optional<std::basic_string<char_type>>() const noexcept {
+    return to_optional_string();
+  }
+
+  // A group that isn't part of the match is neither like a text nor unlike it.
+
+  friend constexpr bool
+  operator==(const captured_text &left,
+             std::basic_string_view<char_type> right) noexcept {
+    return left.all.is_set != 0 && left.to_view() == right;
+  }
+  friend constexpr bool operator==(std::basic_string_view<char_type> left,
+                                   const captured_text &right) noexcept {
+    return right == left;
+  }
+  friend constexpr bool
+  operator!=(const captured_text &left,
+             std::basic_string_view<char_type> right) noexcept {
+    return left.all.is_set != 0 && left.to_view() != right;
+  }
+  friend constexpr bool operator!=(std::basic_string_view<char_type> left,
+                                   const captured_text &right) noexcept {
+    return right != left;
+  }
+
+  friend std::ostream &operator<<(std::ostream &out,
+                                  const captured_text &text) {
+    return out << text.to_view();
+  }
 };
+
+template <size_t... Ids> constexpr int find_largest() {
+  size_t largest = 0;
+  ((largest = Ids > largest ? Ids : largest), ...);
+  return static_cast<int>(largest);
+}
+
+} // namespace detail
+
+/// Says that a pattern doesn't match.
+struct not_matched_tag_t {};
+inline constexpr not_matched_tag_t not_matched;
+
+/// A group of a pattern: its number and, if it has one, its name.
+template <size_t Id, typename Name = void> struct captured_content {
+  static constexpr size_t id = Id;
+  using name = Name;
+
+  /// Whether the group has this name.
+  template <typename Text> static constexpr bool is_named(const Text &text) {
+    if constexpr (std::is_void_v<Name>) {
+      return false;
+    } else {
+      return Name::name.is_same_as(text);
+    }
+  }
+
+  /// What the group has matched.
+  template <typename Iterator>
+  class storage : public detail::captured_text<Iterator> {
+  public:
+    using name = Name;
+
+    constexpr storage() noexcept = default;
+    constexpr explicit storage(
+        const detail::captured_text<Iterator> &text) noexcept
+        : detail::captured_text<Iterator>(text) {}
+
+    /// The number of the group.
+    static constexpr size_t get_id() noexcept { return Id; }
+  };
+};
+
+/// What a match gives. It is true if there is a match, and can be used like
+/// the text of it. The groups of the pattern come out of get().
+template <typename Iterator, typename... Captures>
+class regex_results : public detail::captured_text<Iterator> {
+  using whole = detail::captured_text<Iterator>;
+  using view_type = std::basic_string_view<typename whole::char_type>;
+  using group_list =
+      detail::group_list<Iterator, detail::find_largest<Captures::id...>()>;
+
+  group_list inside{};
+
+public:
+  constexpr regex_results() noexcept = default;
+  constexpr regex_results(not_matched_tag_t) noexcept {}
+  constexpr regex_results(const whole &match, const group_list &groups) noexcept
+      : whole(match), inside(groups) {}
+
+  /// How many groups there are, with the whole match.
+  static constexpr size_t count() noexcept { return sizeof...(Captures) + 1; }
+
+  /// The group with a number. The whole match has the number 0.
+  template <size_t Id> constexpr auto get() const noexcept {
+    return select<find({Id == 0, Id == Captures::id...})>();
+  }
+
+  /// The group whose name is this type.
+  template <typename Name> constexpr auto get() const noexcept {
+    return select<find(
+        {false, std::is_same_v<Name, typename Captures::name>...})>();
+  }
+
+  /// The group with a name.
+#if NOTRE_CNTTP_COMPILER_CHECK
+  template <ctll::fixed_string Name>
+#else
+  template <const auto &Name>
+#endif
+  constexpr auto get() const noexcept {
+    return select<find({false, Captures::is_named(Name)...})>();
+  }
+
+  /// Whether there is a match.
+  constexpr operator bool() const noexcept { return whole::operator bool(); }
+
+  /// Makes this the text between two places. The groups stay.
+  constexpr void assign(Iterator begin, Iterator end) noexcept {
+    static_cast<whole &>(*this) =
+        whole(detail::group_state<Iterator>{begin, end, 1});
+  }
+
+  friend constexpr bool operator!=(const regex_results &left,
+                                   view_type right) noexcept {
+    return !(left == right);
+  }
+  friend constexpr bool operator!=(view_type left,
+                                   const regex_results &right) noexcept {
+    return !(right == left);
+  }
+
+  // MSVC 14.29 takes `false` for a null pointer, and so for a string_view too.
+  template <typename Bool,
+            typename = std::enable_if_t<std::is_same_v<Bool, bool>>>
+  friend constexpr bool operator==(const regex_results &left,
+                                   Bool right) noexcept {
+    return static_cast<bool>(left) == right;
+  }
+
+private:
+  /// The place of the group that is asked for, or the end of the list.
+  static constexpr size_t find(std::initializer_list<bool> is_right) {
+    size_t i = 0;
+    for (const bool found : is_right) {
+      if (found) {
+        break;
+      }
+      ++i;
+    }
+    return i;
+  }
+
+  template <size_t I> constexpr auto select() const noexcept {
+    static_assert(I < count(),
+                  "notre: the pattern has no group with this number or name");
+    if constexpr (I < count()) {
+      using group =
+          std::tuple_element_t<I, std::tuple<captured_content<0>, Captures...>>;
+      using result = typename group::template storage<Iterator>;
+      if constexpr (I == 0) {
+        return result(*this);
+      } else {
+        return result(whole(inside.groups[group::id - 1]));
+      }
+    }
+  }
+};
+
+/// The group with a number, as for a std::tuple.
+template <size_t Id, typename Iterator, typename... Captures>
+constexpr auto get(const regex_results<Iterator, Captures...> &all) noexcept {
+  return all.template get<Id>();
+}
+
+template <typename T> inline constexpr bool is_regex_results_v = false;
+template <typename Iterator, typename... Captures>
+inline constexpr bool is_regex_results_v<regex_results<Iterator, Captures...>> =
+    true;
 
 #if defined(__cpp_concepts) && __cpp_concepts >= 202002L
-template <typename T> concept capture_group = requires(const T & cap) {
-	{ T::get_id() } -> std::same_as<size_t>;
-	{ cap.view() };
-	{ cap.str() };
-	{ cap.to_string() };
-	{ cap.to_view() };
-	{ cap.unit_size() } -> std::same_as<size_t>;
-	{ cap.size() } -> std::same_as<size_t>;
-	{ static_cast<bool>(cap) };
-	{ cap.data() };
-	{ cap.data_unsafe() };
-	{ cap.begin() };
-	{ cap.end() };
+/// What the groups of a match can do.
+template <typename T>
+concept capture_group = requires(const T &group) {
+  { T::get_id() } -> std::same_as<size_t>;
+  { group.view() };
+  { group.str() };
+  { group.to_string() };
+  { group.to_view() };
+  { group.unit_size() } -> std::same_as<size_t>;
+  { group.size() } -> std::same_as<size_t>;
+  { static_cast<bool>(group) };
+  { group.data() };
+  { group.data_unsafe() };
+  { group.begin() };
+  { group.end() };
 };
 #endif
-
-struct capture_not_exists_tag { };
-
-constexpr auto capture_not_exists = capture_not_exists_tag{};
-
-template <typename... Captures> struct captures;
-
-template <typename Head, typename... Tail> struct captures<Head, Tail...>: captures<Tail...> {
-	Head head{};
-	constexpr NOTRE_FORCE_INLINE captures() noexcept { }
-	template <size_t id> NOTRE_FORCE_INLINE static constexpr bool exists() noexcept {
-		if constexpr (id == Head::get_id()) {
-			return true;
-		} else {
-			return captures<Tail...>::template exists<id>();
-		}
-	}
-	template <typename Name> NOTRE_FORCE_INLINE static constexpr bool exists() noexcept {
-		if constexpr (std::is_same_v<Name, typename Head::name>) {
-			return true;
-		} else {
-			return captures<Tail...>::template exists<Name>();
-		}
-	}
-#if NOTRE_CNTTP_COMPILER_CHECK
-	template <ctll::fixed_string Name> NOTRE_FORCE_INLINE static constexpr bool exists() noexcept {
-#else
-	template <const auto & Name> NOTRE_FORCE_INLINE static constexpr bool exists() noexcept {
-#endif
-		if constexpr (std::is_same_v<typename Head::name, void>) {
-			return captures<Tail...>::template exists<Name>();
-		} else {
-			if constexpr (Head::name::name.is_same_as(Name)) {
-				return true;
-			} else {
-				return captures<Tail...>::template exists<Name>();
-			}
-		}
-	}
-	template <size_t id> NOTRE_FORCE_INLINE constexpr auto & select() noexcept {
-		if constexpr (id == Head::get_id()) {
-			return head;
-		} else {
-			return captures<Tail...>::template select<id>();
-		}
-	}
-	template <typename Name> NOTRE_FORCE_INLINE constexpr auto & select() noexcept {
-		if constexpr (std::is_same_v<Name, typename Head::name>) {
-			return head;
-		} else {
-			return captures<Tail...>::template select<Name>();
-		}
-	}
-	template <size_t id> NOTRE_FORCE_INLINE constexpr auto & select() const noexcept {
-		if constexpr (id == Head::get_id()) {
-			return head;
-		} else {
-			return captures<Tail...>::template select<id>();
-		}
-	}
-	template <typename Name> NOTRE_FORCE_INLINE constexpr auto & select() const noexcept {
-		if constexpr (std::is_same_v<Name, typename Head::name>) {
-			return head;
-		} else {
-			return captures<Tail...>::template select<Name>();
-		}
-	}
-#if NOTRE_CNTTP_COMPILER_CHECK
-	template <ctll::fixed_string Name> NOTRE_FORCE_INLINE constexpr auto & select() const noexcept {
-#else
-	template <const auto & Name> NOTRE_FORCE_INLINE constexpr auto & select() const noexcept {
-#endif
-		if constexpr (std::is_same_v<typename Head::name, void>) {
-			return captures<Tail...>::template select<Name>();
-		} else {
-			if constexpr (Head::name::name.is_same_as(Name)) {
-				return head;
-			} else {
-				return captures<Tail...>::template select<Name>();
-			}
-		}
-	}
-};
-
-template <> struct captures<> {
-	constexpr NOTRE_FORCE_INLINE captures() noexcept { }
-	template <size_t> NOTRE_FORCE_INLINE static constexpr bool exists() noexcept {
-		return false;
-	}
-	template <typename> NOTRE_FORCE_INLINE static constexpr bool exists() noexcept {
-		return false;
-	}
-#if NOTRE_CNTTP_COMPILER_CHECK
-	template <ctll::fixed_string> NOTRE_FORCE_INLINE static constexpr bool exists() noexcept {
-#else
-	template <const auto &> NOTRE_FORCE_INLINE static constexpr bool exists() noexcept {
-#endif
-		return false;
-	}
-	template <size_t> NOTRE_FORCE_INLINE constexpr auto & select() const noexcept {
-		return capture_not_exists;
-	}
-	template <typename> NOTRE_FORCE_INLINE constexpr auto & select() const noexcept {
-		return capture_not_exists;
-	}
-#if NOTRE_CNTTP_COMPILER_CHECK
-	template <ctll::fixed_string> NOTRE_FORCE_INLINE constexpr auto & select() const noexcept {
-#else
-	template <const auto &> NOTRE_FORCE_INLINE constexpr auto & select() const noexcept {
-#endif
-		return capture_not_exists;
-	}
-};
-
-template <typename Iterator, typename... Captures> class regex_results {
-	captures<captured_content<0>::template storage<Iterator>, typename Captures::template storage<Iterator>...> _captures{};
-public:
-	using char_type = typename std::iterator_traits<Iterator>::value_type;
-	
-	constexpr NOTRE_FORCE_INLINE regex_results() noexcept { }
-	constexpr NOTRE_FORCE_INLINE regex_results(not_matched_tag_t) noexcept { }
-	
-	// special constructor for deducting
-	constexpr NOTRE_FORCE_INLINE regex_results(Iterator, ctll::list<Captures...>) noexcept { }
-	
-	template <size_t Id> NOTRE_FORCE_INLINE constexpr auto get() const noexcept {
-		constexpr bool capture_of_provided_id_must_exists = decltype(_captures)::template exists<Id>();
-		static_assert(capture_of_provided_id_must_exists);
-		
-		if constexpr (capture_of_provided_id_must_exists) {
-			return _captures.template select<Id>();
-		} else {
-			return false;
-		}
-	}
-	template <typename Name> NOTRE_FORCE_INLINE constexpr auto get() const noexcept {
-		constexpr bool capture_of_provided_name_must_exists = decltype(_captures)::template exists<Name>();
-		static_assert(capture_of_provided_name_must_exists);
-	
-		if constexpr (capture_of_provided_name_must_exists) {
-			return _captures.template select<Name>();
-		} else {
-			return false;
-		}
-	}
-#if NOTRE_CNTTP_COMPILER_CHECK
-	template <ctll::fixed_string Name> NOTRE_FORCE_INLINE constexpr auto get() const noexcept {
-#else
-	template <const auto & Name> NOTRE_FORCE_INLINE constexpr auto get() const noexcept {
-#endif
-		constexpr bool capture_of_provided_name_must_exists = decltype(_captures)::template exists<Name>();
-		static_assert(capture_of_provided_name_must_exists);
-	
-		if constexpr (capture_of_provided_name_must_exists) {
-			return _captures.template select<Name>();
-		} else {
-			return false;
-		}
-	}
-	static constexpr size_t count() noexcept {
-		return sizeof...(Captures) + 1;
-	}
-	constexpr NOTRE_FORCE_INLINE regex_results & matched() noexcept {
-		_captures.template select<0>().matched();
-		return *this;
-	}
-	constexpr NOTRE_FORCE_INLINE regex_results & unmatch() noexcept {
-		_captures.template select<0>().unmatch();
-		return *this;
-	}
-	constexpr NOTRE_FORCE_INLINE operator bool() const noexcept {
-		return bool(_captures.template select<0>());
-	}
-	
-	// implicit conversions
-	constexpr NOTRE_FORCE_INLINE operator std::basic_string_view<char_type>() const noexcept {
-		return to_view();
-	}
-	
-	constexpr NOTRE_FORCE_INLINE explicit operator std::basic_string<char_type>() const noexcept {
-		return to_string();
-	}
-	
-	constexpr NOTRE_FORCE_INLINE operator std::optional<std::basic_string_view<char_type>>() const noexcept {
-		return to_optional_view();
-	}
-	
-	constexpr NOTRE_FORCE_INLINE explicit operator std::optional<std::basic_string<char_type>>() const noexcept {
-		return to_optional_string();
-	}
-	
-	// conversion to numbers
-#if __has_include(<charconv>)
-	template <typename R = int, typename... Ts> constexpr NOTRE_FORCE_INLINE auto to_number(Ts && ... args) const noexcept -> R {
-		return _captures.template select<0>().template to_number<R>(std::forward<Ts>(args)...);
-	}
-	
-	template <typename R = int, typename... Ts> constexpr NOTRE_FORCE_INLINE auto to_optional_number(Ts && ... args) const noexcept -> std::optional<R> {
-		return _captures.template select<0>().template to_optional_number<R>(std::forward<Ts>(args)...);
-	}
-#endif
-	
-	// conversion to basic_string_view
-	constexpr NOTRE_FORCE_INLINE auto to_view() const noexcept {
-		return _captures.template select<0>().to_view();
-	}
-	
-	constexpr NOTRE_FORCE_INLINE auto view() const noexcept {
-		return _captures.template select<0>().view(); // this should be deprecated (??)
-	}
-	
-	constexpr NOTRE_FORCE_INLINE auto to_optional_view() const noexcept {
-		return _captures.template select<0>().to_optional_view();
-	}
-	
-	// conversion to basic_string
-	constexpr NOTRE_FORCE_INLINE auto to_string() const noexcept {
-		return _captures.template select<0>().to_string();
-	}
-	
-	constexpr NOTRE_FORCE_INLINE auto str() const noexcept {
-		return _captures.template select<0>().to_string();  // this should be deprecated (??)
-	}
-	
-	constexpr NOTRE_FORCE_INLINE auto to_optional_string() const noexcept {
-		return _captures.template select<0>().to_optional_string();
-	}
-	
-	
-	
-	
-	
-	constexpr NOTRE_FORCE_INLINE size_t size() const noexcept {
-		return _captures.template select<0>().size();
-	}
-	
-	constexpr NOTRE_FORCE_INLINE const auto * data() const noexcept {
-		return _captures.template select<0>().data();
-	}
-	
-	constexpr NOTRE_FORCE_INLINE regex_results & set_start_mark(Iterator pos) noexcept {
-		_captures.template select<0>().set_start(pos);
-		return *this;
-	}
-	constexpr NOTRE_FORCE_INLINE regex_results & set_end_mark(Iterator pos) noexcept {
-		_captures.template select<0>().set_end(pos);
-		return *this;
-	}
-	constexpr NOTRE_FORCE_INLINE Iterator get_end_position() const noexcept {
-		return _captures.template select<0>().get_end();
-	}
-	template <size_t Id> NOTRE_FORCE_INLINE constexpr regex_results & start_capture(Iterator pos) noexcept {
-		_captures.template select<Id>().set_start(pos);
-		return *this;
-	}
-	template <size_t Id> NOTRE_FORCE_INLINE constexpr regex_results & end_capture(Iterator pos) noexcept {
-		_captures.template select<Id>().set_end(pos).matched();
-		return *this;
-	}
-	constexpr auto begin() const noexcept {
-		return _captures.template select<0>().begin();
-	}
-	constexpr auto end() const noexcept {
-		return _captures.template select<0>().end();
-	}
-	friend NOTRE_FORCE_INLINE constexpr bool operator==(const regex_results & lhs, std::basic_string_view<char_type> rhs) noexcept {
-		return bool(lhs) ? lhs.view() == rhs : false;
-	}
-	friend NOTRE_FORCE_INLINE constexpr bool operator!=(const regex_results & lhs, std::basic_string_view<char_type> rhs) noexcept {
-		return bool(lhs) ? lhs.view() != rhs : true;
-	}
-	// MSVC 14.29 takes `false` for a null pointer, and so for a string_view too
-	template <typename Bool, typename = std::enable_if_t<std::is_same_v<Bool, bool>>>
-	friend NOTRE_FORCE_INLINE constexpr bool operator==(const regex_results & lhs, Bool rhs) noexcept {
-		return bool(lhs) == rhs;
-	}
-	friend NOTRE_FORCE_INLINE constexpr bool operator==(std::basic_string_view<char_type> lhs, const regex_results & rhs) noexcept {
-		return bool(rhs) ? lhs == rhs.view() : false;
-	}
-	friend NOTRE_FORCE_INLINE constexpr bool operator!=(std::basic_string_view<char_type> lhs, const regex_results & rhs) noexcept {
-		return bool(rhs) ? lhs != rhs.view() : true;
-	}
-	friend NOTRE_FORCE_INLINE std::ostream & operator<<(std::ostream & str, const regex_results & rhs) {
-#ifdef NOTRE_IN_A_MODULE
-		auto view = rhs.view();
-		str.write(view.data(), view.size());
-		return str;
-#else
-		return str << rhs.view();
-#endif
-	}
-};
-
-template <size_t Id, typename Iterator, typename... Captures> constexpr auto get(const regex_results<Iterator, Captures...> & results) noexcept {
-	return results.template get<Id>();
-}
-
-template <typename Iterator, typename... Captures> regex_results(Iterator, ctll::list<Captures...>) -> regex_results<Iterator, Captures...>;
-
-template <typename> struct is_regex_results_t: std::false_type { };
-
-template <typename Iterator, typename... Captures> struct is_regex_results_t<regex_results<Iterator, Captures...>>: std::true_type { };
-
-template <typename T> constexpr bool is_regex_results_v = is_regex_results_t<T>();
 
 #if defined(__cpp_concepts) && __cpp_concepts >= 201907L
-template <typename T> concept capture_groups = is_regex_results_v<T>;
+/// What a match gives.
+template <typename T>
+concept capture_groups = is_regex_results_v<T>;
 #endif
 
+} // namespace notre
 
-
-
-}
-
-// support for structured bindings
+// For structured bindings: auto [whole, first, second] = ...
 
 #ifndef __EDG__
 #ifdef __clang__
@@ -559,16 +389,17 @@ template <typename T> concept capture_groups = is_regex_results_v<T>;
 #pragma clang diagnostic ignored "-Wmismatched-tags"
 #endif
 
-namespace std {
-	template <typename... Captures> struct tuple_size<notre::regex_results<Captures...>> : public std::integral_constant<size_t, notre::regex_results<Captures...>::count()> { };
-	
-	template <size_t N, typename... Captures> struct tuple_element<N, notre::regex_results<Captures...>> {
-	public:
-		using type = decltype(
-			std::declval<const notre::regex_results<Captures...> &>().template get<N>()
-		);
-	};
-}
+template <typename... Captures>
+struct std::tuple_size<notre::regex_results<Captures...>>
+    : std::integral_constant<std::size_t,
+                             notre::regex_results<Captures...>::count()> {};
+
+template <std::size_t N, typename... Captures>
+struct std::tuple_element<N, notre::regex_results<Captures...>> {
+  using type =
+      decltype(std::declval<const notre::regex_results<Captures...> &>()
+                   .template get<N>());
+};
 
 #ifdef __clang__
 #pragma clang diagnostic pop

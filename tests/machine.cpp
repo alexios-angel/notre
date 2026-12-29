@@ -18,17 +18,18 @@ constexpr places look_for(const char32_t (&what)[N], std::string_view in,
                           options how = options(), bool searches = true,
                           int from = 0) {
   const auto code = read<static_cast<int>(N) - 1>(what);
-  slot<iterator> groups[2 * N + 2]{};
+  group_state<iterator> found[N + 1]{};
   places all{};
   if (!run_machine<no_callouts>(code.view(),
                                 text{in.begin(), in.begin() + from, in.end()},
-                                how, searches, groups)) {
+                                how, searches, found[0], found + 1)) {
     return all;
   }
   for (int i = 0; i <= code.count.groups; ++i) {
-    const bool is_set = groups[2 * i + 1].n != 0;
-    all.add(is_set, is_set ? groups[2 * i].at - in.begin() : 0,
-            is_set ? groups[2 * i + 1].at - in.begin() : 0);
+    const group_state<iterator> &one = found[i];
+    const bool is_set = one.is_set != 0;
+    all.add(is_set, is_set ? one.begin - in.begin() : 0,
+            is_set ? one.end - in.begin() : 0);
   }
   return all;
 }

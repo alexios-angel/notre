@@ -18,6 +18,15 @@ inline constexpr bool goes_back =
     std::is_base_of_v<std::bidirectional_iterator_tag,
                       typename std::iterator_traits<It>::iterator_category>;
 
+template <typename It>
+inline constexpr bool is_random_access =
+    std::is_base_of_v<std::random_access_iterator_tag,
+                      typename std::iterator_traits<It>::iterator_category>;
+
+template <typename It> inline constexpr bool is_reverse = false;
+template <typename It>
+inline constexpr bool is_reverse<std::reverse_iterator<It>> = true;
+
 #if defined(__cpp_char8_t) && __cpp_char8_t >= 201811
 template <typename It>
 inline constexpr bool is_utf8 = std::is_same_v<It, utf8_iterator>;

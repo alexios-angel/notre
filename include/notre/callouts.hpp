@@ -163,9 +163,7 @@ template <const auto &T, typename... Handlers> struct callout_caller {
     static_assert(std::is_same_v<It, End>,
                   "callouts need a subject given as a plain range (not a "
                   "zero-terminated pointer, not a utf-8 range)");
-    static_assert(is_random_accessible<
-                      typename std::iterator_traits<It>::iterator_category> &&
-                      !is_reverse_iterator<It>,
+    static_assert(is_random_access<It> && !is_reverse<It>,
                   "callouts need a contiguous, non-reverse subject range");
     using char_type = typename std::iterator_traits<It>::value_type;
     const auto size = static_cast<size_t>(text.end - text.begin);
