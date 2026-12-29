@@ -8,6 +8,8 @@
 
 #ifndef CTLL_IN_A_MODULE
 #include <limits>
+#include <type_traits>
+#include <utility>
 #endif
 
 namespace ctll {

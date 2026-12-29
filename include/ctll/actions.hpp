@@ -1,6 +1,8 @@
 #ifndef CTLL__ACTIONS__HPP
 #define CTLL__ACTIONS__HPP
 
+#include "grammars.hpp"
+
 namespace ctll {
 	struct empty_subject { };
 	

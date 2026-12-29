@@ -3,6 +3,10 @@
 
 #include "utilities.hpp"
 
+#ifndef CTLL_IN_A_MODULE
+#include <type_traits>
+#endif
+
 namespace ctll {
 
 template <typename... Ts> struct list { };

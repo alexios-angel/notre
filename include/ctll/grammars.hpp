@@ -1,6 +1,12 @@
 #ifndef CTLL__GRAMMARS__HPP
 #define CTLL__GRAMMARS__HPP
 
+#include "list.hpp"
+
+#ifndef CTLL_IN_A_MODULE
+#include <type_traits>
+#endif
+
 namespace ctll {
 
 // terminal type representing symbol / character of any type
