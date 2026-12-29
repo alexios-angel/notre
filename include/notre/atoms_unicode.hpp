@@ -46,22 +46,16 @@ using make_property =
 /// \p{Lu}, \p{Ll} and \p{Lt} are all letters that have a case, as in PCRE2.
 template <uni::detail::binary_prop Property>
 struct binary_property<uni::detail::binary_prop, Property> {
-  static constexpr bool is_one_case =
-      Property == uni::detail::binary_prop_from_string("lu") ||
-      Property == uni::detail::binary_prop_from_string("ll") ||
-      Property == uni::detail::binary_prop_from_string("lt");
-  static constexpr uni::detail::binary_prop any_case =
-      is_one_case ? uni::detail::binary_prop_from_string("lc") : Property;
-
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &how) noexcept {
+    constexpr auto any_case = uni::detail::without_case(Property);
     return how.case_insensitive
                ? uni::detail::get_binary_prop<any_case>(detail::code_of(c))
                : uni::detail::get_binary_prop<Property>(detail::code_of(c));
   }
 };
 
-/// \p{script=Greek}
+/// \p{script=Greek}, characters that belong to this script and to no other
 template <uni::script Script> struct binary_property<uni::script, Script> {
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &) noexcept {
@@ -69,17 +63,13 @@ template <uni::script Script> struct binary_property<uni::script, Script> {
   }
 };
 
-/// \p{script_extension=Greek}
+/// \p{script_extension=Greek}, which \p{Greek} means, too: all that are used
+/// in this script
 template <uni::script Script>
 struct property<property_type, property_type::script_extension, Script> {
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &) noexcept {
-    bool found = false;
-    for (const uni::script one :
-         uni::cp_script_extensions(detail::code_of(c))) {
-      found = found || one == Script;
-    }
-    return found;
+    return uni::detail::is_used_in<Script>(detail::code_of(c));
   }
 };
 
@@ -96,50 +86,48 @@ template <uni::version Age> struct binary_property<uni::version, Age> {
 template <uni::block Block> struct binary_property<uni::block, Block> {
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &) noexcept {
-    return uni::cp_block(detail::code_of(c)) == Block;
+    return uni::detail::is_in_block<Block>(detail::code_of(c));
   }
 };
 
 namespace detail {
 
-/// The text between the braces of \p{...}, in which only ASCII has a meaning.
+/// The text between the braces of \p{...}: a name, or a property and its value.
 template <size_t Size> struct property_text {
-  char text[Size + 1]{};
-  size_t name_size = 0; ///< up to the sign =, or all
+  property_type type = property_type::binary;
+  size_t size = 0;
+  char text[Size + 2]{};
 
   constexpr explicit property_text(const char32_t *units) {
     for (size_t i = 0; i < Size; ++i) {
-      text[i] = units[i] < 128 ? static_cast<char>(units[i]) : '?';
-      if (text[i] != '=' && name_size == i) {
-        ++name_size;
+      if (units[i] == U'=' || units[i] == U':') {
+        take_type();
+      } else {
+        text[size++] = units[i] < 128 ? static_cast<char>(units[i]) : '?';
       }
     }
   }
 
-  constexpr std::string_view name() const { return {text, name_size}; }
-  constexpr std::string_view value() const {
-    return {text + name_size + 1, Size - name_size - 1};
-  }
+  /// The name, or the value if there is one.
+  constexpr std::string_view value() const { return {text, size}; }
 
-  constexpr property_type type() const {
-    struct {
-      const char *name;
-      property_type type;
-    } const known[]{{"script", property_type::script},
-                    {"sc", property_type::script},
-                    {"script_extension", property_type::script_extension},
-                    {"scx", property_type::script_extension},
-                    {"age", property_type::age},
-                    {"block", property_type::block}};
-    if (name_size == Size) {
-      return property_type::binary;
-    }
-    for (const auto &one : known) {
-      if (uni::detail::propnamecomp(name(), one.name) == 0) {
-        return one.type;
+private:
+  /// Takes what was in front of a sign. PCRE2 has bidi in front of the names of
+  /// all classes for bidirectional text: \p{bc=AL} is \p{bidiAL}.
+  constexpr void take_type() {
+    const int found = uni::detail::find_name(
+        "age 3;bc 0;bidiclass 0;block 4;sc 1;script 1;scriptextension 2;"
+        "scriptextensions 2;scx 2;",
+        value());
+    const bool is_known = found >= 0 && type == property_type::binary;
+    type =
+        is_known ? static_cast<property_type>(found) : property_type::unknown;
+    size = 0;
+    if (found == 0) {
+      for (const char c : {'b', 'i', 'd', 'i'}) {
+        text[size++] = c;
       }
     }
-    return property_type::unknown;
   }
 };
 

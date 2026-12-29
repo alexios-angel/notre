@@ -23,6 +23,12 @@ repos:
         entry: uvx clang-format@23.1.8 --dry-run --Werror
         language: system
         types: [c++]
+      - id: unicode-data
+        name: tables of Unicode as their program makes them
+        entry: tools/unicode_data.py
+        language: system
+        files: unicode_data
+        pass_filenames: false
       - id: single-header
         name: single headers up to date
         entry: tools/single_header.py --check

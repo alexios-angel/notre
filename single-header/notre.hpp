@@ -1354,104 +1354,53 @@ constexpr auto operator+(made_as<First>, made_as<Rest>) {
 
 // This has no more than the names of the functions. What they do is in
 // unicode-db.hpp, which only patterns with \p need. It needs <cstdint>.
-#ifndef H_COR3NTIN_UNICODE_SYNOPSYS
-#define H_COR3NTIN_UNICODE_SYNOPSYS
+#ifndef NOTRE_UNICODE_INTERFACE_HPP
+#define NOTRE_UNICODE_INTERFACE_HPP
 
 #ifndef UNICODE_DB_IN_A_MODULE
 #include <string_view>
 #endif
 
-namespace uni
-{
-    enum class category;
-    enum class property;
-    enum class version : unsigned char;
-    enum class script ;
-    enum class block;
+// What notre.hpp has to know of the tables of Unicode, which are in
+// unicode-db.hpp. Their interface is that of ext-unicode-db, by Corentin Jabot.
 
-    struct script_extensions_view {
-        constexpr script_extensions_view(char32_t);
+namespace uni {
 
-        struct sentinel {};
-        struct iterator {
+enum class version : unsigned char;
+enum class category;
+enum class block;
+enum class script;
+enum class property;
 
-            constexpr iterator(char32_t c);
-            constexpr script operator*() const;
+constexpr script cp_script(char32_t c);
+constexpr version cp_age(char32_t c);
 
-            constexpr iterator& operator++(int);
+namespace detail {
 
-            constexpr iterator operator++();
+/// Everything that a character is or isn't.
+enum class binary_prop;
 
-            constexpr bool operator==(sentinel) const;
-            constexpr bool operator!=(sentinel) const;
+template <binary_prop P> constexpr bool get_binary_prop(char32_t c);
+template <script S> constexpr bool is_used_in(char32_t c);
+template <block B> constexpr bool is_in_block(char32_t c);
 
-        private:
-            char32_t m_c;
-            script m_script;
-            int idx = 1;
-        };
+/// A property that is true for all letters that have a case, if the given one
+/// is only true for one of the cases.
+constexpr binary_prop without_case(binary_prop which);
 
-        constexpr iterator begin() const;
-        constexpr sentinel end() const;
+constexpr int find_name(std::string_view list, std::string_view name);
+constexpr binary_prop binary_prop_from_string(std::string_view name);
+constexpr script script_from_string(std::string_view name);
+constexpr block block_from_string(std::string_view name);
+constexpr version age_from_string(std::string_view name);
 
-        private:
-            char32_t c;
-    };
+constexpr bool is_unknown(binary_prop which);
+constexpr bool is_unknown(script which);
+constexpr bool is_unknown(block which);
+constexpr bool is_unassigned(version since);
 
-    struct numeric_value {
-
-        constexpr double value() const;
-        constexpr long long numerator() const;
-        constexpr int denominator() const;
-        constexpr bool is_valid() const;
-
-    protected:
-        constexpr numeric_value() = default;
-        constexpr numeric_value(long long n, int16_t d);
-
-        long long _n = 0;
-        int16_t _d = 0;
-        friend constexpr numeric_value cp_numeric_value(char32_t cp);
-    };
-
-    constexpr category cp_category(char32_t cp);
-    constexpr script cp_script(char32_t cp);
-    constexpr script_extensions_view cp_script_extensions(char32_t cp);
-    constexpr version cp_age(char32_t cp);
-    constexpr block cp_block(char32_t cp);
-    constexpr bool cp_is_valid(char32_t cp);
-    constexpr bool cp_is_assigned(char32_t cp);
-    constexpr bool cp_is_ascii(char32_t cp);
-    constexpr numeric_value cp_numeric_value(char32_t cp);
-
-    template<script>
-    constexpr bool cp_script_is(char32_t);
-    template<property>
-    constexpr bool cp_property_is(char32_t);
-    template<category>
-    constexpr bool cp_category_is(char32_t);
-
-    namespace detail
-    {
-        enum class binary_prop;
-        constexpr int propnamecomp(std::string_view sa, std::string_view sb);
-        constexpr binary_prop binary_prop_from_string(std::string_view s);
-
-        template<binary_prop p>
-        constexpr bool get_binary_prop(char32_t) = delete;
-
-        constexpr script   script_from_string(std::string_view s);
-        constexpr block    block_from_string(std::string_view s);
-        constexpr version  age_from_string(std::string_view a);
-        constexpr category category_from_string(std::string_view a);
-
-        constexpr bool is_unassigned(category cat);
-        constexpr bool is_unknown(script s);
-        constexpr bool is_unknown(block b);
-        constexpr bool is_unassigned(version v);
-        constexpr bool is_unknown(binary_prop s);
-    }
-}
+} // namespace detail
+} // namespace uni
 
 #endif
 
@@ -1487,22 +1436,16 @@ using make_property =
 /// \p{Lu}, \p{Ll} and \p{Lt} are all letters that have a case, as in PCRE2.
 template <uni::detail::binary_prop Property>
 struct binary_property<uni::detail::binary_prop, Property> {
-  static constexpr bool is_one_case =
-      Property == uni::detail::binary_prop_from_string("lu") ||
-      Property == uni::detail::binary_prop_from_string("ll") ||
-      Property == uni::detail::binary_prop_from_string("lt");
-  static constexpr uni::detail::binary_prop any_case =
-      is_one_case ? uni::detail::binary_prop_from_string("lc") : Property;
-
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &how) noexcept {
+    constexpr auto any_case = uni::detail::without_case(Property);
     return how.case_insensitive
                ? uni::detail::get_binary_prop<any_case>(detail::code_of(c))
                : uni::detail::get_binary_prop<Property>(detail::code_of(c));
   }
 };
 
-/// \p{script=Greek}
+/// \p{script=Greek}, characters that belong to this script and to no other
 template <uni::script Script> struct binary_property<uni::script, Script> {
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &) noexcept {
@@ -1510,17 +1453,13 @@ template <uni::script Script> struct binary_property<uni::script, Script> {
   }
 };
 
-/// \p{script_extension=Greek}
+/// \p{script_extension=Greek}, which \p{Greek} means, too: all that are used
+/// in this script
 template <uni::script Script>
 struct property<property_type, property_type::script_extension, Script> {
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &) noexcept {
-    bool found = false;
-    for (const uni::script one :
-         uni::cp_script_extensions(detail::code_of(c))) {
-      found = found || one == Script;
-    }
-    return found;
+    return uni::detail::is_used_in<Script>(detail::code_of(c));
   }
 };
 
@@ -1537,50 +1476,48 @@ template <uni::version Age> struct binary_property<uni::version, Age> {
 template <uni::block Block> struct binary_property<uni::block, Block> {
   template <typename CharT>
   static constexpr bool match_char(CharT c, const flags &) noexcept {
-    return uni::cp_block(detail::code_of(c)) == Block;
+    return uni::detail::is_in_block<Block>(detail::code_of(c));
   }
 };
 
 namespace detail {
 
-/// The text between the braces of \p{...}, in which only ASCII has a meaning.
+/// The text between the braces of \p{...}: a name, or a property and its value.
 template <size_t Size> struct property_text {
-  char text[Size + 1]{};
-  size_t name_size = 0; ///< up to the sign =, or all
+  property_type type = property_type::binary;
+  size_t size = 0;
+  char text[Size + 2]{};
 
   constexpr explicit property_text(const char32_t *units) {
     for (size_t i = 0; i < Size; ++i) {
-      text[i] = units[i] < 128 ? static_cast<char>(units[i]) : '?';
-      if (text[i] != '=' && name_size == i) {
-        ++name_size;
+      if (units[i] == U'=' || units[i] == U':') {
+        take_type();
+      } else {
+        text[size++] = units[i] < 128 ? static_cast<char>(units[i]) : '?';
       }
     }
   }
 
-  constexpr std::string_view name() const { return {text, name_size}; }
-  constexpr std::string_view value() const {
-    return {text + name_size + 1, Size - name_size - 1};
-  }
+  /// The name, or the value if there is one.
+  constexpr std::string_view value() const { return {text, size}; }
 
-  constexpr property_type type() const {
-    struct {
-      const char *name;
-      property_type type;
-    } const known[]{{"script", property_type::script},
-                    {"sc", property_type::script},
-                    {"script_extension", property_type::script_extension},
-                    {"scx", property_type::script_extension},
-                    {"age", property_type::age},
-                    {"block", property_type::block}};
-    if (name_size == Size) {
-      return property_type::binary;
-    }
-    for (const auto &one : known) {
-      if (uni::detail::propnamecomp(name(), one.name) == 0) {
-        return one.type;
+private:
+  /// Takes what was in front of a sign. PCRE2 has bidi in front of the names of
+  /// all classes for bidirectional text: \p{bc=AL} is \p{bidiAL}.
+  constexpr void take_type() {
+    const int found = uni::detail::find_name(
+        "age 3;bc 0;bidiclass 0;block 4;sc 1;script 1;scriptextension 2;"
+        "scriptextensions 2;scx 2;",
+        value());
+    const bool is_known = found >= 0 && type == property_type::binary;
+    type =
+        is_known ? static_cast<property_type>(found) : property_type::unknown;
+    size = 0;
+    if (found == 0) {
+      for (const char c : {'b', 'i', 'd', 'i'}) {
+        text[size++] = c;
       }
     }
-    return property_type::unknown;
   }
 };
 
@@ -2506,9 +2443,9 @@ struct class_types : says<char_class::digit, digit_chars>,
 template <const auto &P, int First> constexpr auto make_property_type() {
   constexpr int size = length_of(P.units + First);
   constexpr property_text<size> text(P.units + First);
-  constexpr property_type type = text.type();
+  constexpr property_type type = text.type;
   if constexpr (type == property_type::binary) {
-    constexpr auto found = uni::detail::binary_prop_from_string(text.name());
+    constexpr auto found = uni::detail::binary_prop_from_string(text.value());
     return ctll::conditional<uni::detail::is_unknown(found), reject,
                              make_binary_property<found>>{};
   } else if constexpr (type == property_type::script) {
@@ -3811,16 +3748,30 @@ constexpr bool find_class(char32_t letter, set_item &found) {
   return true;
 }
 
+/// Whether a character says nothing in the name of a property.
+constexpr bool is_ignored(char32_t c) {
+  return c == U' ' || c == U'_' || c == U'-' || (c >= U'\t' && c <= U'\r');
+}
+
+/// Whether the name of a property, or of its value, may have the character.
+constexpr bool is_in_property(char32_t c) {
+  return is_word(c) || is_ignored(c) || c == U'=' || c == U':' || c == U'&' ||
+         c == U'.';
+}
+
 /// Reads the name of a property, as in \p{Greek} or \pL.
 constexpr set_item read_property(cursor &in, parts &out, bool negative) {
   const int begin = in.at - 2;
   const int first = out.count.units;
   if (in.take(U'{')) {
+    while (is_ignored(in.peek())) {
+      ++in.at;
+    }
     negative ^= in.take(U'^');
-    for (; !in.ended() && in.peek() != U'}'; ++in.at) {
+    for (; is_in_property(in.peek()); ++in.at) {
       out.add_unit(in.peek());
     }
-    in.need(U'}', "the } of a property is missing");
+    in.need(U'}', "the name of a property has to end here with a }");
   } else if (is_letter(in.peek())) {
     out.add_unit(in.peek());
     ++in.at;

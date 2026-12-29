@@ -496,8 +496,9 @@ Zürich has six characters in seven bytes, and only `u8` says that they belong t
 
 - A pattern with letters beyond ASCII has to be `u8"é"`, `u"é"`, `U"é"` or `L"é"`. In `"é"` each byte counts as a
   character, unless you define `NOTRE_STRING_IS_UTF8` in all files of your program.
-- The properties are those of Unicode 14: general categories (`L`, `Lu`), scripts (`Greek`), and yes-or-no
-  properties (`Emoji`, `Alphabetic`).
+- The properties are those of Unicode 17, as in PCRE2 10.50: general categories (`L`, `Lu`), scripts (`Greek`), classes
+  for bidirectional text (`bidi_class=AL`), and yes-or-no properties (`Emoji`, `Alphabetic`). Capitals, spaces, `_` and
+  `-` make no difference in a name.
 - `\w`, `\d`, `\s`, `\b` and case-insensitive matching know only ASCII, as in PCRE2 without its `UCP` option.
 - Wrong UTF-8 in a text reads as U+FFFD. Nothing is read twice or skipped.
 
@@ -711,9 +712,10 @@ groups. Each of them is an error that says so.
 - A group that calls itself at the place where it began doesn't match. PCRE2 sometimes goes on, and sometimes gives an error.
 - Wrong UTF-8 is read as U+FFFD. PCRE2 gives an error.
 - A look-behind can't have callouts.
+- `\p{Bidi_Mirrored}` has the 554 characters that Unicode gives it. PCRE2 10.50 has 126 fewer.
 
 **What it has and PCRE2 doesn't:** look-behinds of any length, such as `(?<=a+)`, long names of properties, such as
-`\p{Letter}` and `\p{Block=Greek}`, `\u0041`, `\u{41}`, and `(?c)`.
+`\p{Letter}`, `\p{Block=Greek}` and `\p{Age=10.0}`, `\u0041`, `\u{41}`, and `(?c)`.
 
 ### What differs from CTRE
 

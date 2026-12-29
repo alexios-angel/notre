@@ -92,9 +92,9 @@ struct class_types : says<char_class::digit, digit_chars>,
 template <const auto &P, int First> constexpr auto make_property_type() {
   constexpr int size = length_of(P.units + First);
   constexpr property_text<size> text(P.units + First);
-  constexpr property_type type = text.type();
+  constexpr property_type type = text.type;
   if constexpr (type == property_type::binary) {
-    constexpr auto found = uni::detail::binary_prop_from_string(text.name());
+    constexpr auto found = uni::detail::binary_prop_from_string(text.value());
     return ctll::conditional<uni::detail::is_unknown(found), reject,
                              make_binary_property<found>>{};
   } else if constexpr (type == property_type::script) {

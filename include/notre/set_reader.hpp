@@ -33,16 +33,30 @@ constexpr bool find_class(char32_t letter, set_item &found) {
   return true;
 }
 
+/// Whether a character says nothing in the name of a property.
+constexpr bool is_ignored(char32_t c) {
+  return c == U' ' || c == U'_' || c == U'-' || (c >= U'\t' && c <= U'\r');
+}
+
+/// Whether the name of a property, or of its value, may have the character.
+constexpr bool is_in_property(char32_t c) {
+  return is_word(c) || is_ignored(c) || c == U'=' || c == U':' || c == U'&' ||
+         c == U'.';
+}
+
 /// Reads the name of a property, as in \p{Greek} or \pL.
 constexpr set_item read_property(cursor &in, parts &out, bool negative) {
   const int begin = in.at - 2;
   const int first = out.count.units;
   if (in.take(U'{')) {
+    while (is_ignored(in.peek())) {
+      ++in.at;
+    }
     negative ^= in.take(U'^');
-    for (; !in.ended() && in.peek() != U'}'; ++in.at) {
+    for (; is_in_property(in.peek()); ++in.at) {
       out.add_unit(in.peek());
     }
-    in.need(U'}', "the } of a property is missing");
+    in.need(U'}', "the name of a property has to end here with a }");
   } else if (is_letter(in.peek())) {
     out.add_unit(in.peek());
     ++in.at;

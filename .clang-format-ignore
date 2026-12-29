@@ -1,5 +1,5 @@
 # Written by others, or by a program.
-include/unicode-db/*
+include/unicode-db/unicode_data.hpp
 single-header/*
 tests/ctre/*
 

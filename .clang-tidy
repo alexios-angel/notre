@@ -53,7 +53,7 @@ Checks:
   - '-readability-named-parameter'
 
 HeaderFilterRegex: 'include/(ctll|notre)'
-ExcludeHeaderFilterRegex: 'unicode-db' # which others wrote
+ExcludeHeaderFilterRegex: 'unicode_data' # which a program makes
 FormatStyle: file
 
 CheckOptions:
