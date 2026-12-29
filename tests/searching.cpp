@@ -102,6 +102,9 @@ CHECK_RUNNING(is_like_machine<"\\b\\w+aa\\b">("aab "));
 CHECK_RUNNING(is_like_machine<".{0,2}(abc|bcd|dda)">("abcd"));
 CHECK_RUNNING(is_like_machine<".{2,4}(abc|bcd|dda)">("abcd"));
 CHECK_RUNNING(is_like_machine<"\\s[ab]{0,4}cd\\s">("abcd  "));
+CHECK_RUNNING(is_like_machine<"\\s[a-d]{0,9}cd\\s">("cd "));
+CHECK_RUNNING(is_like_machine<"[a-d]+cdb">("bcd "));
+CHECK_RUNNING(is_like_machine<"[ab]+[bc]{1,3}[cd]{0,2}cda">("abcd"));
 CHECK_RUNNING(is_like_machine<"['\"][^'\"]{0,5}[?!.][\"']">("a'\"?."));
 CHECK_RUNNING(is_like_machine<"(?:[ab]c)+dd">("abcd"));
 
