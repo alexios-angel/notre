@@ -16,7 +16,7 @@ namespace notre::detail {
 struct reader : group_reader {
   constexpr void read() {
     out.begin(part::group, 0);
-    while (!in.ended()) {
+    for (skip_nothing(); !in.ended(); skip_nothing()) {
       began = in.at++;
       step(in.text[began]);
     }
@@ -38,6 +38,26 @@ struct reader : group_reader {
   }
 
 private:
+  /// Goes behind what stands for nothing. It may come between a part and its
+  /// quantifier, too.
+  constexpr void skip_nothing() {
+    do {
+      skip_ends(in);
+    } while (skip_comment());
+  }
+
+  /// Goes behind a comment, if there is one.
+  constexpr bool skip_comment() {
+    if (!in.take_word("(?#")) {
+      return false;
+    }
+    while (!in.ended() && in.peek() != U')') {
+      ++in.at;
+    }
+    in.need(U')', "the ) of a comment is missing");
+    return true;
+  }
+
   /// Reads what a character begins.
   constexpr void step(char32_t c) {
     switch (c) {
@@ -89,6 +109,7 @@ private:
   // Quantifiers
 
   constexpr void repeat(int low, int high) {
+    skip_nothing();
     const int how = in.take(U'?') ? lazy : in.take(U'+') ? possessive : 0;
     const char *const why = "there is nothing to repeat";
     if (out.ends_with_place) {

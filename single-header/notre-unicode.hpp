@@ -3084,6 +3084,18 @@ struct cursor {
     return true;
   }
 
+  /// Goes behind a word if it comes next.
+  constexpr bool take_word(const char *word) {
+    int length = 0;
+    for (; word[length] != '\0'; ++length) {
+      if (peek(length) != static_cast<char32_t>(word[length])) {
+        return false;
+      }
+    }
+    at += length;
+    return true;
+  }
+
   /// Notes a mistake, which may be some characters back, and ends the text.
   constexpr void fail(const char *why, int back = 0) {
     if (problem == none) {
@@ -3129,6 +3141,12 @@ constexpr int read_number(cursor &in, int base = 10, int digits = 0x1000000) {
 
 constexpr void skip_spaces(cursor &in) {
   while (in.take(U' ') || in.take(U'\t')) {
+  }
+}
+
+/// Goes behind every \E that ends no quotes, for it stands for nothing.
+constexpr void skip_ends(cursor &in) {
+  while (in.take_word("\\E")) {
   }
 }
 
@@ -3393,8 +3411,6 @@ protected:
       return read_condition();
     case U'C':
       return read_callout();
-    case U'#':
-      return skip_comment();
     default:
       --in.at;
       return read_call_or_mode();
@@ -3430,13 +3446,6 @@ protected:
     }
     in.need(U'=', "(?P needs <, > or = behind it");
     refer(part::again, none, read_name(in, out, U')'));
-  }
-
-  constexpr void skip_comment() {
-    while (!in.ended() && in.peek() != U')') {
-      ++in.at;
-    }
-    in.need(U')', "the ) of a comment is missing");
   }
 
   constexpr void read_call_or_mode() {
@@ -3720,16 +3729,11 @@ constexpr set_item read_posix_class(cursor &in) {
   const bool negative = in.take(U'^');
   const int begin = in.at;
   for (const posix_class &one : posix_classes) {
-    in.at = begin;
-    const char *letter = one.name;
-    while (*letter != '\0' && in.take(static_cast<char32_t>(*letter))) {
-      ++letter;
-    }
-    if (known_mark && *letter == '\0' && in.take(U':') && in.take(U']')) {
+    if (known_mark && in.take_word(one.name) && in.take_word(":]")) {
       return {item_kind::posix, negative, static_cast<char32_t>(one.which), 0};
     }
+    in.at = begin;
   }
-  in.at = begin;
   in.fail("there is no such class of characters");
   return {};
 }
@@ -3780,10 +3784,16 @@ constexpr bool ends_at_once(const cursor &in) {
 /// Reads an item, or two characters with a hyphen between them.
 constexpr set_item read_set_range(cursor &in, parts &out) {
   set_item item = read_set_item(in, out);
-  if (in.peek() != U'-' || in.at + 1 >= in.size || in.peek(1) == U']') {
+  skip_ends(in);
+  const int hyphen = in.at;
+  if (!in.take(U'-')) {
     return item;
   }
-  ++in.at;
+  skip_ends(in);
+  if (in.ended() || in.peek() == U']') {
+    in.at = hyphen;
+    return item;
+  }
   const set_item last = read_set_item(in, out);
   if (!is_character(item) || !is_character(last)) {
     in.fail("a class can't be the end of a range");
@@ -3801,7 +3811,9 @@ constexpr int read_set(cursor &in, parts &out) {
   if (has_posix_end(in)) {
     in.object("a class such as [:digit:] can only be in a set", 1);
   }
+  skip_ends(in);
   const bool negative = in.take(U'^');
+  skip_ends(in);
   if (ends_at_once(in)) {
     const char *const why = "this set has no ]";
     negative ? in.object(why) : in.fail(why);
@@ -3810,6 +3822,7 @@ constexpr int read_set(cursor &in, parts &out) {
   }
   do {
     out.add_item(read_set_range(in, out));
+    skip_ends(in);
   } while (!in.ended() && in.peek() != U']');
   in.need(U']', "the ] of a set is missing");
   return out.add_set(first, negative, false);
@@ -3830,7 +3843,7 @@ namespace notre::detail {
 struct reader : group_reader {
   constexpr void read() {
     out.begin(part::group, 0);
-    while (!in.ended()) {
+    for (skip_nothing(); !in.ended(); skip_nothing()) {
       began = in.at++;
       step(in.text[began]);
     }
@@ -3852,6 +3865,26 @@ struct reader : group_reader {
   }
 
 private:
+  /// Goes behind what stands for nothing. It may come between a part and its
+  /// quantifier, too.
+  constexpr void skip_nothing() {
+    do {
+      skip_ends(in);
+    } while (skip_comment());
+  }
+
+  /// Goes behind a comment, if there is one.
+  constexpr bool skip_comment() {
+    if (!in.take_word("(?#")) {
+      return false;
+    }
+    while (!in.ended() && in.peek() != U')') {
+      ++in.at;
+    }
+    in.need(U')', "the ) of a comment is missing");
+    return true;
+  }
+
   /// Reads what a character begins.
   constexpr void step(char32_t c) {
     switch (c) {
@@ -3903,6 +3936,7 @@ private:
   // Quantifiers
 
   constexpr void repeat(int low, int high) {
+    skip_nothing();
     const int how = in.take(U'?') ? lazy : in.take(U'+') ? possessive : 0;
     const char *const why = "there is nothing to repeat";
     if (out.ends_with_place) {

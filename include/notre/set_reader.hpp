@@ -82,16 +82,11 @@ constexpr set_item read_posix_class(cursor &in) {
   const bool negative = in.take(U'^');
   const int begin = in.at;
   for (const posix_class &one : posix_classes) {
-    in.at = begin;
-    const char *letter = one.name;
-    while (*letter != '\0' && in.take(static_cast<char32_t>(*letter))) {
-      ++letter;
-    }
-    if (known_mark && *letter == '\0' && in.take(U':') && in.take(U']')) {
+    if (known_mark && in.take_word(one.name) && in.take_word(":]")) {
       return {item_kind::posix, negative, static_cast<char32_t>(one.which), 0};
     }
+    in.at = begin;
   }
-  in.at = begin;
   in.fail("there is no such class of characters");
   return {};
 }
@@ -142,10 +137,16 @@ constexpr bool ends_at_once(const cursor &in) {
 /// Reads an item, or two characters with a hyphen between them.
 constexpr set_item read_set_range(cursor &in, parts &out) {
   set_item item = read_set_item(in, out);
-  if (in.peek() != U'-' || in.at + 1 >= in.size || in.peek(1) == U']') {
+  skip_ends(in);
+  const int hyphen = in.at;
+  if (!in.take(U'-')) {
     return item;
   }
-  ++in.at;
+  skip_ends(in);
+  if (in.ended() || in.peek() == U']') {
+    in.at = hyphen;
+    return item;
+  }
   const set_item last = read_set_item(in, out);
   if (!is_character(item) || !is_character(last)) {
     in.fail("a class can't be the end of a range");
@@ -163,7 +164,9 @@ constexpr int read_set(cursor &in, parts &out) {
   if (has_posix_end(in)) {
     in.object("a class such as [:digit:] can only be in a set", 1);
   }
+  skip_ends(in);
   const bool negative = in.take(U'^');
+  skip_ends(in);
   if (ends_at_once(in)) {
     const char *const why = "this set has no ]";
     negative ? in.object(why) : in.fail(why);
@@ -172,6 +175,7 @@ constexpr int read_set(cursor &in, parts &out) {
   }
   do {
     out.add_item(read_set_range(in, out));
+    skip_ends(in);
   } while (!in.ended() && in.peek() != U']');
   in.need(U']', "the ] of a set is missing");
   return out.add_set(first, negative, false);

@@ -162,7 +162,23 @@ DIFFERS("a\\B", "a"sv);
 MATCHES(" \\B ", "  "sv);
 MATCHES("\\B", ""sv);
 
-// comments, and options that stand together
+// Comments and a \E without a \Q stand for nothing, also between a part, its
+// quantifier and what comes behind that.
 MATCHES("a(?#comment)+b", "aab"sv);
+MATCHES("a\\E{2}\\E(?#x)\\E(?#y)", "aa"sv);
+DIFFERS("a+(?#x)+a", "aaa"sv);
+DIFFERS("a+\\E+a", "aaa"sv);
+CHECK(mistake_in(U"a*(?#x)?b+\\E\\E?(?#)") == notre::detail::none);
+CHECK(mistake_in(U"\\E*a") == 2);
+CHECK(mistake_in(U"(?#x)+a") == 5);
+MATCHES("a{\\E2}", "a{2}"sv);
+MATCHES("[\\E^a]", "b"sv);
+DIFFERS("[^\\Ea]", "a"sv);
+MATCHES("[a\\E-\\Ec]", "b"sv);
+MATCHES("[a\\E-\\E]+", "a-"sv);
+MATCHES("[\\E]a\\E]+", "]a"sv);
+DIFFERS("[^\\E]a]", "]"sv);
+
+// options that stand together
 MATCHES("(?im)a", "A"sv);
 MATCHES("(?<n>a)\\k{ n }\\g{ 1 }", "aaa"sv);

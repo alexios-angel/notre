@@ -114,8 +114,6 @@ protected:
       return read_condition();
     case U'C':
       return read_callout();
-    case U'#':
-      return skip_comment();
     default:
       --in.at;
       return read_call_or_mode();
@@ -151,13 +149,6 @@ protected:
     }
     in.need(U'=', "(?P needs <, > or = behind it");
     refer(part::again, none, read_name(in, out, U')'));
-  }
-
-  constexpr void skip_comment() {
-    while (!in.ended() && in.peek() != U')') {
-      ++in.at;
-    }
-    in.need(U')', "the ) of a comment is missing");
   }
 
   constexpr void read_call_or_mode() {

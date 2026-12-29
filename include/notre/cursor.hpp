@@ -44,6 +44,18 @@ struct cursor {
     return true;
   }
 
+  /// Goes behind a word if it comes next.
+  constexpr bool take_word(const char *word) {
+    int length = 0;
+    for (; word[length] != '\0'; ++length) {
+      if (peek(length) != static_cast<char32_t>(word[length])) {
+        return false;
+      }
+    }
+    at += length;
+    return true;
+  }
+
   /// Notes a mistake, which may be some characters back, and ends the text.
   constexpr void fail(const char *why, int back = 0) {
     if (problem == none) {
@@ -89,6 +101,12 @@ constexpr int read_number(cursor &in, int base = 10, int digits = 0x1000000) {
 
 constexpr void skip_spaces(cursor &in) {
   while (in.take(U' ') || in.take(U'\t')) {
+  }
+}
+
+/// Goes behind every \E that ends no quotes, for it stands for nothing.
+constexpr void skip_ends(cursor &in) {
+  while (in.take_word("\\E")) {
   }
 }
 
