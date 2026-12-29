@@ -156,8 +156,9 @@ template <int Count, int Size, test_kind Kind>
 bool is_found_at(std::size_t place, const std::vector<unsigned char> &text,
                  std::size_t size, const needle_plan &needles) {
   const unsigned char *begin = text.data();
-  return find_needle(begin, begin + size,
-                     needle_set<Count, Size, Kind>(needles)) == begin + place;
+  return find_needle<widest_block>(begin, begin + size,
+                                   needle_set<Count, Size, Kind>(needles)) ==
+         begin + place;
 }
 
 /// Looks for needles in texts with letters behind the end, which it may not

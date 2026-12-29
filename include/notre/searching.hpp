@@ -133,7 +133,8 @@ private:
         reinterpret_cast<const unsigned char *>(&*start) + (text.end - start);
     while (text.end - start > needles.before.least) {
       const auto *from = end - (text.end - start) + needles.before.least;
-      const iterator needle = text.end - (end - find_needle(from, end, wanted));
+      const iterator needle =
+          text.end - (end - find_needle<widest_block>(from, end, wanted));
       if (needle == text.end) {
         return false;
       }

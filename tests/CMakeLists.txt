@@ -34,6 +34,24 @@ foreach(source IN LISTS sources)
   add_program(test-${name} ${source} notre-test-main)
 endforeach()
 target_link_libraries(test-compat PRIVATE notre::ctre)
+
+# A search looks at 16 bytes at once, at 32 with AVX2, or at one. The tests
+# above have the first of these, but with MSVC the last one.
+if(NOT MSVC)
+  include(CheckCXXSourceRuns)
+  set(CMAKE_REQUIRED_FLAGS -mavx2)
+  check_cxx_source_runs("int main() { return !__builtin_cpu_supports(\"avx2\"); }" NOTRE_RUNS_AVX2)
+  unset(CMAKE_REQUIRED_FLAGS)
+endif()
+foreach(name needles searching)
+  add_program(test-${name}-no-simd ${name}.cpp notre-test-main)
+  target_compile_definitions(test-${name}-no-simd PRIVATE NOTRE_NO_SIMD)
+  if(NOTRE_RUNS_AVX2)
+    add_program(test-${name}-avx2 ${name}.cpp notre-test-main)
+    target_compile_options(test-${name}-avx2 PRIVATE -mavx2)
+  endif()
+endforeach()
+
 if(CMAKE_CXX_STANDARD EQUAL 17 AND NOT MSVC)
   target_compile_options(test-__utf8 PRIVATE -fchar8_t) # which has the type before C++20
 endif()
