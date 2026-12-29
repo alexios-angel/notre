@@ -13,16 +13,15 @@
 // A constexpr type-erased callable wrapper: ctll::function is to constant
 // evaluation what std::function is to runtime. It owns a copy of any
 // callable with a matching signature - lambdas with captures, function
-// pointers, pointers to members - behind a constexpr-virtual interface,
-// so it can be created, copied, invoked and destroyed inside a constant
+// pointers, pointers to members - behind a small table of functions, so it
+// can be created, copied, invoked and destroyed inside a constant
 // expression. This is the type-erasure vehicle intended to carry
 // user-supplied hooks (e.g. regex callouts) through the library.
 //
 // Based on https://stackoverflow.com/a/76776249 (constexpr std::function,
 // after Kris Jusiak's C++ Tip of the Week #318), with plain owning
 // new/delete instead of std::unique_ptr so C++20 suffices (constexpr
-// virtual functions and constexpr allocation) instead of C++23's
-// constexpr std::unique_ptr.
+// allocation) instead of C++23's constexpr std::unique_ptr.
 //
 // Invocation follows INVOKE<R> like std::function: pointers to member
 // functions and to data members work, and when R is void the callable's
@@ -39,7 +38,7 @@
 #if !(defined(__cpp_constexpr_dynamic_alloc) &&                                \
       __cpp_constexpr_dynamic_alloc >= 201907L)
 #error                                                                         \
-    "ctll::function requires C++20 (constexpr virtual functions and constexpr dynamic allocation)"
+    "ctll::function requires C++20 (constexpr dynamic allocation)"
 #endif
 
 namespace ctll {
@@ -47,34 +46,48 @@ namespace ctll {
 CTLL_EXPORT template <typename> class function;
 
 CTLL_EXPORT template <typename R, typename... Args> class function<R(Args...)> {
+  // A table of functions written by hand. In constant expressions, GCC 10 says
+  // that an object with virtual functions is never freed, and MSVC finds no
+  // members in it.
   struct interface {
-    constexpr virtual R invoke(Args... args) = 0;
-    constexpr virtual interface *clone() const = 0;
-    constexpr virtual ~interface() = default;
+    R (*invoke)(interface &, Args...);
+    interface *(*clone)(const interface &);
+    void (*destroy)(interface *);
   };
 
-  template <typename F> struct implementation final : interface {
+  template <typename F> struct implementation : interface {
     F callable;
 
     constexpr explicit implementation(F f) noexcept(
         std::is_nothrow_move_constructible_v<F>)
-        : callable(std::move(f)) {}
-    constexpr R invoke(Args... args) override {
+        : interface{call, copy, remove}, callable(std::move(f)) {}
+
+    static constexpr R call(interface &self, Args... args) {
+      F &target = static_cast<implementation &>(self).callable;
       if constexpr (std::is_void_v<R>) {
-        std::invoke(callable, std::forward<Args>(args)...);
+        std::invoke(target, std::forward<Args>(args)...);
       } else {
-        return std::invoke(callable, std::forward<Args>(args)...);
+        return std::invoke(target, std::forward<Args>(args)...);
       }
     }
-    constexpr interface *clone() const override {
-      return new implementation(callable);
+    static constexpr interface *copy(const interface &self) {
+      return new implementation(
+          static_cast<const implementation &>(self).callable);
     }
-    // explicitly defined so deleting through the base pointer during
-    // constant evaluation works in GCC, which rejects the implicitly
-    // defaulted constexpr virtual destructor of a class template as
-    // "used before its definition"
-    constexpr ~implementation() override = default;
+    static constexpr void remove(interface *self) {
+      delete static_cast<implementation *>(self);
+    }
   };
+
+  static constexpr interface *copy_of(const function &other) {
+    return other.target ? other.target->clone(*other.target) : nullptr;
+  }
+  constexpr void reset(interface *next) noexcept {
+    if (target) {
+      target->destroy(target);
+    }
+    target = next;
+  }
 
   template <typename F>
   static constexpr bool is_viable_callable =
@@ -113,31 +126,27 @@ public:
   constexpr function(F &&f) : target(make_target(std::forward<F>(f))) {}
 
   constexpr function(const function &other)
-      : target(other.target ? other.target->clone() : nullptr) {}
+      : target(copy_of(other)) {}
 
   constexpr function(function &&other) noexcept
       : target(std::exchange(other.target, nullptr)) {}
 
   constexpr function &operator=(const function &other) {
     if (this != &other) {
-      interface *copy = other.target ? other.target->clone() : nullptr;
-      delete target;
-      target = copy;
+      reset(copy_of(other));
     }
     return *this;
   }
 
   constexpr function &operator=(function &&other) noexcept {
     if (this != &other) {
-      delete target;
-      target = std::exchange(other.target, nullptr);
+      reset(std::exchange(other.target, nullptr));
     }
     return *this;
   }
 
   constexpr function &operator=(std::nullptr_t) noexcept {
-    delete target;
-    target = nullptr;
+    reset(nullptr);
     return *this;
   }
 
@@ -147,12 +156,12 @@ public:
     return *this;
   }
 
-  constexpr ~function() { delete target; }
+  constexpr ~function() { reset(nullptr); }
 
   // calling an empty function is undefined behaviour (in a constant
   // expression it fails to compile, at runtime it dereferences null)
   constexpr R operator()(Args... args) const {
-    return target->invoke(std::forward<Args>(args)...);
+    return target->invoke(*target, std::forward<Args>(args)...);
   }
 
   constexpr explicit operator bool() const noexcept {
