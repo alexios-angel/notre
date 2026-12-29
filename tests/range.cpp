@@ -1,6 +1,8 @@
 #include <notre.hpp>
 
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "check.hpp"
 
@@ -26,6 +28,56 @@ constexpr int sum_of_first_digits(std::string_view text) {
 
 CHECK(sum_of_first_digits("123,456,768") == 12);
 CHECK(sum_of_first_digits("") == 0);
+
+static constexpr auto letters = ctll::fixed_string("a*");
+static constexpr auto comma = ctll::fixed_string(",");
+
+// How many places there are between two iterators. Each is another place, even
+// when an empty match lies where the one before it ends.
+template <typename Range> constexpr int count_places(const Range &all) {
+  int count = 0;
+  for (auto i = all.begin(); i != all.end(); ++i) {
+    auto next = i;
+    if (i != next || !(i == next) || i == ++next) {
+      return -1;
+    }
+    ++count;
+  }
+  return count;
+}
+
+CHECK(count_places(notre::search_all<letters>(std::string_view("aab"))) == 3);
+CHECK(count_places(notre::search_all<letters>(std::string_view(""))) == 1);
+CHECK(count_places(notre::split<comma>(std::string_view(",a,"))) == 3);
+
+static constexpr std::string_view lines[]{"x", "12", "y", "34"};
+
+// Many subjects in a range, which can be constant.
+struct all_lines {
+  constexpr const std::string_view *begin() const { return lines; }
+  constexpr const std::string_view *end() const { return lines + 4; }
+};
+
+constexpr int count_numbers() {
+  const auto numbers = all_lines{} | notre::match<pattern>;
+  int count = 0;
+  for (auto i = numbers.begin(); numbers.end() != i; i++) {
+    count += i == numbers.end() ? 100 : 1;
+  }
+  return count;
+}
+
+CHECK(count_numbers() == 2);
+
+int add_first_digits(const std::vector<std::string> &texts) {
+  int sum = 0;
+  for (const auto &match : texts | notre::match<pattern>) {
+    sum += match.get<1>().to_number();
+  }
+  return sum;
+}
+
+CHECK_RUNNING(add_first_digits({"12", "x", "345"}) == 4);
 
 #if NOTRE_CNTTP_COMPILER_CHECK
 

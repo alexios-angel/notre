@@ -9519,345 +9519,363 @@ constexpr auto find_next(It begin, It from, End end,
 } // namespace notre
 
 #endif
-#ifndef NOTRE_V2__NOTRE__RANGE__HPP
-#define NOTRE_V2__NOTRE__RANGE__HPP
+#ifndef NOTRE__RANGE__HPP
+#define NOTRE__RANGE__HPP
 
-#ifndef NOTRE_V2__NOTRE__ITERATOR__HPP
-#define NOTRE_V2__NOTRE__ITERATOR__HPP
+#ifndef NOTRE__ITERATORS__HPP
+#define NOTRE__ITERATORS__HPP
+
 
 #ifndef NOTRE_IN_A_MODULE
-#include <cstddef>
+#include <type_traits>
+#include <utility>
 #endif
+
+// Iterators that go from match to match, or over the pieces between them.
 
 namespace notre {
 
-// TODO make proper iterator traits here
-
+/// Where all matches and pieces end.
 struct regex_end_iterator {
-	constexpr regex_end_iterator() noexcept { }
+  constexpr regex_end_iterator() noexcept {}
 };
 
-template <typename BeginIterator, typename EndIterator, typename RE, typename ResultIterator = BeginIterator> struct regex_iterator {
-	using value_type = decltype(RE::template exec_with_result_iterator<ResultIterator>(std::declval<BeginIterator>(), std::declval<EndIterator>()));
-	using iterator_category = std::forward_iterator_tag;
-	using pointer = void;
-	using reference = const value_type &;
-	using difference_type = int;
-	
-	BeginIterator orig_begin{};
-	BeginIterator current{};
-	EndIterator end{};
-	value_type current_match{};
-	
-	constexpr NOTRE_FORCE_INLINE regex_iterator() noexcept = default;
-	constexpr NOTRE_FORCE_INLINE regex_iterator(const regex_iterator &) noexcept = default;
-	constexpr NOTRE_FORCE_INLINE regex_iterator(regex_iterator &&) noexcept = default;
+namespace detail {
 
-	constexpr NOTRE_FORCE_INLINE regex_iterator(BeginIterator begin, EndIterator last) noexcept: orig_begin{begin}, current{begin}, end{last}, current_match{RE::template exec_with_result_iterator<ResultIterator>(current, last)} {
-		if (current_match) {
-			current = current_match.template get<0>().end();
-		}
-	}
-	
-	constexpr NOTRE_FORCE_INLINE regex_iterator & operator=(const regex_iterator &) noexcept = default;
-	constexpr NOTRE_FORCE_INLINE regex_iterator & operator=(regex_iterator &&) noexcept = default;
-	
-	constexpr NOTRE_FORCE_INLINE const value_type & operator*() const noexcept {
-		return current_match;
-	}
-	constexpr NOTRE_FORCE_INLINE regex_iterator & operator++() noexcept {
-		const bool is_empty = current_match.begin() == current_match.end();
-		current_match = RE::template next<ResultIterator>(orig_begin, current, end, is_empty);
-		
-		if (current_match) {
-			current = current_match.template get<0>().end();
-		}
-		return *this;
-	}
-	constexpr NOTRE_FORCE_INLINE regex_iterator operator++(int) noexcept {
-		auto previous = *this;
-		this->operator++();
-		return previous;
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator==(const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return left.current == right.current;
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator!=(const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return !(left.current == right.current);
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator<(const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return left.current < right.current;
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator>(const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return left.current > right.current;
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator<=(const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return left.current <= right.current;
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator>=(const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return left.current >= right.current;
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator==(const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, regex_end_iterator) noexcept {
-		return !bool(left.current_match);
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator==(regex_end_iterator, const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return !bool(right.current_match);
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator!=(const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, regex_end_iterator) noexcept {
-		return bool(left.current_match);
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator!=(regex_end_iterator, const regex_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return bool(right.current_match);
-	}
+/// What can be done with every iterator here. C++17 doesn't make one operator
+/// out of another, so all of them are written out. Self has position(), and
+/// says whether it is_same() as another iterator and whether it is_at_end().
+template <typename Self, typename End> struct iterator_operators {
+  constexpr NOTRE_FORCE_INLINE Self operator++(int) noexcept {
+    Self &self = static_cast<Self &>(*this);
+    const Self before = self;
+    ++self;
+    return before;
+  }
+
+  friend constexpr bool operator==(const Self &left,
+                                   const Self &right) noexcept {
+    return left.is_same(right);
+  }
+  friend constexpr bool operator!=(const Self &left,
+                                   const Self &right) noexcept {
+    return !left.is_same(right);
+  }
+  friend constexpr bool operator<(const Self &left,
+                                  const Self &right) noexcept {
+    return left.position() < right.position();
+  }
+  friend constexpr bool operator>(const Self &left,
+                                  const Self &right) noexcept {
+    return left.position() > right.position();
+  }
+  friend constexpr bool operator<=(const Self &left,
+                                   const Self &right) noexcept {
+    return left.position() <= right.position();
+  }
+  friend constexpr bool operator>=(const Self &left,
+                                   const Self &right) noexcept {
+    return left.position() >= right.position();
+  }
+
+  friend constexpr bool operator==(const Self &one, End) noexcept {
+    return one.is_at_end();
+  }
+  friend constexpr bool operator==(End, const Self &one) noexcept {
+    return one.is_at_end();
+  }
+  friend constexpr bool operator!=(const Self &one, End) noexcept {
+    return !one.is_at_end();
+  }
+  friend constexpr bool operator!=(End, const Self &one) noexcept {
+    return !one.is_at_end();
+  }
 };
 
-template <typename BeginIterator, typename EndIterator, typename RE, typename ResultIterator = BeginIterator> struct regex_split_iterator {
-	using value_type = decltype(RE::template exec_with_result_iterator<ResultIterator>(std::declval<BeginIterator>(), std::declval<EndIterator>()));
-	using iterator_category = std::forward_iterator_tag;
-	using pointer = void;
-	using reference = const value_type &;
-	using difference_type = int;
+/// How far a subject has been searched, and what was found last. RE is a
+/// regular_expression.
+template <typename BeginIterator, typename EndIterator, typename RE,
+          typename ResultIterator>
+struct search_state {
+  using value_type =
+      decltype(RE::template exec_with_result_iterator<ResultIterator>(
+          std::declval<BeginIterator>(), std::declval<EndIterator>()));
+  using iterator_category = std::forward_iterator_tag;
+  using pointer = void;
+  using reference = const value_type &;
+  using difference_type = int;
 
-	BeginIterator orig_begin{};
-	BeginIterator current{};
-	EndIterator end{};
-	value_type current_match{};
-	bool last_match{false};
-	bool is_behind_empty{false};
+  BeginIterator orig_begin{};
+  BeginIterator current{}; ///< where the search goes on
+  EndIterator end{};
+  value_type current_match{};
 
-	constexpr NOTRE_FORCE_INLINE void modify_match() {
-		auto tmp = current_match.template get<0>().end();
-		is_behind_empty = current_match.begin() == tmp;
-		current_match.assign(current, current_match.begin());
-		current = tmp;
-	}
-	
-	constexpr NOTRE_FORCE_INLINE void match_rest() {
-		auto last = current;
-		while (last != end) { ++last; }
-		current_match.assign(current, last);
-		current = current_match.template get<0>().end();
-		last_match = true;
-	}
+  constexpr search_state() noexcept = default;
 
-	constexpr NOTRE_FORCE_INLINE regex_split_iterator() noexcept = default;
-	constexpr NOTRE_FORCE_INLINE regex_split_iterator(const regex_split_iterator &) noexcept = default;
-	constexpr NOTRE_FORCE_INLINE regex_split_iterator(regex_split_iterator &&) noexcept = default;
+  constexpr NOTRE_FORCE_INLINE search_state(BeginIterator begin,
+                                            EndIterator last) noexcept
+      : orig_begin{begin}, current{begin}, end{last},
+        current_match{RE::template exec_with_result_iterator<ResultIterator>(
+            begin, last)} {}
 
-	constexpr NOTRE_FORCE_INLINE regex_split_iterator(BeginIterator begin, EndIterator last) noexcept: orig_begin{begin}, current{begin}, end{last}, current_match{RE::template exec_with_result_iterator<ResultIterator>(current, last)} {
-		if (current_match) {
-			modify_match();
-		} else {
-			match_rest();
-		}
-	}
-	
-	constexpr NOTRE_FORCE_INLINE regex_split_iterator & operator=(const regex_split_iterator &) noexcept = default;
-	constexpr NOTRE_FORCE_INLINE regex_split_iterator & operator=(regex_split_iterator &&) noexcept = default;
-	
-	constexpr NOTRE_FORCE_INLINE const value_type & operator*() const noexcept {
-		return current_match;
-	}
-	constexpr NOTRE_FORCE_INLINE regex_split_iterator & operator++() noexcept {
-		if (last_match) {
-			current_match = decltype(current_match){};
-			return *this;
-		}
-	
-		current_match = RE::template next<ResultIterator>(orig_begin, current, end, is_behind_empty);
-	
-		if (current_match) {
-			modify_match();
-		} else {
-			match_rest();
-		}
-		return *this;
-	}
-	constexpr NOTRE_FORCE_INLINE regex_split_iterator operator++(int) noexcept {
-		auto previous = *this;
-		this->operator++();
-		return previous;
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator==(const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return left.current == right.current;
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator!=(const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return !(left.current == right.current);
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator<(const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return left.current < right.current;
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator>(const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return left.current > right.current;
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator<=(const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return left.current <= right.current;
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator>=(const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return left.current >= right.current;
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator==(const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, regex_end_iterator) noexcept {
-		return !bool(left.current_match);
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator==(regex_end_iterator, const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return !bool(right.current_match);
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator!=(const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & left, regex_end_iterator) noexcept {
-		return bool(left.current_match);
-	}
-	friend constexpr NOTRE_FORCE_INLINE bool operator!=(regex_end_iterator, const regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator> & right) noexcept {
-		return bool(right.current_match);
-	}
+  constexpr NOTRE_FORCE_INLINE void find_next(bool is_behind_empty) noexcept {
+    current_match = RE::template next<ResultIterator>(orig_begin, current, end,
+                                                      is_behind_empty);
+  }
+
+  constexpr reference operator*() const noexcept { return current_match; }
+
+  constexpr BeginIterator position() const noexcept { return current; }
+
+  constexpr bool is_at_end() const noexcept { return !current_match; }
+
+  /// An empty match can lie where the one before it ends, and so can the end.
+  constexpr bool is_same(const search_state &other) const noexcept {
+    return current == other.current && is_at_end() == other.is_at_end() &&
+           (is_at_end() ||
+            current_match.begin() == other.current_match.begin());
+  }
 };
 
-} // notre
+} // namespace detail
+
+/// Goes from match to match.
+template <typename BeginIterator, typename EndIterator, typename RE,
+          typename ResultIterator = BeginIterator>
+struct regex_iterator
+    : detail::search_state<BeginIterator, EndIterator, RE, ResultIterator>,
+      detail::iterator_operators<
+          regex_iterator<BeginIterator, EndIterator, RE, ResultIterator>,
+          regex_end_iterator> {
+private:
+  using state =
+      detail::search_state<BeginIterator, EndIterator, RE, ResultIterator>;
+  using operators =
+      detail::iterator_operators<regex_iterator, regex_end_iterator>;
+
+public:
+  constexpr regex_iterator() noexcept = default;
+
+  constexpr NOTRE_FORCE_INLINE regex_iterator(BeginIterator begin,
+                                              EndIterator last) noexcept
+      : state(begin, last) {
+    go_behind();
+  }
+
+  constexpr NOTRE_FORCE_INLINE regex_iterator &operator++() noexcept {
+    this->find_next(this->current_match.begin() == this->current_match.end());
+    go_behind();
+    return *this;
+  }
+  using operators::operator++;
+
+private:
+  constexpr NOTRE_FORCE_INLINE void go_behind() noexcept {
+    if (this->current_match) {
+      this->current = this->current_match.end();
+    }
+  }
+};
+
+/// Goes over the pieces of a subject that lie between its matches. The groups
+/// of a piece are those of the match behind it.
+template <typename BeginIterator, typename EndIterator, typename RE,
+          typename ResultIterator = BeginIterator>
+struct regex_split_iterator
+    : detail::search_state<BeginIterator, EndIterator, RE, ResultIterator>,
+      detail::iterator_operators<
+          regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator>,
+          regex_end_iterator> {
+private:
+  using state =
+      detail::search_state<BeginIterator, EndIterator, RE, ResultIterator>;
+  using operators =
+      detail::iterator_operators<regex_split_iterator, regex_end_iterator>;
+
+  bool is_last{false};
+  bool is_behind_empty{false};
+
+public:
+  constexpr regex_split_iterator() noexcept = default;
+
+  constexpr NOTRE_FORCE_INLINE regex_split_iterator(BeginIterator begin,
+                                                    EndIterator last) noexcept
+      : state(begin, last) {
+    take_piece();
+  }
+
+  constexpr NOTRE_FORCE_INLINE regex_split_iterator &operator++() noexcept {
+    if (is_last) {
+      this->current_match = {};
+    } else {
+      this->find_next(is_behind_empty);
+      take_piece();
+    }
+    return *this;
+  }
+  using operators::operator++;
+
+private:
+  /// Turns the match into the piece before it. Without a match, the piece is
+  /// the rest of the subject.
+  constexpr NOTRE_FORCE_INLINE void take_piece() noexcept {
+    const BeginIterator from = this->current;
+    if (this->current_match) {
+      const auto to = this->current_match.begin();
+      this->current = this->current_match.end();
+      is_behind_empty = to == this->current_match.end();
+      this->current_match.assign(from, to);
+    } else {
+      go_to_end();
+      this->current_match.assign(from, this->current);
+      is_last = true;
+    }
+  }
+
+  constexpr NOTRE_FORCE_INLINE void go_to_end() noexcept {
+    if constexpr (std::is_same_v<BeginIterator, EndIterator>) {
+      this->current = this->end;
+    } else {
+      while (this->current != this->end) {
+        ++this->current;
+      }
+    }
+  }
+};
+
+} // namespace notre
 
 #endif
 
+// Ranges of matches. A match is found when an iterator comes to it.
+
 namespace notre {
 
+/// Whether a type is one of the ranges here.
 template <typename> constexpr bool is_range = false;
 
-template <typename BeginIterator, typename EndIterator, typename RE, typename ResultIterator = BeginIterator> struct regex_range {
-	BeginIterator _begin;
-	EndIterator _end;
-	
-	constexpr NOTRE_FORCE_INLINE regex_range(BeginIterator begin, EndIterator end) noexcept: _begin{begin}, _end{end} { }
-	
-	constexpr NOTRE_FORCE_INLINE auto begin() const noexcept {
-		return regex_iterator<BeginIterator, EndIterator, RE, ResultIterator>(_begin, _end);
-	}
-	constexpr NOTRE_FORCE_INLINE auto end() const noexcept {
-		return regex_end_iterator{};
-	}
+/// All matches in a subject.
+template <typename BeginIterator, typename EndIterator, typename RE,
+          typename ResultIterator = BeginIterator>
+struct regex_range {
+  BeginIterator _begin;
+  EndIterator _end;
+
+  constexpr regex_range(BeginIterator begin, EndIterator end) noexcept
+      : _begin{begin}, _end{end} {}
+
+  constexpr NOTRE_FORCE_INLINE auto begin() const noexcept {
+    return regex_iterator<BeginIterator, EndIterator, RE, ResultIterator>(
+        _begin, _end);
+  }
+  constexpr auto end() const noexcept { return regex_end_iterator{}; }
 };
 
 template <typename... Ts> constexpr bool is_range<regex_range<Ts...>> = true;
 
-template <typename BeginIterator, typename EndIterator, typename RE, typename ResultIterator = BeginIterator> struct regex_split_range {
-	BeginIterator _begin;
-	EndIterator _end;
-	
-	constexpr NOTRE_FORCE_INLINE regex_split_range(BeginIterator begin, EndIterator end) noexcept: _begin{begin}, _end{end} { }
-	
-	constexpr NOTRE_FORCE_INLINE auto begin() const noexcept {
-		return regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator>(_begin, _end);
-	}
-	constexpr NOTRE_FORCE_INLINE auto end() const noexcept {
-		return regex_end_iterator{};
-	}
+/// The pieces of a subject between its matches.
+template <typename BeginIterator, typename EndIterator, typename RE,
+          typename ResultIterator = BeginIterator>
+struct regex_split_range {
+  BeginIterator _begin;
+  EndIterator _end;
+
+  constexpr regex_split_range(BeginIterator begin, EndIterator end) noexcept
+      : _begin{begin}, _end{end} {}
+
+  constexpr NOTRE_FORCE_INLINE auto begin() const noexcept {
+    return regex_split_iterator<BeginIterator, EndIterator, RE, ResultIterator>(
+        _begin, _end);
+  }
+  constexpr auto end() const noexcept { return regex_end_iterator{}; }
 };
 
-template <typename... Ts> constexpr bool is_range<regex_split_range<Ts...>> = true;
+template <typename... Ts>
+constexpr bool is_range<regex_split_range<Ts...>> = true;
 
+/// The matches in a range of subjects, one for each subject that has a match.
 template <typename Range, typename RE> struct multi_subject_range {
-	struct end_iterator { };
-	
-	using first_type = decltype(std::declval<Range>().begin());
-	using last_type = decltype(std::declval<Range>().end());
-	
-	struct iterator {
-		using value_type = decltype(RE::exec(std::declval<typename std::iterator_traits<first_type>::value_type>()));
-		using iterator_category = std::forward_iterator_tag;
-		using reference = const value_type &;
-		using pointer = const value_type *;
-		using difference_type = int;
-		
-		first_type first{};
-		last_type last{};
-		value_type current_result{};
-		
-		constexpr NOTRE_FORCE_INLINE iterator() noexcept = default;
-		constexpr NOTRE_FORCE_INLINE iterator(first_type f, last_type l) noexcept: first{f}, last{l}, current_result{find_first()} { }
-		
-		constexpr NOTRE_FORCE_INLINE value_type find_first() noexcept {
-			while (first != last) {
-				if (auto res = RE::exec(*first)) return res;
-				else ++first;
-			}
-			return {};
-		}
-		
-		constexpr NOTRE_FORCE_INLINE reference operator*() const noexcept {
-			return current_result;
-		}
-		
-		constexpr NOTRE_FORCE_INLINE pointer operator->() const noexcept {
-			return &current_result;
-		}
-		
-		constexpr NOTRE_FORCE_INLINE iterator & operator++() noexcept {
-			++first;
-			current_result = find_first();
-			return *this;
-		}
-		constexpr NOTRE_FORCE_INLINE iterator operator++(int) noexcept {
-			auto previous = *this;
-			this->operator++();
-			return previous;
-		}
-		
-		friend constexpr NOTRE_FORCE_INLINE bool operator==(const iterator & left, const iterator & right) noexcept {
-			return left.first == right.first;
-		}
-		friend constexpr NOTRE_FORCE_INLINE bool operator!=(const iterator & left, const iterator & right) noexcept {
-			return !(left.first == right.first);
-		}
-		friend constexpr NOTRE_FORCE_INLINE bool operator<(const iterator & left, const iterator & right) noexcept {
-			return left.first < right.first;
-		}
-		friend constexpr NOTRE_FORCE_INLINE bool operator>(const iterator & left, const iterator & right) noexcept {
-			return left.first > right.first;
-		}
-		friend constexpr NOTRE_FORCE_INLINE bool operator<=(const iterator & left, const iterator & right) noexcept {
-			return left.first <= right.first;
-		}
-		friend constexpr NOTRE_FORCE_INLINE bool operator>=(const iterator & left, const iterator & right) noexcept {
-			return left.first >= right.first;
-		}
-		friend constexpr NOTRE_FORCE_INLINE bool operator==(const iterator & left, end_iterator) noexcept {
-			return left.first == left.last;
-		}
-		friend constexpr NOTRE_FORCE_INLINE bool operator==(end_iterator, const iterator & right) noexcept {
-			return right.first == right.last;
-		}
-		friend constexpr NOTRE_FORCE_INLINE bool operator!=(const iterator & left, end_iterator) noexcept {
-			return left.first != left.last;
-		}
-		friend constexpr NOTRE_FORCE_INLINE bool operator!=(end_iterator, const iterator & right) noexcept {
-			return right.first == right.last;
-		}
-	};
-	
-	Range range{};
-	
-	constexpr NOTRE_FORCE_INLINE multi_subject_range() noexcept = default;
-	constexpr NOTRE_FORCE_INLINE multi_subject_range(Range r) noexcept: range{r} { }
-	
-	constexpr NOTRE_FORCE_INLINE auto begin() const noexcept {
-		return iterator{range.begin(), range.end()};
-	}
-	constexpr NOTRE_FORCE_INLINE auto end() const noexcept {
-		return end_iterator{};
-	}
+  struct end_iterator {};
+
+  using first_type = decltype(std::declval<const Range &>().begin());
+  using last_type = decltype(std::declval<const Range &>().end());
+
+  /// Goes to the next subject that has a match.
+  struct iterator : detail::iterator_operators<iterator, end_iterator> {
+    using value_type = decltype(RE::exec(*std::declval<first_type &>()));
+    using iterator_category = std::forward_iterator_tag;
+    using reference = const value_type &;
+    using pointer = const value_type *;
+    using difference_type = int;
+
+    first_type first{};
+    last_type last{};
+    value_type current_result{};
+
+    constexpr iterator() noexcept = default;
+    constexpr NOTRE_FORCE_INLINE iterator(first_type f, last_type l) noexcept
+        : first{f}, last{l}, current_result{find_first()} {}
+
+    constexpr NOTRE_FORCE_INLINE value_type find_first() noexcept {
+      for (; first != last; ++first) {
+        if (auto found = RE::exec(*first)) {
+          return found;
+        }
+      }
+      return {};
+    }
+
+    constexpr reference operator*() const noexcept { return current_result; }
+    constexpr pointer operator->() const noexcept { return &current_result; }
+
+    constexpr NOTRE_FORCE_INLINE iterator &operator++() noexcept {
+      ++first;
+      current_result = find_first();
+      return *this;
+    }
+    using detail::iterator_operators<iterator, end_iterator>::operator++;
+
+    constexpr first_type position() const noexcept { return first; }
+    constexpr bool is_same(const iterator &other) const noexcept {
+      return first == other.first;
+    }
+    constexpr bool is_at_end() const noexcept { return first == last; }
+  };
+
+  Range range{};
+
+  constexpr multi_subject_range() noexcept = default;
+  constexpr multi_subject_range(Range r) noexcept : range{r} {}
+
+  constexpr NOTRE_FORCE_INLINE auto begin() const noexcept {
+    return iterator{range.begin(), range.end()};
+  }
+  constexpr auto end() const noexcept { return end_iterator{}; }
 };
 
-// this is not regex range!
-template <typename... Ts> constexpr bool is_range<multi_subject_range<Ts...>> = true;
+template <typename... Ts>
+constexpr bool is_range<multi_subject_range<Ts...>> = true;
 
+} // namespace notre
 
-}
-
-#if defined __cpp_lib_ranges && __cpp_lib_ranges >= 201911
+#if defined(__cpp_lib_ranges) && __cpp_lib_ranges >= 201911
 namespace std::ranges {
 
-	template <typename... Ts> inline constexpr bool enable_borrowed_range<::notre::regex_range<Ts...>> = true;
-	template <typename... Ts> inline constexpr bool enable_borrowed_range<::notre::regex_split_range<Ts...>> = true;
-	template <typename Range, typename RE> inline constexpr bool enable_borrowed_range<::notre::multi_subject_range<Range, RE>> = enable_borrowed_range<Range>;
-	template <typename Range, typename RE> inline constexpr bool enable_view<::notre::multi_subject_range<Range, RE>> = true;
+template <typename... Ts>
+inline constexpr bool enable_borrowed_range<::notre::regex_range<Ts...>> = true;
+template <typename... Ts>
+inline constexpr bool enable_borrowed_range<::notre::regex_split_range<Ts...>> =
+    true;
+template <typename Range, typename RE>
+inline constexpr bool
+    enable_borrowed_range<::notre::multi_subject_range<Range, RE>> =
+        enable_borrowed_range<Range>;
+template <typename Range, typename RE>
+inline constexpr bool enable_view<::notre::multi_subject_range<Range, RE>> =
+    true;
 
-}
-#endif 
+} // namespace std::ranges
+#endif
 
 #endif
 #ifndef NOTRE_IN_A_MODULE

@@ -15,10 +15,8 @@ include/notre/diagnostics.hpp
 include/notre/flags_and_modes.hpp
 include/notre/functions.hpp
 include/notre/id.hpp
-include/notre/iterators.hpp
 include/notre/literals.hpp
 include/notre/operators.hpp
-include/notre/range.hpp
 include/notre/utf8.hpp
 include/notre/utility.hpp
 include/notre/wrapper.hpp
