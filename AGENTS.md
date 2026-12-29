@@ -11,7 +11,7 @@
 - No pattern may take all of a computer's time or memory while it compiles. The work has to grow
   with the length of a pattern, never with a power of it.
 - Break new code on purpose, and see that a test notices.
-- Change the README when what a user sees changes.
+- Change the README when what a user sees changes. `tools/readme_code.py` runs all of its code.
 
 ## Commits
 
