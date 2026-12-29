@@ -8730,6 +8730,11 @@ NOTRE_EXPORT template <NOTRE_PATTERN_INPUT pattern> constexpr std::string_view d
 #define NOTRE_V2__UNICODE_CODE_DB__HPP
 
 #define NOTRE_UNICODE_SYNOPSYS_WAS_INCLUDED
+// An operator++ in it has a local variable with the name of a member.
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4458)
+#endif
 #pragma once
 
 #ifndef UNICODE_DB_IN_A_MODULE
@@ -18265,6 +18270,9 @@ constexpr bool is_unknown(binary_prop s) {
 }
 
 }    // namespace uni::detail
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 
 #endif
 
