@@ -51,13 +51,8 @@ template <typename CharT, int Size> struct new_text {
         c = 0xDC00 + (c & 0x3FFU);
       }
       add_unit(c);
-    } else if constexpr (sizeof(CharT) == 1) {
-      // For MSVC 14.29, 0xE4 would be a char of 228 while compiling.
-      fits = fits && c <= 0xFF;
-      units[size] =
-          static_cast<CharT>(static_cast<int>(c) - (c > 0x7F ? 0x100 : 0));
-      ++size;
     } else {
+      fits = fits && (sizeof(CharT) > 1 || c <= 0xFF);
       add_unit(c);
     }
   }
