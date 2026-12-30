@@ -129,9 +129,12 @@ NOTRE_FORCE_INLINE auto find_compiled(const Text &text) {
   if constexpr (What == goal::search) {
     found = searcher<pattern::table, Mode, Text>{simple}.search(at, start);
   } else {
-    found =
-        compiled<pattern::table, Mode, What == goal::match, Text>{simple}.match(
-            at);
+    const compiled<pattern::table, Mode, What == goal::match, Text> all{simple};
+    if constexpr (pattern::table.count.nodes <= NOTRE_MOST_FLAT_PARTS) {
+      found = all.match_flat(at);
+    } else {
+      found = all.match(at);
+    }
   }
   if (found) {
     return make_result<ResultIterator, result>({start, at.here, 1}, at);

@@ -53,6 +53,9 @@ struct compiled {
     }
   }
 
+  /// The same, with all that it calls in one function.
+  NOTRE_FLATTEN bool match_flat(spot &at) const { return match(at); }
+
 private:
   template <int I> using test_of = typename parts::template test_of<I>;
 

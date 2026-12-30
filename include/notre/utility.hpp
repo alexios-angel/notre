@@ -82,15 +82,19 @@ constexpr bool is_constant_evaluated() noexcept {
 // compilers put the whole into its caller, too, so that no name with the whole
 // pattern in it is left in the object file. MSVC has to choose by itself, for
 // else a pattern of 400 characters takes it a minute instead of four seconds.
+// Only short patterns are put together for it, up to so many parts.
 #if defined(__GNUC__) && !defined(__clang__)
 #define NOTRE_PART inline
 #define NOTRE_WHOLE NOTRE_FLATTEN
+#define NOTRE_MOST_FLAT_PARTS 0
 #elif defined(_MSC_VER) && !defined(__clang__)
 #define NOTRE_PART inline
 #define NOTRE_WHOLE
+#define NOTRE_MOST_FLAT_PARTS 40
 #else
 #define NOTRE_PART NOTRE_FORCE_INLINE
 #define NOTRE_WHOLE NOTRE_FORCE_INLINE
+#define NOTRE_MOST_FLAT_PARTS 0
 #endif
 
 // A program can have files that were compiled with different flags. Where two
