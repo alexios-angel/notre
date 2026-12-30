@@ -2574,6 +2574,17 @@ constexpr decoded decode_wrong_utf8(const CharT *text, size_t left) noexcept {
   return wrong_units(left < 3 || !goes_on(unit_at(text, 2)) ? 2 : 3);
 }
 
+/// Whether the first unit of a text has so many others behind it that go on.
+template <typename CharT>
+CTLL_FORCE_INLINE constexpr bool has_more(const CharT *text, size_t left,
+                                          int count) noexcept {
+  bool all = left > static_cast<size_t>(count);
+  for (int i = 1; i <= count; ++i) {
+    all = all && goes_on(unit_at(text, i));
+  }
+  return all;
+}
+
 /// Reads the first character of a text of which so many units are left. Right
 /// ones have no more units than they need. They aren't a half of a pair in
 /// UTF-16, and not too large.
@@ -2584,27 +2595,20 @@ CTLL_FORCE_INLINE constexpr decoded decode_utf8(const CharT *text,
   const auto add = [text](char32_t upper, int i) {
     return (upper << 6U) | (unit_at(text, i) & 0x3FU);
   };
-  const auto has_more = [text, left](int count) {
-    bool all = left > static_cast<size_t>(count);
-    for (int i = 1; i <= count; ++i) {
-      all = all && goes_on(unit_at(text, i));
-    }
-    return all;
-  };
   if (first < 0x80U) {
     return {first, 1};
   }
   if (first < 0xE0U) {
-    if (first >= 0xC2U && has_more(1)) {
+    if (first >= 0xC2U && has_more(text, left, 1)) {
       return {add(first & 0x1FU, 1), 2};
     }
-  } else if (first < 0xF0U) {
-    const char32_t c = has_more(2) ? add(add(first & 0xFU, 1), 2) : 0;
+  } else if (first < 0xF0U && has_more(text, left, 2)) {
+    const char32_t c = add(add(first & 0xFU, 1), 2);
     if (c >= 0x800U && (c & 0xF800U) != 0xD800U) {
       return {c, 3};
     }
-  } else {
-    const char32_t c = has_more(3) ? add(add(add(first & 0xFU, 1), 2), 3) : 0;
+  } else if (first >= 0xF0U && has_more(text, left, 3)) {
+    const char32_t c = add(add(add(first & 0xFU, 1), 2), 3);
     if (c >= 0x10000U && c < 0x110000U) {
       return {c, 4};
     }
