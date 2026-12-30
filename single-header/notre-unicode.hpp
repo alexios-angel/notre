@@ -476,7 +476,7 @@ constexpr auto remove_item(T, list<Ts...>) noexcept {
 #ifdef NOTRE_IN_A_MODULE
 #define NOTRE_EXPORT export
 #else
-#define NOTRE_EXPORT 
+#define NOTRE_EXPORT
 #endif
 
 #if __GNUC__ > 9
@@ -550,16 +550,42 @@ constexpr bool is_constant_evaluated() noexcept {
 // every processor could get code from a file for AVX2. That is why the flags
 // are in the names of all functions that match, or of a type in them. They are
 // not in the types of results, which files may want to give to each other.
-#ifndef __GNUC__
-#define NOTRE_PER_PROCESSOR
-#elif defined(NOTRE_NO_SIMD)
-#define NOTRE_PER_PROCESSOR __attribute__((abi_tag("no_simd")))
-#elif defined(__AVX512F__)
-#define NOTRE_PER_PROCESSOR __attribute__((abi_tag("avx512")))
-#elif defined(__AVX2__)
-#define NOTRE_PER_PROCESSOR __attribute__((abi_tag("avx2")))
-#elif defined(__AVX__)
-#define NOTRE_PER_PROCESSOR __attribute__((abi_tag("avx")))
+#ifdef NOTRE_NO_SIMD
+#define NOTRE_BLOCKS "no_simd"
+#else
+#define NOTRE_BLOCKS "simd"
+#endif
+
+// NOTRE_HAS(macro) is "1" when the macro is defined as 1, else "0": only then
+// NOTRE_COMMA_1 puts the "1" where NOTRE_SECOND looks.
+#define NOTRE_COMMA_1 ,
+#define NOTRE_SECOND(a, b, ...) b
+#define NOTRE_PICK(comma) NOTRE_SECOND(comma "1", "0", )
+#define NOTRE_LOOK_UP(value) NOTRE_PICK(NOTRE_COMMA_##value)
+#define NOTRE_HAS(macro) NOTRE_LOOK_UP(macro)
+
+// The sets of instructions that compilers use for code like this. Names get
+// longer only when there is one that not every x86-64 has.
+#define NOTRE_SSE                                                              \
+  NOTRE_HAS(__SSE3__)                                                          \
+  NOTRE_HAS(__SSSE3__) NOTRE_HAS(__SSE4_1__) NOTRE_HAS(__SSE4_2__)
+#define NOTRE_BITS                                                             \
+  NOTRE_HAS(__POPCNT__)                                                        \
+  NOTRE_HAS(__LZCNT__) NOTRE_HAS(__BMI__) NOTRE_HAS(__BMI2__)
+#define NOTRE_AVX NOTRE_HAS(__AVX__) NOTRE_HAS(__AVX2__) NOTRE_HAS(__APX_F__)
+#define NOTRE_AVX512                                                           \
+  NOTRE_HAS(__AVX512F__)                                                       \
+  NOTRE_HAS(__AVX512DQ__) NOTRE_HAS(__AVX512BW__) NOTRE_HAS(__AVX512VL__)
+#define NOTRE_NEWER                                                            \
+  NOTRE_HAS(__AVX512VBMI__) NOTRE_HAS(__AVX512VBMI2__) NOTRE_HAS(__GFNI__)
+
+#if defined(__GNUC__) &&                                                       \
+    (defined(NOTRE_NO_SIMD) || defined(__SSE3__) || defined(__POPCNT__) ||     \
+     defined(__LZCNT__) || defined(__BMI__) || defined(__BMI2__) ||            \
+     defined(__GFNI__))
+#define NOTRE_PER_PROCESSOR                                                    \
+  __attribute__((abi_tag(                                                      \
+      NOTRE_BLOCKS NOTRE_SSE NOTRE_BITS NOTRE_AVX NOTRE_AVX512 NOTRE_NEWER)))
 #else
 #define NOTRE_PER_PROCESSOR
 #endif

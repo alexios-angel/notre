@@ -52,26 +52,35 @@ target_link_libraries(test-compat PRIVATE notre::ctre)
 
 # A search looks at 16 bytes at once, at 32 with AVX2, or at one. The tests
 # above have the first of these, but with MSVC the last one.
-if(NOT MSVC)
-  include(CheckCXXSourceRuns)
-  set(CMAKE_REQUIRED_FLAGS -mavx2)
-  check_cxx_source_runs("int main() { return !__builtin_cpu_supports(\"avx2\"); }" NOTRE_RUNS_AVX2)
-  unset(CMAKE_REQUIRED_FLAGS)
-endif()
 foreach(name needles searching)
   add_program(test-${name}-no-simd ${name}.cpp notre-test-main)
   target_compile_definitions(test-${name}-no-simd PRIVATE NOTRE_NO_SIMD)
-  if(NOTRE_RUNS_AVX2)
-    add_program(test-${name}-avx2 ${name}.cpp notre-test-main)
-    target_compile_options(test-${name}-avx2 PRIVATE -mavx2)
-  endif()
 endforeach()
-if(NOTRE_RUNS_AVX2)
-  add_library(names-avx2 OBJECT flags/names.cpp)
-  target_link_libraries(names-avx2 PRIVATE notre)
-  target_compile_options(names-avx2 PRIVATE -mavx2)
-  add_program(test-names flags/names.cpp $<TARGET_OBJECTS:names-avx2> notre-test-main)
-  target_compile_options(test-names PRIVATE -mno-avx2) # if all files have it
+
+# add_tests_for(SET FLAGS...): the same tests for processors that have a set of
+# instructions. On others they skip themselves.
+include(CheckCXXCompilerFlag)
+function(add_tests_for set)
+  string(REPLACE ";" " " flags "${ARGN}")
+  check_cxx_compiler_flag("${flags}" NOTRE_KNOWS_${set})
+  if(NOT NOTRE_KNOWS_${set})
+    return()
+  endif()
+  add_library(needs-${set} OBJECT flags/needs.cpp)
+  target_compile_definitions(needs-${set} PRIVATE NEEDS="${set}")
+  foreach(name needles searching)
+    add_program(test-${name}-${set} ${name}.cpp $<TARGET_OBJECTS:needs-${set}> notre-test-main)
+    target_compile_options(test-${name}-${set} PRIVATE ${ARGN})
+  endforeach()
+  add_library(names-${set} OBJECT flags/names.cpp)
+  target_link_libraries(names-${set} PRIVATE notre)
+  target_compile_options(names-${set} PRIVATE ${ARGN})
+  add_program(test-names-${set} flags/names.cpp $<TARGET_OBJECTS:names-${set}>
+              $<TARGET_OBJECTS:needs-${set}> notre-test-main)
+  target_compile_options(test-names-${set} PRIVATE -mno-avx2) # if all files have it
+endfunction()
+if(NOT MSVC)
+  add_tests_for(avx2 -mavx2)
 endif()
 
 # One program with files of both standards.

@@ -2,6 +2,3 @@
 include/unicode-db/unicode_data.hpp
 single-header/*
 tests/ctre/*
-
-# Older than this format. Each leaves the list when it is next rewritten.
-include/notre/utility.hpp

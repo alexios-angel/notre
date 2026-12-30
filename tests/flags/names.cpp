@@ -1,6 +1,7 @@
 // A program can have files that were compiled with different flags. This one is
-// in its program twice, with AVX2 and without. What the two do differently may
-// not have the same name, because the linker would keep only one of them.
+// in its program twice, once for more sets of instructions. What the two do
+// differently may not have the same name, because the linker would keep only
+// one of them.
 
 #include <notre.hpp>
 #include <string>
@@ -12,7 +13,7 @@
 #endif
 
 using name_list = std::vector<std::string>;
-name_list get_names_with_avx2();
+name_list get_names_with_more();
 
 namespace {
 
@@ -38,10 +39,10 @@ name_list get_all() {
 } // namespace
 
 #ifdef __AVX2__
-name_list get_names_with_avx2() { return get_all(); }
+name_list get_names_with_more() { return get_all(); }
 #else
 TEST(Flags, ChangeEveryName) {
   EXPECT_THAT(get_all(),
-              testing::Pointwise(testing::Ne(), get_names_with_avx2()));
+              testing::Pointwise(testing::Ne(), get_names_with_more()));
 }
 #endif
