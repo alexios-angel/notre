@@ -5104,9 +5104,14 @@ template <const auto &P, bool HasActions> struct parse_result {
 };
 
 /// Reads a pattern.
+template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> constexpr auto read_text() {
+  const auto text = input;
+  constexpr auto size = static_cast<int>(input.size());
+  return read<size>(text.begin(), size, text.correct());
+}
+
 template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct text_reader {
-  static constexpr auto pattern = read<static_cast<int>(input.size())>(
-      input.begin(), static_cast<int>(input.size()), input.correct());
+  static constexpr auto pattern = read_text<input>();
 };
 
 /// What the reader has found in a pattern.
@@ -7998,14 +8003,26 @@ template <const auto &P> constexpr cluster_rule *find_joins() {
   return nullptr;
 }
 
+template <typename From, typename To>
+constexpr void copy_parts(const From &from, To &to) {
+  to.count = from.count;
+  copy(from.nodes, to.nodes, from.count.nodes);
+  copy(from.units, to.units, from.count.units);
+  copy(from.items, to.items, from.count.items);
+  copy(from.sets, to.sets, from.count.sets);
+}
+
 template <const auto &P> constexpr auto cut_to_size() {
   constexpr part_counts count = P.count;
   table<count.nodes, count.units, count.items, count.sets> result{};
-  copy(P.nodes, result.nodes, count.nodes);
-  copy(P.units, result.units, count.units);
-  copy(P.items, result.items, count.items);
-  copy(P.sets, result.sets, count.sets);
-  result.count = count;
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 10
+  // Each time that GCC 9 reads a part of a constant it copies all of it. With
+  // a variable it doesn't.
+  const auto all = P;
+  copy_parts(all, result);
+#else
+  copy_parts(P, result);
+#endif
   result.joins = find_joins<P>();
   if constexpr (count.properties > 0) {
     set_has<P>(result.items, std::make_integer_sequence<int, count.items>());
@@ -8117,7 +8134,8 @@ template <int Room> struct part_list {
 template <const auto &T, int (*List)(const program &, int *)>
 constexpr auto make_list() {
   part_list<T.count.nodes> found{};
-  found.count = List(T.view(), found.at);
+  const auto table = T;
+  found.count = List(table.view(), found.at);
   return found;
 }
 
@@ -9266,7 +9284,8 @@ template <int Nodes> struct part_plans {
 template <const auto &T>
 constexpr auto make_plans(unsigned char mode, bool to_end) {
   part_plans<T.count.nodes> all{};
-  const program code = T.view();
+  const auto table = T;
+  const program code = table.view();
   planner{code, all.at, mode, to_end}.make();
   return all;
 }
@@ -11307,15 +11326,17 @@ template <typename RE> struct matcher {
   /// Says what a pattern needs that the subject can't do.
   template <typename It, unsigned char Mode>
   static constexpr void check_iterator() {
-    static_assert(goes_back<It> || !table.count.has(part::word_edge),
-                  "To use boundary in regex you need to provide bidirectional "
-                  "iterator or range.");
-    static_assert(goes_back<It> || !table.count.has(part::back),
-                  "to use lookbehind you must provide bi-directional iterator");
-    static_assert(
-        goes_back<It> || !has_line_begin(table.view(), Mode),
-        "notre: ^ looks at the character before it in multiline mode, "
-        "which needs a bidirectional iterator or range");
+    if constexpr (!goes_back<It>) {
+      static_assert(!table.count.has(part::word_edge),
+                    "To use boundary in regex you need to provide "
+                    "bidirectional iterator or range.");
+      static_assert(!table.count.has(part::back),
+                    "to use lookbehind you must provide bi-directional "
+                    "iterator");
+      static_assert(!has_line_begin(table.view(), Mode),
+                    "notre: ^ looks at the character before it in multiline "
+                    "mode, which needs a bidirectional iterator or range");
+    }
   }
 };
 

@@ -53,14 +53,26 @@ template <const auto &P> constexpr cluster_rule *find_joins() {
   return nullptr;
 }
 
+template <typename From, typename To>
+constexpr void copy_parts(const From &from, To &to) {
+  to.count = from.count;
+  copy(from.nodes, to.nodes, from.count.nodes);
+  copy(from.units, to.units, from.count.units);
+  copy(from.items, to.items, from.count.items);
+  copy(from.sets, to.sets, from.count.sets);
+}
+
 template <const auto &P> constexpr auto cut_to_size() {
   constexpr part_counts count = P.count;
   table<count.nodes, count.units, count.items, count.sets> result{};
-  copy(P.nodes, result.nodes, count.nodes);
-  copy(P.units, result.units, count.units);
-  copy(P.items, result.items, count.items);
-  copy(P.sets, result.sets, count.sets);
-  result.count = count;
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ < 10
+  // Each time that GCC 9 reads a part of a constant it copies all of it. With
+  // a variable it doesn't.
+  const auto all = P;
+  copy_parts(all, result);
+#else
+  copy_parts(P, result);
+#endif
   result.joins = find_joins<P>();
   if constexpr (count.properties > 0) {
     set_has<P>(result.items, std::make_integer_sequence<int, count.items>());
@@ -172,7 +184,8 @@ template <int Room> struct part_list {
 template <const auto &T, int (*List)(const program &, int *)>
 constexpr auto make_list() {
   part_list<T.count.nodes> found{};
-  found.count = List(T.view(), found.at);
+  const auto table = T;
+  found.count = List(table.view(), found.at);
   return found;
 }
 

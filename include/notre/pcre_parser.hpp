@@ -92,9 +92,14 @@ template <const auto &P, bool HasActions> struct parse_result {
 };
 
 /// Reads a pattern.
+template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> constexpr auto read_text() {
+  const auto text = input;
+  constexpr auto size = static_cast<int>(input.size());
+  return read<size>(text.begin(), size, text.correct());
+}
+
 template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct text_reader {
-  static constexpr auto pattern = read<static_cast<int>(input.size())>(
-      input.begin(), static_cast<int>(input.size()), input.correct());
+  static constexpr auto pattern = read_text<input>();
 };
 
 /// What the reader has found in a pattern.

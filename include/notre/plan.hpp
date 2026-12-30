@@ -367,7 +367,8 @@ template <int Nodes> struct part_plans {
 template <const auto &T>
 constexpr auto make_plans(unsigned char mode, bool to_end) {
   part_plans<T.count.nodes> all{};
-  const program code = T.view();
+  const auto table = T;
+  const program code = table.view();
   planner{code, all.at, mode, to_end}.make();
   return all;
 }
