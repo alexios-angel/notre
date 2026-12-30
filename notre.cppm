@@ -4,6 +4,9 @@ module;
 #include <cfloat>
 #include <climits>
 #include <version>
+#if defined(_M_X64) && !defined(NOTRE_NO_SIMD)
+#include <emmintrin.h>
+#endif
 
 export module notre;
 import std;

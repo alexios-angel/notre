@@ -3,8 +3,16 @@
 
 #include "byte_test.hpp"
 
+#if defined(_M_X64) && _MSVC_LANG >= 202002L && !defined(NOTRE_NO_SIMD)
+#define NOTRE_HAS_INTRINSICS
+#endif
+
 #ifndef NOTRE_IN_A_MODULE
 #include <cstdint>
+#ifdef NOTRE_HAS_INTRINSICS
+#include <bit>
+#include <emmintrin.h>
+#endif
 #endif
 
 // Blocks of bytes, which the processor works on at once when a program runs. A
@@ -114,6 +122,59 @@ NOTRE_FORCE_INLINE block<32> add_difference(block<32> to, block<32> one,
       reinterpret_cast<ints>(other), how, static_cast<unsigned char>(0xFF)));
 }
 #endif
+#elif defined(NOTRE_HAS_INTRINSICS)
+// MSVC has the instructions as functions, but no operators for blocks.
+inline constexpr int widest_block = 16;
+
+struct bytes_16 {
+  __m128i all;
+
+  friend NOTRE_FORCE_INLINE bytes_16 operator|(bytes_16 one, bytes_16 other) {
+    return {_mm_or_si128(one.all, other.all)};
+  }
+  friend NOTRE_FORCE_INLINE bytes_16 operator&(bytes_16 one, bytes_16 other) {
+    return {_mm_and_si128(one.all, other.all)};
+  }
+  friend NOTRE_FORCE_INLINE bytes_16 operator-(bytes_16 one, bytes_16 other) {
+    return {_mm_sub_epi8(one.all, other.all)};
+  }
+  friend NOTRE_FORCE_INLINE bytes_16 operator==(bytes_16 one, bytes_16 other) {
+    return {_mm_cmpeq_epi8(one.all, other.all)};
+  }
+  friend NOTRE_FORCE_INLINE bytes_16 operator<=(bytes_16 one, bytes_16 other) {
+    return {_mm_cmpeq_epi8(_mm_min_epu8(one.all, other.all), one.all)};
+  }
+  NOTRE_FORCE_INLINE void operator|=(bytes_16 other) { *this = *this | other; }
+};
+
+template <int> using block = bytes_16;
+template <int> using places = bytes_16;
+
+template <int> NOTRE_FORCE_INLINE bytes_16 load(const unsigned char *from) {
+  return {_mm_loadu_si128(reinterpret_cast<const __m128i *>(from))};
+}
+
+template <int> NOTRE_FORCE_INLINE bytes_16 spread(int byte) {
+  return {_mm_set1_epi8(static_cast<char>(byte))};
+}
+
+template <int> NOTRE_FORCE_INLINE std::uint32_t bits_of(bytes_16 found) {
+  return static_cast<std::uint32_t>(_mm_movemask_epi8(found.all));
+}
+
+template <int, typename... Blocks>
+NOTRE_FORCE_INLINE bytes_16 least(bytes_16 one, Blocks... others) {
+  ((one.all = _mm_min_epu8(one.all, others.all)), ...);
+  return one;
+}
+
+NOTRE_FORCE_INLINE int first_of(std::uint32_t bits) {
+  return std::countr_zero(bits);
+}
+
+NOTRE_FORCE_INLINE int zeros_after(std::uint32_t bits) {
+  return std::countl_zero(bits);
+}
 #else
 inline constexpr int widest_block = 1;
 
@@ -137,12 +198,14 @@ NOTRE_FORCE_INLINE int first_of(std::uint32_t) { return 0; }
 NOTRE_FORCE_INLINE int zeros_after(std::uint32_t) { return 0; }
 #endif
 
+#ifndef NOTRE_HAS_INTRINSICS
 /// The least of the bytes that some blocks have at each place.
 template <int Width, typename... Blocks>
 NOTRE_FORCE_INLINE block<Width> least(block<Width> one, Blocks... others) {
   ((one = one < others ? one : others), ...);
   return one;
 }
+#endif
 
 /// Says for each place of a block whether its byte is in a range.
 template <int Width>
