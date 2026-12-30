@@ -114,6 +114,9 @@ constexpr set_item read_posix_class(cursor &in) {
 /// they only stand for themselves. With (?xx), goes behind other blanks, too.
 constexpr void skip_nothing(cursor &in, const builder &out, bool &quoted) {
   const bool spaced = (out.mode & spaced_sets) != 0;
+  if (!spaced && in.peek() != U'\\') {
+    return;
+  }
   while (in.take_word("\\E") ||
          (!quoted && (in.take_word("\\Q") ||
                       (spaced && (in.take(U' ') || in.take(U'\t')))))) {

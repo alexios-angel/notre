@@ -1008,6 +1008,11 @@ struct char_set {
   bool bare;     ///< it is an escape such as \d, without brackets
 };
 
+/// The bit of a kind of parts in a set of them.
+constexpr unsigned bit_of(part kind) {
+  return 1U << static_cast<unsigned>(kind);
+}
+
 /// How much of the arrays of a pattern is in use.
 struct part_counts {
   int nodes;
@@ -1018,9 +1023,7 @@ struct part_counts {
   int properties; ///< how many of the items are properties
   unsigned kinds; ///< bit k is set when there is a part of kind k
 
-  constexpr bool has(part kind) const {
-    return (kinds >> static_cast<unsigned>(kind) & 1U) != 0;
-  }
+  constexpr bool has(part kind) const { return (kinds & bit_of(kind)) != 0; }
 };
 
 /// The arrays that hold a pattern while it is read.
@@ -1713,20 +1716,12 @@ struct known_name {
 /// Whether a part only asks something about its place, so that it makes no
 /// sense to repeat it.
 constexpr bool is_about_place(part kind) {
-  switch (kind) {
-  case part::word_edge:
-  case part::subject_begin:
-  case part::subject_end:
-  case part::search_begin:
-  case part::last_line_end:
-  case part::line_begin:
-  case part::line_end:
-  case part::reset:
-  case part::callout:
-    return true;
-  default:
-    return false;
-  }
+  constexpr unsigned places =
+      bit_of(part::word_edge) | bit_of(part::subject_begin) |
+      bit_of(part::subject_end) | bit_of(part::search_begin) |
+      bit_of(part::last_line_end) | bit_of(part::line_begin) |
+      bit_of(part::line_end) | bit_of(part::reset) | bit_of(part::callout);
+  return (places & bit_of(kind)) != 0;
 }
 
 /// Stands for a group that can't exist.
@@ -1765,7 +1760,8 @@ struct builder : parts {
   bool goes_back;       ///< the pattern looks at what comes before
   bool backwards;       ///< the parts come from right to left
   bool fills;           ///< loops take no empty round
-  bool ends_with_place; ///< the last part is about its place, outside a group
+  bool ends_with_group; ///< the last part was in (?:...), so it can be any row
+  bool ends_with_text;  ///< the last part is a text that can go on
   unsigned short mode;  ///< what (?i) and its like have changed
 
   constexpr open_group &top() const { return open[depth - 1]; }
@@ -1773,15 +1769,16 @@ struct builder : parts {
   /// Makes a part and gives its number.
   constexpr int make(part kind, int a = none, int b = none, int traits = 0) {
     const int me = count.nodes++;
-    count.kinds |= 1U << static_cast<unsigned>(kind);
+    const int end = marked(me);
+    count.kinds |= bit_of(kind);
     nodes[me] = {
         kind,
         static_cast<unsigned char>(traits),
         static_cast<unsigned char>(mode),
         a,
         b,
-        marked(me),
-        marked(me),
+        end,
+        end,
     };
     return me;
   }
@@ -1797,23 +1794,24 @@ struct builder : parts {
     return me;
   }
 
-  /// Makes one row of two.
-  constexpr row join(row left, row right) {
-    if (left.first == none) {
-      return right;
+  /// Puts a row behind another one.
+  constexpr void append(row &all, const row &more) {
+    if (more.first == none) {
+      return;
     }
-    if (right.first == none) {
-      return left;
+    if (all.first == none) {
+      all.first = more.first;
+    } else {
+      nodes[all.last].next = more.first;
     }
-    nodes[left.last].next = right.first;
-    return {left.first, right.last};
+    all.last = more.last;
   }
 
   /// Adds some parts, of which the next quantifier repeats all.
   constexpr void add(row parts) {
     settle();
     top().last = parts;
-    ends_with_place = false;
+    ends_with_group = true;
   }
 
   constexpr void add(int one) { add(row{one, one}); }
@@ -1824,7 +1822,7 @@ struct builder : parts {
     settle();
     const int me = make(kind, a, b, traits);
     top().last = {me, me};
-    ends_with_place = is_about_place(kind);
+    ends_with_group = false;
   }
 
   /// Adds a part that no quantifier can repeat.
@@ -1833,7 +1831,25 @@ struct builder : parts {
     settle();
   }
 
-  constexpr void add_text(char32_t c) { add(part::text, add_unit(c), 1); }
+  /// Adds a character. It goes to the text at the end, if there is one.
+  constexpr void add_text(char32_t c) {
+    const int unit = add_unit(c);
+    if (ends_with_text) {
+      ++nodes[count.nodes - 1].b;
+      return;
+    }
+    add(part::text, unit, 1);
+    ends_with_text = true;
+  }
+
+  /// Adds more characters to the text at the end.
+  constexpr void add_more(const char32_t *text, int size) {
+    for (int i = 0; i < size; ++i) {
+      units[count.units + i] = text[i];
+    }
+    count.units += size;
+    nodes[count.nodes - 1].b += size;
+  }
 
   /// Adds a set of one item, which had no brackets.
   constexpr void add_bare_set(set_item item) {
@@ -1870,8 +1886,17 @@ struct builder : parts {
     references[reference_count++] = {top().last.first, at};
   }
 
-  /// Repeats the last part. Gives false when there is none.
+  /// Whether the last part only asks something about its place. In a group, it
+  /// can still be repeated.
+  constexpr bool ends_with_place() const {
+    const int last = top().last.first;
+    return !ends_with_group && last != none && is_about_place(nodes[last].kind);
+  }
+
+  /// Repeats the last part, or the last character of a text. Gives false when
+  /// there is none.
   constexpr bool repeat(int low, int high, int traits) {
+    split_text();
     const row what = top().last;
     if (what.first == none) {
       return false;
@@ -1925,7 +1950,7 @@ struct builder : parts {
     }
     settle();
     reuse_numbers();
-    const open_group group = open[--depth];
+    const open_group &group = open[--depth];
     mode = group.mode;
     looks -= group.kind == part::look ? 1 : 0;
     row inside = get_inside(group);
@@ -1981,10 +2006,14 @@ struct builder : parts {
   /// The last part is complete, because no quantifier has come.
   constexpr void settle() {
     open_group &here = top();
-    if (here.last.first != none && !merge(here.done.last, here.last.first)) {
-      here.done = join(here.done, here.last);
+    if (here.last.first == none) {
+      return;
+    }
+    if (!merge(here.done.last, here.last.first)) {
+      append(here.done, here.last);
     }
     here.last = nothing;
+    ends_with_text = false;
   }
 
   /// The entry of a name, which is empty when no group has it yet. Its place
@@ -2006,7 +2035,8 @@ struct builder : parts {
 private:
   /// What a group has inside: a row, or a choice between branches.
   constexpr row get_inside(const open_group &group) {
-    const row inside = join(group.branches, group.done);
+    row inside = group.branches;
+    append(inside, group.done);
     if (group.bars == 0 || group.kind == part::test) {
       return inside;
     }
@@ -2072,6 +2102,18 @@ private:
     }
   }
 
+  /// Makes a part of its own of the last character of a text.
+  constexpr void split_text() {
+    if (!ends_with_text) {
+      return;
+    }
+    node &text = nodes[count.nodes - 1];
+    if (text.b > 1) {
+      --text.b;
+      add(part::text, text.a + text.b, 1);
+    }
+  }
+
   /// Makes one text of two, if the second one is the newest part.
   constexpr bool merge(int left, int right) {
     if (left == none || right != count.nodes - 1) {
@@ -2100,7 +2142,7 @@ private:
     settle();
     open_group &here = top();
     const int branch = enclose(here.done, part::branch);
-    here.branches = join(here.branches, {branch, branch});
+    append(here.branches, {branch, branch});
     here.done = nothing;
   }
 };
@@ -3618,17 +3660,30 @@ protected:
     }
   }
 
+  /// Reads the rest of a comment. (?# has been read.
+  constexpr void read_comment() {
+    while (!in.ended() && in.peek() != U')') {
+      ++in.at;
+    }
+    in.need(U')', "the ) of a comment is missing");
+  }
+
+  /// Begins a group that has nothing behind its (.
+  constexpr void begin_plain() {
+    if ((out.mode & plain_groups) != 0) {
+      out.begin(part::branch);
+    } else {
+      out.begin(part::group, out.newest + 1);
+    }
+  }
+
   constexpr void read_parenthesis() {
     if (in.peek() == U'*') {
       in.fail("notre has no verbs such as (*FAIL)");
       return;
     }
     if (!in.take(U'?')) {
-      if ((out.mode & plain_groups) != 0) {
-        out.begin(part::branch);
-      } else {
-        out.begin(part::group, out.newest + 1);
-      }
+      begin_plain();
       return;
     }
     const char32_t kind = in.peek();
@@ -3637,6 +3692,9 @@ protected:
       return;
     }
     switch (kind) {
+    case U'#':
+      read_comment();
+      return;
     case U'<':
       read_angle();
       return;
@@ -4103,6 +4161,9 @@ constexpr set_item read_posix_class(cursor &in) {
 /// they only stand for themselves. With (?xx), goes behind other blanks, too.
 constexpr void skip_nothing(cursor &in, const builder &out, bool &quoted) {
   const bool spaced = (out.mode & spaced_sets) != 0;
+  if (!spaced && in.peek() != U'\\') {
+    return;
+  }
   while (in.take_word("\\E") ||
          (!quoted && (in.take_word("\\Q") ||
                       (spaced && (in.take(U' ') || in.take(U'\t')))))) {
@@ -4219,9 +4280,14 @@ namespace notre::detail {
 struct reader : group_reader {
   constexpr void read() {
     out.begin(part::group, 0);
-    for (skip_nothing(); !in.ended(); skip_nothing()) {
-      began = in.at++;
-      step(in.text[began]);
+    while (!in.ended()) {
+      began = in.at;
+      if (is_word(in.text[began])) {
+        read_word();
+      } else if (!skip_space()) {
+        ++in.at;
+        step(in.text[began]);
+      }
     }
     if (out.depth > 1) {
       in.fail("a ) is missing");
@@ -4241,8 +4307,8 @@ struct reader : group_reader {
   }
 
 private:
-  /// Goes behind what stands for nothing. It may come between a part and its
-  /// quantifier, too.
+  /// Goes behind what stands for nothing. It may come between a quantifier and
+  /// the ? or + that belongs to it, too.
   constexpr void skip_nothing() {
     bool found = true;
     while (found && may_be_nothing(in.peek())) {
@@ -4254,6 +4320,14 @@ private:
   /// Most characters aren't, and to know that soon saves much of the work.
   constexpr bool may_be_nothing(char32_t c) const {
     return c == U'\\' || c == U'(' || (out.mode & spaced) != 0;
+  }
+
+  constexpr bool skip_comment() {
+    const bool found = in.take_word("(?#");
+    if (found) {
+      read_comment();
+    }
+    return found;
   }
 
   /// What Unicode calls Pattern_White_Space.
@@ -4278,24 +4352,8 @@ private:
     return found;
   }
 
-  /// Goes behind a comment, if there is one.
-  constexpr bool skip_comment() {
-    if (!in.take_word("(?#")) {
-      return false;
-    }
-    while (!in.ended() && in.peek() != U')') {
-      ++in.at;
-    }
-    in.need(U')', "the ) of a comment is missing");
-    return true;
-  }
-
   /// Reads what a character begins.
   constexpr void step(char32_t c) {
-    if (is_word(c)) {
-      out.add_text(c);
-      return;
-    }
     switch (c) {
     case U'(':
       read_parenthesis();
@@ -4339,6 +4397,17 @@ private:
     }
   }
 
+  /// Reads letters and digits. Many patterns have more of these than of all
+  /// else, so they take the shortest way.
+  constexpr void read_word() {
+    ++in.at;
+    while (in.at < in.size && is_word(in.text[in.at])) {
+      ++in.at;
+    }
+    out.add_text(in.text[began]);
+    out.add_more(in.text + began + 1, in.at - began - 1);
+  }
+
   constexpr void close() {
     if (out.depth == 1) {
       in.fail("this ) has no (", 1);
@@ -4369,7 +4438,7 @@ private:
       how ^= lazy;
     }
     const char *const why = "there is nothing to repeat";
-    if (out.ends_with_place) {
+    if (out.ends_with_place()) {
       in.object(why, in.at - began);
     }
     const bool is_impossible = high != none && high < low;
@@ -4435,6 +4504,8 @@ private:
       return;
     }
     switch (letter) {
+    case U'E': // ends no quotes, so it stands for nothing
+      return;
     case U'K':
       read_reset();
       return;
@@ -4566,8 +4637,8 @@ template <int Size> struct workshop {
         result.sets,  result.groups, {},
     };
     return {
-        arrays, open, references, names, 0,     Size + 8, 0,
-        0,      0,    false,      false, fills, false,    0,
+        arrays, open,  references, names, 0,     Size + 8, 0, 0,
+        0,      false, false,      fills, false, false,    0,
     };
   }
 

@@ -16,9 +16,14 @@ namespace notre::detail {
 struct reader : group_reader {
   constexpr void read() {
     out.begin(part::group, 0);
-    for (skip_nothing(); !in.ended(); skip_nothing()) {
-      began = in.at++;
-      step(in.text[began]);
+    while (!in.ended()) {
+      began = in.at;
+      if (is_word(in.text[began])) {
+        read_word();
+      } else if (!skip_space()) {
+        ++in.at;
+        step(in.text[began]);
+      }
     }
     if (out.depth > 1) {
       in.fail("a ) is missing");
@@ -38,8 +43,8 @@ struct reader : group_reader {
   }
 
 private:
-  /// Goes behind what stands for nothing. It may come between a part and its
-  /// quantifier, too.
+  /// Goes behind what stands for nothing. It may come between a quantifier and
+  /// the ? or + that belongs to it, too.
   constexpr void skip_nothing() {
     bool found = true;
     while (found && may_be_nothing(in.peek())) {
@@ -51,6 +56,14 @@ private:
   /// Most characters aren't, and to know that soon saves much of the work.
   constexpr bool may_be_nothing(char32_t c) const {
     return c == U'\\' || c == U'(' || (out.mode & spaced) != 0;
+  }
+
+  constexpr bool skip_comment() {
+    const bool found = in.take_word("(?#");
+    if (found) {
+      read_comment();
+    }
+    return found;
   }
 
   /// What Unicode calls Pattern_White_Space.
@@ -75,24 +88,8 @@ private:
     return found;
   }
 
-  /// Goes behind a comment, if there is one.
-  constexpr bool skip_comment() {
-    if (!in.take_word("(?#")) {
-      return false;
-    }
-    while (!in.ended() && in.peek() != U')') {
-      ++in.at;
-    }
-    in.need(U')', "the ) of a comment is missing");
-    return true;
-  }
-
   /// Reads what a character begins.
   constexpr void step(char32_t c) {
-    if (is_word(c)) {
-      out.add_text(c);
-      return;
-    }
     switch (c) {
     case U'(':
       read_parenthesis();
@@ -136,6 +133,17 @@ private:
     }
   }
 
+  /// Reads letters and digits. Many patterns have more of these than of all
+  /// else, so they take the shortest way.
+  constexpr void read_word() {
+    ++in.at;
+    while (in.at < in.size && is_word(in.text[in.at])) {
+      ++in.at;
+    }
+    out.add_text(in.text[began]);
+    out.add_more(in.text + began + 1, in.at - began - 1);
+  }
+
   constexpr void close() {
     if (out.depth == 1) {
       in.fail("this ) has no (", 1);
@@ -166,7 +174,7 @@ private:
       how ^= lazy;
     }
     const char *const why = "there is nothing to repeat";
-    if (out.ends_with_place) {
+    if (out.ends_with_place()) {
       in.object(why, in.at - began);
     }
     const bool is_impossible = high != none && high < low;
@@ -232,6 +240,8 @@ private:
       return;
     }
     switch (letter) {
+    case U'E': // ends no quotes, so it stands for nothing
+      return;
     case U'K':
       read_reset();
       return;
@@ -363,8 +373,8 @@ template <int Size> struct workshop {
         result.sets,  result.groups, {},
     };
     return {
-        arrays, open, references, names, 0,     Size + 8, 0,
-        0,      0,    false,      false, fills, false,    0,
+        arrays, open,  references, names, 0,     Size + 8, 0, 0,
+        0,      false, false,      fills, false, false,    0,
     };
   }
 

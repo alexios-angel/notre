@@ -132,6 +132,11 @@ struct char_set {
   bool bare;     ///< it is an escape such as \d, without brackets
 };
 
+/// The bit of a kind of parts in a set of them.
+constexpr unsigned bit_of(part kind) {
+  return 1U << static_cast<unsigned>(kind);
+}
+
 /// How much of the arrays of a pattern is in use.
 struct part_counts {
   int nodes;
@@ -142,9 +147,7 @@ struct part_counts {
   int properties; ///< how many of the items are properties
   unsigned kinds; ///< bit k is set when there is a part of kind k
 
-  constexpr bool has(part kind) const {
-    return (kinds >> static_cast<unsigned>(kind) & 1U) != 0;
-  }
+  constexpr bool has(part kind) const { return (kinds & bit_of(kind)) != 0; }
 };
 
 /// The arrays that hold a pattern while it is read.

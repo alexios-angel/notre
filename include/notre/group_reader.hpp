@@ -114,17 +114,30 @@ protected:
     }
   }
 
+  /// Reads the rest of a comment. (?# has been read.
+  constexpr void read_comment() {
+    while (!in.ended() && in.peek() != U')') {
+      ++in.at;
+    }
+    in.need(U')', "the ) of a comment is missing");
+  }
+
+  /// Begins a group that has nothing behind its (.
+  constexpr void begin_plain() {
+    if ((out.mode & plain_groups) != 0) {
+      out.begin(part::branch);
+    } else {
+      out.begin(part::group, out.newest + 1);
+    }
+  }
+
   constexpr void read_parenthesis() {
     if (in.peek() == U'*') {
       in.fail("notre has no verbs such as (*FAIL)");
       return;
     }
     if (!in.take(U'?')) {
-      if ((out.mode & plain_groups) != 0) {
-        out.begin(part::branch);
-      } else {
-        out.begin(part::group, out.newest + 1);
-      }
+      begin_plain();
       return;
     }
     const char32_t kind = in.peek();
@@ -133,6 +146,9 @@ protected:
       return;
     }
     switch (kind) {
+    case U'#':
+      read_comment();
+      return;
     case U'<':
       read_angle();
       return;

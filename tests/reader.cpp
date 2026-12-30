@@ -22,6 +22,10 @@ template <size_t N> constexpr int parts_of(const char32_t (&pattern)[N]) {
 CHECK(parts_of(U"abcdef") == parts_of(U"a"));
 CHECK(parts_of(U"abcde+") == parts_of(U"ab+"));
 CHECK(parts_of(U"ab(cde)fgh") == parts_of(U"a(b)c"));
+MATCHES("abcd1_e", "abcd1_e"sv);
+MATCHES("abc+d", "abcd"sv);
+DIFFERS("abc+", "abcabc"sv);
+MATCHES("a(?:bc)+d", "abcbcd"sv);
 
 // the place of a mistake is where its character is, or the end of the text
 CHECK(mistake_in(U"a)") == 1);
@@ -37,6 +41,11 @@ CHECK(mistake_in(U"(?<a") == 4);
 CHECK(mistake_in(U"(?y)") == 2);
 CHECK(mistake_in(U"(?#x") == 4);
 CHECK(mistake_in(U"(?=a\\K)") == 5);
+
+// comments, which can come before a quantifier, but are no condition
+CHECK(mistake_in(U"a(?#+)(?#)+(?#?)(?#)?(?#[)b") == notre::detail::none);
+CHECK(mistake_in(U"(?(?#a)b)") == 7);
+MATCHES("ab(?#1)(?#2)\\E+(?#3)?c", "abbc"sv);
 
 // numbers of characters
 CHECK(mistake_in(U"\\x") == 2);
@@ -117,6 +126,7 @@ CHECK(mistake_in(U"a\\b?") == 3);
 CHECK(mistake_in(U"a\\B+") == 3);
 CHECK(mistake_in(U"a\\K*") == 3);
 CHECK(mistake_in(U"a(?C1)*") == 6);
+CHECK(mistake_in(U"(?:a)\\b+") == 7);
 CHECK(mistake_in(U"(?:^)*(\\b)?(?:a|$)+(?=b)*()*a*") == notre::detail::none);
 
 // A name isn't compared with all others: the compiler would give up long
