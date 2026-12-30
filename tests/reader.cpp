@@ -156,6 +156,45 @@ CHECK(mistake_in(U"(?<a>x)(?<F>y)\\k<F>") == notre::detail::none);
 CHECK(mistake_in(U"(?<a>x)(?<F>y)\\k<b>") == 14);
 MATCHES("(?<a>x)(?<F>y)\\k<F>", "xyy"sv);
 
+/// Whether find_room() is right about a pattern that repeats something, so that
+/// a single part that it doesn't count is one too many.
+template <size_t N> constexpr bool has_room_for(const char32_t (&piece)[N]) {
+  constexpr int size = 20 * (static_cast<int>(N) - 1);
+  char32_t text[size + 1]{};
+  for (int i = 0; i < size; ++i) {
+    text[i] = piece[static_cast<size_t>(i) % (N - 1)];
+  }
+  const auto made = notre::detail::read<size>(text);
+  const auto most = notre::detail::find_room(text, size);
+  return made.problem == notre::detail::none &&
+         made.count.nodes <= most.parts && made.count.groups < most.groups;
+}
+
+CHECK(has_room_for(U"a|") && has_room_for(U"(a|b)") && has_room_for(U"(|)"));
+CHECK(has_room_for(U"(?<=a|b|c|d|e|f)") && has_room_for(U"(?(1)a|b)()"));
+CHECK(has_room_for(U"ab*") && has_room_for(U"ab+") && has_room_for(U"ab?."));
+CHECK(has_room_for(U"ab{2}") && has_room_for(U"(?:ab)++"));
+CHECK(has_room_for(U"[a]b") && has_room_for(U".a") && has_room_for(U"\\da"));
+CHECK(has_room_for(U"$a") && has_room_for(U"^a") && has_room_for(U"\\Ra"));
+CHECK(has_room_for(U"(?cccccccccc)") && has_room_for(U"(?ims-ims)"));
+CHECK(has_room_for(U"(?^cccccccccc)") && has_room_for(U"(?^ims:a|b)"));
+
+/// Reads a pattern with no more room than it needs. In a constant, a compiler
+/// refuses to write behind the end of an array.
+template <const auto &Text> constexpr int mistake_with_room() {
+  constexpr int size = static_cast<int>(std::size(Text)) - 1;
+  constexpr auto most = notre::detail::find_room(Text, size);
+  return notre::detail::read<size, most.parts, most.groups>(Text).problem;
+}
+
+#define TEN_TIMES(TEXT) TEXT TEXT TEXT TEXT TEXT TEXT TEXT TEXT TEXT TEXT
+static constexpr char32_t many_references[] =
+    U"(a)" TEN_TIMES(TEN_TIMES(U"\\1(?1)"));
+static constexpr char32_t many_open_groups[] =
+    TEN_TIMES(TEN_TIMES(U"(?>")) U"\\R" TEN_TIMES(TEN_TIMES(U")"));
+CHECK(mistake_with_room<many_references>() == notre::detail::none);
+CHECK(mistake_with_room<many_open_groups>() == notre::detail::none);
+
 // what looks like these mistakes, but is right
 CHECK(mistake_in(U"[a-a][^]a][:x][[:x][a:]") == notre::detail::none);
 CHECK(mistake_in(U"a{0,0}b{1,1}\\x{10FFFF}") == notre::detail::none);

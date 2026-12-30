@@ -112,7 +112,7 @@ template <const auto &P> struct room_for<parsed<P>> : room_for<ast<P>> {};
 /// Reads a pattern that is written as a type. CTRE's rule for its loops is
 /// that no round may be empty.
 template <typename RE> constexpr auto read_type() {
-  workshop<room_for<RE>::value> here;
+  workshop<room_for<RE>::value> here{};
   builder out = here.begin(true);
   out.begin(part::group, 0);
   add_type(out, RE());

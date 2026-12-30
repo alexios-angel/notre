@@ -24,6 +24,17 @@ MATCHES("a\\b?b", "ab"sv);
 MATCHES("(?<n>a)(?<n>b)\\k<n>", "aba"sv);
 DIFFERS("\\x{110000}", "a"sv);
 
+// A count such as {3,2} is one part more than others. find_room() knows that.
+constexpr bool has_room_for_counts() {
+  constexpr char32_t text[]{U"ab{3,2}ab{3,2}ab{3,2}ab{3,2}ab{3,2}"
+                            U"ab{3,2}ab{3,2}ab{3,2}ab{3,2}ab{3,2}"};
+  constexpr int size = static_cast<int>(std::size(text)) - 1;
+  const auto made = notre::detail::read<size>(text);
+  return made.problem == notre::detail::none &&
+         made.count.nodes <= notre::detail::find_room(text, size).parts;
+}
+CHECK(has_room_for_counts());
+
 // Of two groups with one name, the first one has it.
 static constexpr auto one_name = ctll::fixed_string("(b)(?<a>.)(?<a>.)");
 static constexpr auto name = ctll::fixed_string("a");

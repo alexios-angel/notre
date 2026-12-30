@@ -91,11 +91,30 @@ template <const auto &P, bool HasActions> struct parse_result {
   constexpr operator bool() const noexcept { return is_correct; }
 };
 
+/// How much room a pattern needs. MSVC takes kilobytes for each element of an
+/// array, so with it a long text is worth a look. Others would only lose time.
+template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> constexpr room find_room() {
+  constexpr auto size = static_cast<int>(input.size());
+#if defined(_MSC_VER) && !defined(__clang__)
+  constexpr bool is_worth_it = size > 200;
+#else
+  constexpr bool is_worth_it = false;
+#endif
+  if constexpr (is_worth_it) {
+    const auto text = input;
+    return find_room(text.begin(), size);
+  } else {
+    return {most_parts<size>, size + 8};
+  }
+}
+
 /// Reads a pattern.
 template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> constexpr auto read_text() {
   const auto text = input;
   constexpr auto size = static_cast<int>(input.size());
-  return read<size>(text.begin(), size, text.correct());
+  constexpr room needed = find_room<input>();
+  return read<size, needed.parts, needed.groups>(text.begin(), size,
+                                                 text.correct());
 }
 
 template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct text_reader {
