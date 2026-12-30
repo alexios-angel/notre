@@ -33,6 +33,38 @@ CHECK(way_of(U"(\\w+)\\s+(\\w+)=") == way::only);
 CHECK(way_of(U"[0-9]+\\.?[0-9]*(?:e[0-9]+)?", true) == way::only);
 CHECK(way_of(U"[0-9]+\\.?[0-9]*[0-9e]", true) == way::first);
 
+// What a loop could give back, the loop around it would only take again.
+CHECK(way_of(U"\"(?:[^\"\\\\]+|\\\\.)*\"") == way::only);
+CHECK(way_of(U"(a+)+b") == way::only);
+CHECK(way_of(U"(?:\\w+\\s?)+", true) == way::only);
+CHECK(way_of(U"(?:(?:a+b?)*c)+d") == way::only);
+CHECK(way_of(U"(?:(?:ab)+|c)*d") == way::only);
+CHECK(way_of(U"(?:a+(?=a)|b)+c") == way::only);
+CHECK(way_of(U"(?:a+(?=a)|b)+", true) == way::only);
+CHECK(way_of(U"(?:a+|b)+a") == way::unknown);
+CHECK(way_of(U"(?:a+|b){2,}c") == way::unknown);
+CHECK(way_of(U"(?:a+|b){2,}+c") == way::unknown);
+CHECK(way_of(U"(?:a+|b)++c") == way::only);
+CHECK(way_of(U"(?:a+|b){1,5}c") == way::unknown);
+CHECK(way_of(U"(?:a{2,3}|b)+c") == way::unknown);
+CHECK(way_of(U"(?:a+?|b)+c") == way::unknown);
+CHECK(way_of(U"(?:a+|[ab])+c") == way::unknown);
+CHECK(way_of(U"(?:ax|a+)+;") == way::unknown);
+CHECK(way_of(U"(?:ba+|ac)+;") == way::unknown);
+CHECK(way_of(U"(?:\\Xxa+)+;") == way::unknown);
+CHECK(way_of(U"(?:(?:bx|cx|dx|ex|fx|gx|hx|ix|jx|kx|lx|mx|ax)a+)+;") ==
+      way::unknown);
+CHECK(way_of(U"(?:(?:a+b?)*c?){3}d") == way::unknown);
+CHECK(way_of(U"(?:(a+)|b)+c\\1") == way::unknown);
+
+// Behind such a loop another round begins, or nothing can fail.
+CHECK(way_of(U"(?:[A-Z][a-z]+ ?){2,}") == way::only);
+CHECK(way_of(U"(?:[A-Z][a-z]+ ?){2,5}", true) == way::only);
+CHECK(way_of(U"(?:[A-Z][a-z]+ ?){2,}x") == way::unknown);
+CHECK(way_of(U"(?:[A-Z][a-z]+\\b){2,}") == way::unknown);
+CHECK(way_of(U"(?>(?:[A-Z][a-z]+ ?){2,})x") == way::only);
+CHECK(way_of(U"(?>(?:[A-Z][a-z]+\\b){2,})x") == way::unknown);
+
 // A few characters decide.
 CHECK(way_of(U"(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]\\d|\\d)\\.") == way::only);
 CHECK(way_of(U"(?:POST|PUT|PATCH) ") == way::only);

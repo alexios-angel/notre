@@ -112,6 +112,26 @@ CHECK(find<"(?:ab){1,3}ab">("abababab") == "0,8");
 CHECK(find<"(?:ab){2,3}ab">("abab") == "");
 CHECK(find<"(?:(\\w)-)+\\w-x">("a-b-c-x") == "0,7 2,3");
 
+// what a loop gives back, the loop around it would only take again
+CHECK(find<"\"(?:[^\"\\\\]+|\\\\.)*\"">("x\"ab\\\"c\"d") == "1,8");
+CHECK(find<"\"(?:[^\"\\\\]+|\\\\.)*\"">("\"ab\\\"c") == "");
+CHECK(find<"(a+)+b">("aaac aab") == "5,8 5,7");
+CHECK(find<"(?:(\\w)+,?)+;">("ab,c;") == "0,5 3,4");
+CHECK(find<"(?:(?:ab)+|c)*d">("ababcabd") == "0,8");
+CHECK(find<"(?:a+(?=a)|b)+c">("aabc") == "2,4");
+CHECK(find<"(?:[A-Z][a-z]+ ?){2,}">("a New York x") == "2,11");
+CHECK(find<"(?:[A-Z][a-z]+ ?){2,}">("a New york X") == "");
+CHECK(find<"(?>(?:[A-Z][a-z]+ ?){2,})x">("Ab Cdx") == "");
+
+// but not when something else wants it, when rounds are counted, or when it
+// matters what a group has
+CHECK(find<"(?:ax|a+)+;">("aax;") == "0,4");
+CHECK(find<"(?:ba+|ac)+;">("baac;") == "0,5");
+CHECK(find<"(?:(?:bx|cx|dx|ex|fx|gx|hx|ix|jx|kx|lx|mx|ax)a+)+;">("bxaaxa;") ==
+      "0,7");
+CHECK(find<"(?:a{2,}|b){2,}+">("aaaa") == "0,4");
+CHECK(find<"(?:([a-z]+)|-)+;\\1">("abb;b") == "0,5 2,3");
+
 // lazy loops take one round more each time
 CHECK(find<"a+?b">("xaaab") == "1,5");
 CHECK(find<"(\\w+?)(\\d*)x">("ab12x") == "0,5 0,2 2,4");

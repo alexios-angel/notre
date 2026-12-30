@@ -25,12 +25,10 @@ struct planner {
   part_plan *plans; ///< one for every part
   unsigned char mode;
   bool to_end;
-  bool has_again = false;
   rivals ways{code, plans, mode, to_end};
 
   constexpr void make() {
     for (int i = 0; i < code.count.nodes; ++i) {
-      has_again = has_again || code.nodes[i].kind == part::again;
       plans[i] = look_inside(code.nodes[i]);
     }
     for (int i = code.count.nodes - 1; i >= 0; --i) {
@@ -284,12 +282,19 @@ private:
     if (inside == way::several) {
       return me.b == 1 ? way::several : way::unknown;
     }
-    const bool is_decided =
-        me.a == me.b || (me.traits & possessive) != 0 || my.is_sure ||
-        is_followed_up(i) ||
-        (!one.can_be_empty() &&
-         (!one.begins.meets(my.behind) || !ways.round_may_be_wrong(i)));
+    const bool is_decided = me.a == me.b || (me.traits & possessive) != 0 ||
+                            my.is_sure || is_followed_up(i) ||
+                            (!one.can_be_empty() && keeps_rounds(i, one));
     return is_decided ? way::only : way::several;
+  }
+
+  /// Whether a loop never has to give a round back, because what comes behind
+  /// it doesn't match there.
+  constexpr bool keeps_rounds(int i, const part_plan &one) {
+    const bool is_lazy = (code.nodes[i].traits & lazy) != 0;
+    return !one.begins.meets(plans[i].behind) ||
+           (!is_lazy && !ways.is_wanted_back(i, one.begins)) ||
+           !ways.round_may_be_wrong(i);
   }
 
   /// Whether another loop behind this one would only take again what this one
@@ -349,7 +354,8 @@ private:
   constexpr way settle(int i, way how) const {
     const part kind = code.nodes[i].kind;
     const part_plan &my = plans[i];
-    const bool ends_at_one_place = !has_again && !my.inside.meets(my.behind);
+    const bool ends_at_one_place =
+        !code.count.has(part::again) && !my.inside.meets(my.behind);
     const bool keeps_first = kind == part::atomic || kind == part::look ||
                              my.is_sure || ends_at_one_place ||
                              i == code.count.nodes - 1;

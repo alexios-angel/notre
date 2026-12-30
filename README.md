@@ -808,7 +808,7 @@ A lexer that cuts 10 MB of code into 5.5 million tokens with `tokenize` takes 8 
 **Where notre is slow.** Some patterns don't become code yet. A small interpreter matches them, at 3 to 80 MB/s where it
 has to look at every place, and PCRE2's JIT gets 2 to 4 GB/s there. These are:
 
-- loops whose rounds can match in several ways, such as `(?:[A-Z][a-z]+ ?){2,}`
+- loops whose rounds can match in several ways, when what comes next wants one of them: `(?:[a-z]+ ?)+ing`
 - calls such as `(?R)`, conditions, callouts, `\K`, and look-behinds of no fixed length
 - back-references that stand in their own group or before it, such as `(a|b\1)+`
 - patterns with more than 300 parts
@@ -819,8 +819,9 @@ without SIMD. There it finds `Twain` at 1.7 GB/s with clang and 0.12 GB/s with G
 ### Texts from strangers
 
 Somebody may send your program a text that keeps it busy. Many regex engines try all ways to match, and with `(a+)+b` on
-a million a's they would still be busy when the sun goes out. notre remembers where a loop has failed, and takes a tenth
-of a second. On two million it takes twice as long.
+a million a's they would still be busy when the sun goes out. notre sees while compiling that another way can't help
+there, and takes 0.03 ms. In `(?:[a-z]+ ?)+ing` it can, so notre remembers where the loop has failed. For a million
+letters that takes 0.1 seconds, and for two million twice as long.
 
 It can't always do that, and there is no limit of steps as in PCRE2. So take care with these:
 
@@ -960,7 +961,8 @@ flowchart LR
    can't keep it busy for ever.
 3. For run time, the **plan** (`plan.hpp`, `part_plan.hpp`) says for each node how long its matches are, with which
    characters they begin and end, whether it can match in one way or in several, and whether its neighbours could want
-   the same characters. Where they can't, a loop never has to give anything back.
+   the same characters. Where they can't, a loop never has to give anything back, and neither where a loop around it
+   would only take the same again.
 4. The **matcher** (`compiled.hpp`) makes code of it: a few functions that are templates over the number of a node,
    which the compiler inlines into each other.
 5. The **finder** (`needles.hpp`, `finder.hpp`) knows which characters every match has to have, and which of them are

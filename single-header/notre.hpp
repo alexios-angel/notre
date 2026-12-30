@@ -8770,7 +8770,64 @@ struct rivals {
     return meet(first, branch, second);
   }
 
+  /// Whether it may help that a greedy loop gives a round back. Then what
+  /// comes behind the loop has to begin with a character of the round.
+  constexpr bool is_wanted_back(int loop, const next_set &round) const {
+    bool can_fail = false;
+    for (int i = loop;;) {
+      const int end = pass_row(code.nodes[i].next, round, can_fail);
+      if (end >= 0) {
+        return plans[end].begins.meets(round);
+      }
+      i = marked(end);
+      const node &outer = code.nodes[i];
+      const bool is_whole = i == code.count.nodes - 1;
+      if (outer.kind == part::loop && outer.b != 1 &&
+          begins_again(i, loop, round)) {
+        return true;
+      }
+      if (is_whole || keeps_first_way(outer)) {
+        // This was complete before, if nothing on the way has failed.
+        return can_fail && !(is_whole && to_end);
+      }
+      i = outer.kind == part::branch ? outer.a : i;
+    }
+  }
+
 private:
+  /// Passes over parts that take nothing where a round begins. Gives back the
+  /// first other one, or ~ the part around them. Says whether one of them can
+  /// fail.
+  constexpr int pass_row(int i, const next_set &round, bool &can_fail) const {
+    while (i >= 0 && plans[i].can_be_empty() && !plans[i].begins.meets(round)) {
+      can_fail = can_fail || plans[i].can_fail;
+      i = code.nodes[i].next;
+    }
+    return i;
+  }
+
+  /// Whether another round of a loop can begin like a round of the loop inside
+  /// it. When that is the loop inside itself, as in (?:a+|b)+, then it takes
+  /// again what it has given back, and gets to no new place. This counts only
+  /// where it matters how many rounds there were.
+  constexpr bool begins_again(int loop, int inside,
+                              const next_set &round) const {
+    const node &me = code.nodes[loop];
+    const bool is_counted = me.a > 1 || me.b != none ||
+                            code.nodes[inside].b != none ||
+                            code.count.has(part::again);
+    way_ahead next{};
+    begin_row(me.first, next);
+    bool found = next.is_unknown;
+    for (int k = 0; k < next.count && !found; ++k) {
+      const int first = next.at[k].part;
+      const bool is_itself =
+          first < inside && first >= first_inside(code.nodes, inside);
+      found = (is_counted || !is_itself) && set_at(next.at[k]).meets(round);
+    }
+    return found;
+  }
+
   /// Adds what part i can begin with. Says whether it can take nothing.
   constexpr bool begin(int i, way_ahead &all) const {
     const node &me = code.nodes[i];
@@ -8948,12 +9005,10 @@ struct planner {
   part_plan *plans; ///< one for every part
   unsigned char mode;
   bool to_end;
-  bool has_again = false;
   rivals ways{code, plans, mode, to_end};
 
   constexpr void make() {
     for (int i = 0; i < code.count.nodes; ++i) {
-      has_again = has_again || code.nodes[i].kind == part::again;
       plans[i] = look_inside(code.nodes[i]);
     }
     for (int i = code.count.nodes - 1; i >= 0; --i) {
@@ -9207,12 +9262,19 @@ private:
     if (inside == way::several) {
       return me.b == 1 ? way::several : way::unknown;
     }
-    const bool is_decided =
-        me.a == me.b || (me.traits & possessive) != 0 || my.is_sure ||
-        is_followed_up(i) ||
-        (!one.can_be_empty() &&
-         (!one.begins.meets(my.behind) || !ways.round_may_be_wrong(i)));
+    const bool is_decided = me.a == me.b || (me.traits & possessive) != 0 ||
+                            my.is_sure || is_followed_up(i) ||
+                            (!one.can_be_empty() && keeps_rounds(i, one));
     return is_decided ? way::only : way::several;
+  }
+
+  /// Whether a loop never has to give a round back, because what comes behind
+  /// it doesn't match there.
+  constexpr bool keeps_rounds(int i, const part_plan &one) {
+    const bool is_lazy = (code.nodes[i].traits & lazy) != 0;
+    return !one.begins.meets(plans[i].behind) ||
+           (!is_lazy && !ways.is_wanted_back(i, one.begins)) ||
+           !ways.round_may_be_wrong(i);
   }
 
   /// Whether another loop behind this one would only take again what this one
@@ -9272,7 +9334,8 @@ private:
   constexpr way settle(int i, way how) const {
     const part kind = code.nodes[i].kind;
     const part_plan &my = plans[i];
-    const bool ends_at_one_place = !has_again && !my.inside.meets(my.behind);
+    const bool ends_at_one_place =
+        !code.count.has(part::again) && !my.inside.meets(my.behind);
     const bool keeps_first = kind == part::atomic || kind == part::look ||
                              my.is_sure || ends_at_one_place ||
                              i == code.count.nodes - 1;
