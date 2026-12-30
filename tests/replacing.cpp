@@ -24,7 +24,8 @@ using namespace std::string_view_literals;
   static constexpr auto TEXT_NAME(__LINE__) = ctll::fixed_string(text);        \
   CHECK_TEXT(function<PATTERN_NAME(__LINE__), TEXT_NAME(__LINE__)>(subject) == \
              result)
-#define REPLACES(...) REPLACES_WITH(notre::replace_all, __VA_ARGS__)
+#define REPLACES(pattern, text, subject, result)                               \
+  REPLACES_WITH(notre::replace_all, pattern, text, subject, result)
 
 REPLACES("a", "b", "banana", "bbnbnb");
 REPLACES("x", "y", "abc", "abc");
