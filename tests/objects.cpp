@@ -1,5 +1,6 @@
 #include <notre.hpp>
 
+#include <gtest/gtest.h>
 #include <list>
 #include <string>
 #include <string_view>
@@ -52,10 +53,11 @@ CHECK(notre::search<word>(u"12 ab"sv) == u"ab"sv);
 CHECK(notre::search<word>(U"12 ab"sv) == U"ab"sv);
 CHECK(notre::search<word>(text.begin(), text.end()) == "ab");
 CHECK(notre::search<word>(text.begin(), text.begin() + 2) == false);
-CHECK_RUNNING(notre::search<word>(std::string(text)) == "ab");
-CHECK_RUNNING(notre::search<word>(std::list<char>{'1', 'a'}).get<1>().size() ==
-              1);
-CHECK_RUNNING(notre::search<word>(std::vector<char>{'1', 'a'}));
+TEST(Objects, SearchesContainers) {
+  EXPECT_EQ(notre::search<word>(std::string(text)), "ab");
+  EXPECT_EQ(notre::search<word>(std::list<char>{'1', 'a'}).get<1>().size(), 1U);
+  EXPECT_TRUE(notre::search<word>(std::vector<char>{'1', 'a'}));
+}
 
 // Two patterns make another one, even where the operators have other meanings.
 namespace elsewhere {

@@ -1,5 +1,5 @@
 #include <cstdint>
-#include <cstdio>
+#include <gtest/gtest.h>
 #include <limits>
 #include <random>
 #include <string>
@@ -122,33 +122,27 @@ static std::string make_number(std::mt19937 &random) {
   return text + std::to_string(random() % 30);
 }
 
-template <typename R> static bool is_same_number(const std::string &text) {
+template <typename R> static void compare_number(const std::string &text) {
   R mine{0};
   if constexpr (std::is_floating_point_v<R>) {
     if (!notre::detail::read_fraction(text, mine)) {
-      return true;
+      return;
     }
   } else {
     mine = notre::detail::read_whole<R>(text);
   }
-  const bool is_same = mine == notre::detail::read_number<R>(text);
-  if (!is_same) {
-    std::printf("another number for %s\n", text.c_str());
-  }
-  return is_same;
+  EXPECT_EQ(mine, notre::detail::read_number<R>(text)) << "in " << text;
 }
 
-static bool agrees_with_the_library() {
+TEST(Numbers, AreThoseOfTheLibrary) {
   std::mt19937 random(1);
-  bool agrees = true;
-  for (int i = 0; i < 300000; ++i) {
+  for (int i = 0; i < 300000 && !HasFailure(); ++i) {
     const std::string text = make_number(random);
-    agrees = is_same_number<int>(text) && is_same_number<short>(text) &&
-             is_same_number<unsigned>(text) && is_same_number<float>(text) &&
-             is_same_number<double>(text) && agrees;
+    compare_number<int>(text);
+    compare_number<short>(text);
+    compare_number<unsigned>(text);
+    compare_number<float>(text);
+    compare_number<double>(text);
   }
-  return agrees;
 }
-
-CHECK_RUNNING(agrees_with_the_library());
 #endif

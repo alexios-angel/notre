@@ -1,16 +1,14 @@
 #include <notre.hpp>
 
+#include <gtest/gtest.h>
 #include <string>
-
-#include "check.hpp"
 
 static constexpr auto pattern = ctll::fixed_string{".*"};
 
-static bool converts() {
+TEST(Conversion, GivesAString) {
   const std::string text{"a\ta\nc\td"};
   const std::string by_braces{notre::re<pattern>().match(text).get<0>()};
   const std::string by_parentheses(notre::re<pattern>().match(text).get<0>());
-  return by_braces == text && by_parentheses == text;
+  EXPECT_EQ(by_braces, text);
+  EXPECT_EQ(by_parentheses, text);
 }
-
-CHECK_RUNNING(converts());

@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include <gmock/gmock.h>
 #include <notre/byte_test.hpp>
 #include <utility>
 
@@ -28,23 +29,28 @@ constexpr byte_set some_set(unsigned seed) {
   return seed % 8 < 4 ? all : all_others(all);
 }
 
-template <unsigned Seed> bool is_right() {
+/// The first byte that a test says something else about than its set, or 256.
+template <unsigned Seed> unsigned find_mistake() {
   constexpr byte_set set = some_set(Seed);
   using test =
       byte_test<set.words[0], set.words[1], set.words[2], set.words[3]>;
-  bool all = true;
-  for (unsigned byte = 0; byte < 256; ++byte) {
-    all = all && test::has(byte) == set.has(static_cast<unsigned char>(byte));
+  unsigned byte = 0;
+  while (byte < 256 &&
+         test::has(byte) == set.has(static_cast<unsigned char>(byte))) {
+    ++byte;
   }
-  return all;
+  return byte;
 }
 
 template <unsigned... Seeds>
-bool are_right(std::integer_sequence<unsigned, Seeds...>) {
-  return (is_right<Seeds>() && ...);
+void find_mistakes(std::integer_sequence<unsigned, Seeds...>) {
+  const unsigned mistakes[]{find_mistake<Seeds>()...};
+  EXPECT_THAT(mistakes, testing::Each(256U));
 }
 
-CHECK_RUNNING(are_right(std::make_integer_sequence<unsigned, 200>()));
+TEST(Bytes, AreInTheirSets) {
+  find_mistakes(std::make_integer_sequence<unsigned, 200>());
+}
 
 /// Sets that patterns have often need no table with a word for each.
 constexpr bool is_simple(byte_set set) {

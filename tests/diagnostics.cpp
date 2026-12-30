@@ -1,5 +1,6 @@
 // What notre says about a pattern: what is wrong with it, and how it was read.
 #include "check.hpp"
+#include <gtest/gtest.h>
 #include <notre-unicode.hpp>
 #include <string>
 #include <string_view>
@@ -166,8 +167,11 @@ constexpr bool is_same_text(std::string_view one, std::string_view other) {
 
 #define CHECK_TEXT(gives, write, ...)                                          \
   static_assert(is_same_text(gives, __VA_ARGS__));                             \
-  CHECK_RUNNING(gives == std::string_view{__VA_ARGS__} &&                      \
-                write_while_running<write>() == std::string_view{__VA_ARGS__})
+  TEST(Diagnostics, CHECK_NAME(__LINE__)) {                                    \
+    const std::string_view text{__VA_ARGS__};                                  \
+    EXPECT_EQ(gives, text);                                                    \
+    EXPECT_EQ(write_while_running<write>(), text);                             \
+  }
 #define CHECK_MESSAGE(pattern, ...)                                            \
   CHECK_TEXT(notre::error_message<pattern>(),                                  \
              notre::detail::write_problem_of<pattern>, __VA_ARGS__)
@@ -181,7 +185,7 @@ CHECK(!notre::valid<no_property>);
 CHECK_MESSAGE(no_property,
               "notre: regex syntax error at position 6 (line 1, column 7)\n"
               "  a\\p{L}\\P{Klingon}b\\p{x}\n"
-              "        ^ there is no such property");
+              "        ^ there is no such property")
 static constexpr ctll::fixed_string no_group = "[^\\p{x}](?2)";
 CHECK(notre::error_info<no_group>().position == 8);
 CHECK(notre::error_info<no_group>().reason ==
@@ -194,7 +198,7 @@ static constexpr ctll::fixed_string in_lines = "ab\ncd\te\x1B)f\ngh";
 CHECK_MESSAGE(in_lines,
               "notre: regex syntax error at position 8 (line 2, column 6)\n"
               "  cd e )f\n"
-              "       ^ this ) has no (");
+              "       ^ this ) has no (")
 
 // of a long line, only what is near the mistake
 #define TEN "0123456789"
@@ -205,34 +209,34 @@ CHECK_MESSAGE(long_line,
               "  " FIFTY TEN ")" TEN "0\n"
               "  "
               "                                                            "
-              "^ this ) has no (");
+              "^ this ) has no (")
 
 // a character has one place in the line, however it was written
 static constexpr ctll::fixed_string in_bytes = "\xC3\xA9\xE2\x82\xAC)";
 CHECK_MESSAGE(in_bytes,
               "notre: regex syntax error at position 5 (line 1, column 6)\n"
               "  \xC3\xA9\xE2\x82\xAC)\n"
-              "    ^ this ) has no (");
+              "    ^ this ) has no (")
 static constexpr ctll::fixed_string in_characters = U"\u00E9\u20AC)";
 CHECK_MESSAGE(in_characters,
               "notre: regex syntax error at position 2 (line 1, column 3)\n"
               "  \xC3\xA9\xE2\x82\xAC)\n"
-              "    ^ this ) has no (");
+              "    ^ this ) has no (")
 static constexpr ctll::fixed_string in_latin = "\xE9\xE9)";
 CHECK_MESSAGE(in_latin,
               "notre: regex syntax error at position 2 (line 1, column 3)\n"
               "  \xC3\xA9\xC3\xA9)\n"
-              "    ^ this ) has no (");
+              "    ^ this ) has no (")
 
 static constexpr ctll::fixed_string like_bytes = U"01234567\u00C3\u0180)";
 CHECK_MESSAGE(like_bytes,
               "notre: regex syntax error at position 10 (line 1, column 11)\n"
               "  01234567\xC3\x83\xC6\x80)\n"
-              "            ^ this ) has no (");
+              "            ^ this ) has no (")
 
 // the tree of a pattern, with every kind of part
 static constexpr ctll::fixed_string nothing = "";
-CHECK_TREE(nothing, "empty\n");
+CHECK_TREE(nothing, "empty\n")
 static constexpr ctll::fixed_string sets =
     "^(?<y>[^-a-c\\d[:^alpha:]\\P{L}\\n]{2,}?)$";
 CHECK_TREE(sets, "sequence\n"
@@ -246,7 +250,7 @@ CHECK_TREE(sets, "sequence\n"
                  "        [:^alpha:]\n"
                  "        \\P{L}\n"
                  "        character '\\n'\n"
-                 "  anchor $ (end, or of a line in multiline mode)\n");
+                 "  anchor $ (end, or of a line in multiline mode)\n")
 static constexpr ctll::fixed_string branches = "(?:ab|c.|)++(?i)\\W\\N\\p{Lu}";
 CHECK_TREE(branches, "sequence\n"
                      "  + (one or more) possessive\n"
@@ -259,7 +263,7 @@ CHECK_TREE(branches, "sequence\n"
                      "  mode switch (?i)\n"
                      "  \\W (not a word character)\n"
                      "  \\N (not a line end)\n"
-                     "  \\p{Lu}\n");
+                     "  \\p{Lu}\n")
 static constexpr ctll::fixed_string references =
     "(a)(?(1)b|cd*)(?(?=x)y)(?(<n>)z)(?<n>\\1\\k<n>(?1)(?&n))";
 CHECK_TREE(references, "sequence\n"
@@ -284,7 +288,7 @@ CHECK_TREE(references, "sequence\n"
                        "    back-reference \\1\n"
                        "    back-reference \\k<n>\n"
                        "    subroutine (?1)\n"
-                       "    subroutine (?&n)\n");
+                       "    subroutine (?&n)\n")
 static constexpr ctll::fixed_string recursion = "a(?R)?(?(R)b|c)(?(R1)d)(e)";
 CHECK_TREE(recursion, "sequence\n"
                       "  character 'a'\n"
@@ -299,7 +303,7 @@ CHECK_TREE(recursion, "sequence\n"
                       "    if-matched:\n"
                       "      character 'd'\n"
                       "  capture #1\n"
-                      "    character 'e'\n");
+                      "    character 'e'\n")
 static constexpr ctll::fixed_string anchors =
     "\\A(?>a?|b{3})(?!c{1,2})(?<!d|ef)(?<=g)\\b\\B\\K(?C7)(?C'here')\\Z\\z"
     "\\G(?(DEFINE)(h))";
@@ -330,10 +334,10 @@ CHECK_TREE(anchors, "sequence\n"
                     "  anchor \\G (search begin)\n"
                     "  define (?(DEFINE)...)\n"
                     "    capture #1\n"
-                    "      character 'h'\n");
+                    "      character 'h'\n")
 static constexpr ctll::fixed_string characters = U"\\t\\\\\"'\u00E9\u20AC[']";
 CHECK_TREE(characters, "sequence\n"
                        "  string \"\\t\\\\\\\"'\\x{e9}\\x{20ac}\"\n"
                        "  set [...]\n"
-                       "    character '\\''\n");
-CHECK_TREE(no_property, notre::error_message<no_property>());
+                       "    character '\\''\n")
+CHECK_TREE(no_property, notre::error_message<no_property>())

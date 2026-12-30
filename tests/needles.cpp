@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <gtest/gtest.h>
 #include <notre/finder.hpp>
 #include <notre/reader.hpp>
 #include <string_view>
@@ -236,15 +237,17 @@ template <int Count, int Size, test_kind Kind> bool finds_needles() {
   return all;
 }
 
-CHECK_RUNNING(finds_needles<1, 1, test_kind::byte>());
-CHECK_RUNNING(finds_needles<1, 2, test_kind::byte>());
-CHECK_RUNNING(finds_needles<4, 3, test_kind::byte>());
-CHECK_RUNNING(finds_needles<1, 2, test_kind::letter>());
-CHECK_RUNNING(finds_needles<3, 2, test_kind::letter>());
-CHECK_RUNNING(finds_needles<1, 3, test_kind::range>());
-CHECK_RUNNING(finds_needles<8, 3, test_kind::range>());
-CHECK_RUNNING(finds_needles<1, 3, test_kind::letters>());
-CHECK_RUNNING(finds_needles<8, 3, test_kind::letters>());
+TEST(Needles, FindsTheFirst) {
+  EXPECT_TRUE((finds_needles<1, 1, test_kind::byte>()));
+  EXPECT_TRUE((finds_needles<1, 2, test_kind::byte>()));
+  EXPECT_TRUE((finds_needles<4, 3, test_kind::byte>()));
+  EXPECT_TRUE((finds_needles<1, 2, test_kind::letter>()));
+  EXPECT_TRUE((finds_needles<3, 2, test_kind::letter>()));
+  EXPECT_TRUE((finds_needles<1, 3, test_kind::range>()));
+  EXPECT_TRUE((finds_needles<8, 3, test_kind::range>()));
+  EXPECT_TRUE((finds_needles<1, 3, test_kind::letters>()));
+  EXPECT_TRUE((finds_needles<8, 3, test_kind::letters>()));
+}
 
 // Going back over a loop
 
@@ -283,7 +286,9 @@ using two_ranges = byte_test<0, bit('a') | bit('c'), 0, 0>;
 using three_ranges = byte_test<0, bit('a') | bit('c') | bit('x'), 0, 0>;
 using both_cases = byte_test<
     0, bit('a') | bit('A') | bit('b') | bit('B') | bit('c') | bit('C'), 0, 0>;
-CHECK_RUNNING(counts_before<one_range>());
-CHECK_RUNNING(counts_before<two_ranges>());
-CHECK_RUNNING(counts_before<three_ranges>());
-CHECK_RUNNING(counts_before<both_cases>());
+TEST(Needles, CountsBackOverALoop) {
+  EXPECT_TRUE(counts_before<one_range>());
+  EXPECT_TRUE(counts_before<two_ranges>());
+  EXPECT_TRUE(counts_before<three_ranges>());
+  EXPECT_TRUE(counts_before<both_cases>());
+}

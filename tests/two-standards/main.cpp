@@ -2,20 +2,21 @@
 // each function, so types that differ need different names.
 #include "part.hpp"
 
+#include <gtest/gtest.h>
 #include <string>
-
-#include "../check.hpp"
 
 static const std::string text =
     std::string(200, '(') + "x" + std::string(200, ')');
 
-CHECK_RUNNING(size_of_match<17>(text) == text.size());
-CHECK_RUNNING(size_of_match<20>(text) == text.size());
-
-static bool differs_in_name_too() {
-  const layout one = layout_of_registers<17>();
-  const layout other = layout_of_registers<20>();
-  return one.size == other.size || one.name != other.name;
+TEST(TwoStandards, Matches) {
+  EXPECT_EQ(size_of_match<17>(text), text.size());
+  EXPECT_EQ(size_of_match<20>(text), text.size());
 }
 
-CHECK_RUNNING(differs_in_name_too());
+TEST(TwoStandards, DiffersInName) {
+  const layout one = layout_of_registers<17>();
+  const layout other = layout_of_registers<20>();
+  if (one.size != other.size) {
+    EXPECT_NE(one.name, other.name);
+  }
+}

@@ -1,4 +1,5 @@
 #include <cstddef>
+#include <gtest/gtest.h>
 #include <string>
 #include <string_view>
 
@@ -30,67 +31,70 @@ static const std::u32string all_characters = make_all_characters();
 #define HAS(name, count)                                                       \
   static constexpr auto PATTERN_NAME(__LINE__) =                               \
       ctll::fixed_string(U"\\p{" name "}+");                                   \
-  CHECK_RUNNING(count_characters(notre::search_all<PATTERN_NAME(__LINE__)>(    \
-                    std::u32string_view(all_characters))) == count)
+  TEST(Properties, CHECK_NAME(__LINE__)) {                                     \
+    const auto matches = notre::search_all<PATTERN_NAME(__LINE__)>(            \
+        std::u32string_view(all_characters));                                  \
+    EXPECT_EQ(count_characters(matches), std::size_t{count});                  \
+  }
 
 // General categories, and sets of them.
-HAS("L", 145672);
-HAS("Lu", 1886);
-HAS("L&", 4200);
-HAS("No", 915);
-HAS("P", 856);
-HAS("So", 7468);
-HAS("Zs", 17);
-HAS("Cn", 814730);
+HAS("L", 145672)
+HAS("Lu", 1886)
+HAS("L&", 4200)
+HAS("No", 915)
+HAS("P", 856)
+HAS("So", 7468)
+HAS("Zs", 17)
+HAS("Cn", 814730)
 
 // Scripts, with what they share with others or without it.
-HAS("Greek", 531);
-HAS("sc=Greek", 518);
-HAS("Hiragana", 433);
-HAS("sc=Hira", 381);
-HAS("Han", 103659);
-HAS("Common", 9123);
-HAS("Inherited", 684);
-HAS("Unknown", 954246);
+HAS("Greek", 531)
+HAS("sc=Greek", 518)
+HAS("Hiragana", 433)
+HAS("sc=Hira", 381)
+HAS("Han", 103659)
+HAS("Common", 9123)
+HAS("Inherited", 684)
+HAS("Unknown", 954246)
 
 // Scripts that came with Unicode 16 and 17.
-HAS("Garay", 72);
-HAS("Todhri", 58);
-HAS("Sidetic", 26);
-HAS("Tolong_Siki", 54);
-HAS("Beria_Erfe", 50);
-HAS("Tai_Yo", 55);
+HAS("Garay", 72)
+HAS("Todhri", 58)
+HAS("Sidetic", 26)
+HAS("Tolong_Siki", 54)
+HAS("Beria_Erfe", 50)
+HAS("Tai_Yo", 55)
 
 // Classes for bidirectional text.
-HAS("bidi_class=AL", 1731);
-HAS("bc=EN", 178);
-HAS("bc=control", 12);
+HAS("bidi_class=AL", 1731)
+HAS("bc=EN", 178)
+HAS("bc=control", 12)
 
 // Other properties.
-HAS("Alphabetic", 147421);
-HAS("Uppercase", 2006);
-HAS("White_Space", 25);
-HAS("Emoji", 1438);
-HAS("Emoji_Presentation", 1219);
-HAS("Extended_Pictographic", 2848);
-HAS("ID_Start", 145916);
-HAS("XID_Continue", 149221);
-HAS("Math", 2322);
-HAS("Dash", 31);
-HAS("Ideographic", 110943);
-HAS("Default_Ignorable_Code_Point", 4174);
-HAS("Diacritic", 1247);
-HAS("Grapheme_Base", 157494);
-HAS("Case_Ignorable", 2794);
-HAS("Cased", 4632);
+HAS("Alphabetic", 147421)
+HAS("Uppercase", 2006)
+HAS("White_Space", 25)
+HAS("Emoji", 1438)
+HAS("Emoji_Presentation", 1219)
+HAS("Extended_Pictographic", 2848)
+HAS("ID_Start", 145916)
+HAS("XID_Continue", 149221)
+HAS("Math", 2322)
+HAS("Dash", 31)
+HAS("Ideographic", 110943)
+HAS("Default_Ignorable_Code_Point", 4174)
+HAS("Diacritic", 1247)
+HAS("Grapheme_Base", 157494)
+HAS("Case_Ignorable", 2794)
+HAS("Cased", 4632)
 
 // What only PCRE2 has.
-HAS("Any", 1114112);
-HAS("Xan", 147596);
-HAS("Xps", 26);
-HAS("Xsp", 26);
-HAS("Xwd", 149665);
-HAS("Xuc", 1111907);
+HAS("Any", 1114112)
+HAS("Xan", 147596)
+HAS("Xps", 26)
+HAS("Xsp", 26)
+HAS("Xwd", 149665)
+HAS("Xuc", 1111907)
 
 // Capitals, spaces, _ and - don't matter in a name.
 MATCHES(U"\\p{ l_U }", U"A");

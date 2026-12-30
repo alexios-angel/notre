@@ -1,6 +1,7 @@
 #include <notre.hpp>
 
 #include <array>
+#include <gtest/gtest.h>
 #include <iterator>
 #include <list>
 #include <optional>
@@ -30,14 +31,12 @@ constexpr bool compares(std::string_view text) {
 CHECK(compares("456,768"));
 CHECK(!compares("768,456"));
 
-static bool points_into_text() {
+TEST(Results, PointIntoTheText) {
   const std::string_view text = "ab 456";
   const auto match = notre::search<pattern>(text);
-  return std::data(match) == text.data() + 3 &&
-         std::data(match.get<1>()) == text.data() + 3;
+  EXPECT_EQ(std::data(match), text.data() + 3);
+  EXPECT_EQ(std::data(match.get<1>()), text.data() + 3);
 }
-
-CHECK_RUNNING(points_into_text());
 
 // A result can be a constant, which the program reads later.
 static constexpr auto kept = notre::search<pattern>(std::string_view("ab 456"));
@@ -161,28 +160,28 @@ constexpr bool is_view(std::string_view text) {
 
 CHECK(is_view("a 456"));
 
-static bool is_string() {
+TEST(Results, TurnIntoStrings) {
   const auto match = notre::search<pattern>("a 456");
-  const auto none = notre::match<pattern>("a");
   std::ostringstream out;
   out << match << ' ' << match.get<1>();
-  return out.str() == "456 4" && match.to_string() == "456" &&
-         match.str() == "456" && static_cast<std::string>(match) == "456" &&
-         match.to_optional_string() == "456" && !none.to_optional_string() &&
-         static_cast<std::optional<std::string>>(match) == "456";
+  EXPECT_EQ(out.str(), "456 4");
+  EXPECT_EQ(match.to_string(), "456");
+  EXPECT_EQ(match.str(), "456");
+  EXPECT_EQ(static_cast<std::string>(match), "456");
+  EXPECT_EQ(match.to_optional_string(), "456");
+  EXPECT_EQ(static_cast<std::optional<std::string>>(match), "456");
+  EXPECT_FALSE(notre::match<pattern>("a").to_optional_string());
 }
 
-CHECK_RUNNING(is_string());
-
-static bool is_number() {
+TEST(Results, TurnIntoNumbers) {
   const auto match = notre::search<pattern>("a 456");
+  EXPECT_EQ(match.to_number(), 456);
+  EXPECT_EQ(match.to_number<long>(16), 0x456);
+  EXPECT_EQ(match.get<1>().to_optional_number<short>(), short{4});
   const auto none = notre::match<pattern>("a");
-  return match.to_number() == 456 && match.to_number<long>(16) == 0x456 &&
-         match.get<1>().to_optional_number<short>() == short{4} &&
-         none.to_number() == 0 && !none.to_optional_number();
+  EXPECT_EQ(none.to_number(), 0);
+  EXPECT_FALSE(none.to_optional_number());
 }
-
-CHECK_RUNNING(is_number());
 
 // Text that doesn't lie in one piece has no pointer, and one that is read
 // backwards no order that a string_view knows. Both can be copied.
@@ -190,26 +189,22 @@ template <typename Iterator> std::string copy(Iterator begin, Iterator end) {
   return notre::search<pattern>(begin, end).to_string();
 }
 
-static bool copies() {
+TEST(Results, CopyTextInPieces) {
   const std::string_view text = "a 456 b";
   const std::list<char> list(text.begin(), text.end());
-  return copy(list.begin(), list.end()) == "456" &&
-         copy(text.rbegin(), text.rend()) == "654";
+  EXPECT_EQ(copy(list.begin(), list.end()), "456");
+  EXPECT_EQ(copy(text.rbegin(), text.rend()), "654");
 }
-
-CHECK_RUNNING(copies());
 
 // Nor can one see at once which of two places in it comes first. This match
 // would end before it begins.
 static constexpr auto beyond =
     ctll::fixed_string("(?(DEFINE)(ab\\K))(?=(?1))a|b");
 
-static bool is_in_order() {
+TEST(Results, EndBehindTheirBegin) {
   const std::list<char> list{'a', 'b'};
-  return notre::search<beyond>(list).to_string() == "b";
+  EXPECT_EQ(notre::search<beyond>(list).to_string(), "b");
 }
-
-CHECK_RUNNING(is_in_order());
 
 // A result is made for one kind of iterator and number of groups, and is as
 // simple to copy as its iterators.
@@ -246,13 +241,11 @@ constexpr bool has_unset_group(std::u8string_view text) {
 
 CHECK(has_unset_group(u8"\u010Db"));
 
-static bool copies_units() {
+TEST(Results, CopyAllUnits) {
   const notre::utf8_range range(u8"a\u010Db");
-  return notre::search<U"\u010D+">(range.begin(), range.end()).to_string() ==
-         u8"\u010D";
+  const auto match = notre::search<U"\u010D+">(range.begin(), range.end());
+  EXPECT_TRUE(match.to_string() == u8"\u010D");
 }
-
-CHECK_RUNNING(copies_units());
 
 // Whatever has UTF-8 in one piece is read as such, and a match in it, too.
 template <typename Text> constexpr bool has_one_letter(const Text &text) {
@@ -268,7 +261,9 @@ template <typename Text> constexpr bool has_one_letter(const Text &text) {
 constexpr std::array<char8_t, 2> letter{0xC4, 0x8D};
 CHECK(has_one_letter(letter));
 CHECK(has_one_letter(std::u8string_view(letter.data(), letter.size())));
-CHECK_RUNNING(has_one_letter(std::u8string(letter.begin(), letter.end())));
-CHECK_RUNNING(has_one_letter(std::vector<char8_t>(letter.begin(),
-                                                  letter.end())));
+TEST(Results, ReadUtf8InContainers) {
+  using row = std::vector<char8_t>;
+  EXPECT_TRUE(has_one_letter(std::u8string(letter.begin(), letter.end())));
+  EXPECT_TRUE(has_one_letter(row(letter.begin(), letter.end())));
+}
 #endif

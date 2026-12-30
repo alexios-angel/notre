@@ -2,15 +2,17 @@
 // in its program twice, with AVX2 and without. What the two do differently may
 // not have the same name, because the linker would keep only one of them.
 
-#include <cstdio>
 #include <notre.hpp>
 #include <string>
 #include <typeinfo>
 #include <vector>
 
+#ifndef __AVX2__ // where its functions would need this, too
+#include <gmock/gmock.h>
+#endif
+
 using name_list = std::vector<std::string>;
 name_list get_names_with_avx2();
-name_list get_names_without();
 
 namespace {
 
@@ -38,18 +40,8 @@ name_list get_all() {
 #ifdef __AVX2__
 name_list get_names_with_avx2() { return get_all(); }
 #else
-name_list get_names_without() { return get_all(); }
-
-int main() {
-  const name_list with = get_names_with_avx2();
-  const name_list without = get_names_without();
-  int same = 0;
-  for (std::size_t i = 0; i < with.size(); ++i) {
-    if (with[i] == without[i]) {
-      std::printf("the same with AVX2 and without: %s\n", with[i].c_str());
-      ++same;
-    }
-  }
-  return same;
+TEST(Flags, ChangeEveryName) {
+  EXPECT_THAT(get_all(),
+              testing::Pointwise(testing::Ne(), get_names_with_avx2()));
 }
 #endif

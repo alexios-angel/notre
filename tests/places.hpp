@@ -2,6 +2,7 @@
 #define NOTRE_TESTS_PLACES_HPP
 
 #include <cstddef>
+#include <ostream>
 #include <string_view>
 
 /// Where a pattern was found, and then its groups, as in "0,3 1,2 -".
@@ -34,6 +35,11 @@ struct places {
 
   friend constexpr bool operator==(const places &one, std::string_view other) {
     return std::string_view(one.text, one.size) == other;
+  }
+
+  /// For what GoogleTest says when a test fails.
+  friend void PrintTo(const places &one, std::ostream *out) {
+    *out << std::string_view(one.text, one.size);
   }
 };
 

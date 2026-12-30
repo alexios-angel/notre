@@ -4,6 +4,7 @@
 #if NOTRE_CNTTP_COMPILER_CHECK
 
 #include <deque>
+#include <gtest/gtest.h>
 #include <string>
 #include <string_view>
 #include <version> // behind notre, which has to know all this by itself
@@ -55,34 +56,39 @@ template <ctll::fixed_string Pattern> int count_similar(std::string_view text) {
   return count;
 }
 
-CHECK_RUNNING(count_similar<"a">("a") == 0);
-CHECK_RUNNING(count_similar<"ab">("ab") == 0);
-CHECK_RUNNING(count_similar<"abc">("abc") == 0);
-CHECK_RUNNING(count_similar<"abcd">("abcd") == 0);
-CHECK_RUNNING(count_similar<"abcde">("abcde") == 0);
-CHECK_RUNNING(count_similar<"abcdefg">("abcdefg") == 0);
-CHECK_RUNNING(count_similar<"abcdefgh">("abcdefgh") == 0);
-CHECK_RUNNING(count_similar<"abcdefghi">("abcdefghi") == 0);
-CHECK_RUNNING(count_similar<"abcdefghijklmnop">("abcdefghijklmnop") == 0);
-CHECK_RUNNING(count_similar<"abcdefghijklmnopq">("abcdefghijklmnopq") == 0);
-CHECK_RUNNING(count_similar<"\\xE4\\xF6">("\xE4\xF6") == 0);
+TEST(Scanner, Letters) {
+  EXPECT_EQ(count_similar<"a">("a"), 0);
+  EXPECT_EQ(count_similar<"ab">("ab"), 0);
+  EXPECT_EQ(count_similar<"abc">("abc"), 0);
+  EXPECT_EQ(count_similar<"abcd">("abcd"), 0);
+  EXPECT_EQ(count_similar<"abcde">("abcde"), 0);
+  EXPECT_EQ(count_similar<"abcdefg">("abcdefg"), 0);
+  EXPECT_EQ(count_similar<"abcdefgh">("abcdefgh"), 0);
+  EXPECT_EQ(count_similar<"abcdefghi">("abcdefghi"), 0);
+  EXPECT_EQ(count_similar<"abcdefghijklmnop">("abcdefghijklmnop"), 0);
+  EXPECT_EQ(count_similar<"abcdefghijklmnopq">("abcdefghijklmnopq"), 0);
+  EXPECT_EQ(count_similar<"\\xE4\\xF6">("\xE4\xF6"), 0);
+}
 
-// only letters have another case
-CHECK_RUNNING(count_similar<"(?i)a">("A") == 1);
-CHECK_RUNNING(count_similar<"(?i)a1">("a1") == 1);
-CHECK_RUNNING(count_similar<"(?i)a1@">("a1@") == 1);
-CHECK_RUNNING(count_similar<"(?i)A-b\\[_c`dE\\{f">("a-B[_C`De{F") == 6);
-CHECK_RUNNING(count_similar<"(?i)\\xE4z">("\xE4Z") == 1);
+TEST(Scanner, BothCases) {
+  EXPECT_EQ(count_similar<"(?i)a">("A"), 1);
+  EXPECT_EQ(count_similar<"(?i)a1">("a1"), 1);
+  EXPECT_EQ(count_similar<"(?i)a1@">("a1@"), 1);
+  EXPECT_EQ(count_similar<"(?i)A-b\\[_c`dE\\{f">("a-B[_C`De{F"), 6);
+  EXPECT_EQ(count_similar<"(?i)\\xE4z">("\xE4Z"), 1);
+}
 
 // one look at the length is enough for several parts, up to one that can take
 // more or less
-CHECK_RUNNING(count_similar<"ab\\dcd">("ab0cd") == 4);
-CHECK_RUNNING(count_similar<"ab(\\d\\d)-(?:cd|ef)">("ab00-ef") == 8);
-CHECK_RUNNING(count_similar<"(?:ab){3}c">("abababc") == 0);
-CHECK_RUNNING(count_similar<"abc(?:de)?">("abcde") == -1);
-CHECK_RUNNING(count_similar<"a\\d*bcd">("a1bcd") == 4);
-CHECK_RUNNING(count_similar<"ab(?=cd)c[d]">("abcd") == 0);
-CHECK_RUNNING(count_similar<"(?>ab|cd)e\\b">("abe") == 0);
+TEST(Scanner, OneLookAtTheLength) {
+  EXPECT_EQ(count_similar<"ab\\dcd">("ab0cd"), 4);
+  EXPECT_EQ(count_similar<"ab(\\d\\d)-(?:cd|ef)">("ab00-ef"), 8);
+  EXPECT_EQ(count_similar<"(?:ab){3}c">("abababc"), 0);
+  EXPECT_EQ(count_similar<"abc(?:de)?">("abcde"), -1);
+  EXPECT_EQ(count_similar<"a\\d*bcd">("a1bcd"), 4);
+  EXPECT_EQ(count_similar<"ab(?=cd)c[d]">("abcd"), 0);
+  EXPECT_EQ(count_similar<"(?>ab|cd)e\\b">("abe"), 0);
+}
 
 /// Counts the characters that a pattern takes from rows of all lengths, with
 /// something else behind them or nothing. The right sum is that of 0 to 9.
@@ -95,18 +101,20 @@ template <ctll::fixed_string Pattern> size_t sum_of_rows(std::string rest) {
   return sum;
 }
 
-CHECK_RUNNING(sum_of_rows<"[a-z]*">("") == 45);
-CHECK_RUNNING(sum_of_rows<"[a-z]*">("-") == 45);
-CHECK_RUNNING(sum_of_rows<"[a-z]*">("-ee") == 45);
-CHECK_RUNNING(sum_of_rows<"[a-z]*">("-eeeeee") == 45);
-CHECK_RUNNING(sum_of_rows<"[a-z]+">("--") == 45);
-CHECK_RUNNING(sum_of_rows<"[^-]*">("---") == 45);
-CHECK_RUNNING(sum_of_rows<"[^-]*">("") == 45);
-CHECK_RUNNING(sum_of_rows<"\\w*">("\xE4") == 45);
-CHECK_RUNNING(sum_of_rows<"e*">("-") == 45);
-CHECK_RUNNING(sum_of_rows<"(?:e|-\\d)*">("-eee") == 45);
-CHECK_RUNNING(sum_of_rows<"[a-z]{0,7}">("-") == 42);
-CHECK_RUNNING(sum_of_rows<"[a-z]{3,}">("-") == 42);
+TEST(Scanner, Rows) {
+  EXPECT_EQ(sum_of_rows<"[a-z]*">(""), 45U);
+  EXPECT_EQ(sum_of_rows<"[a-z]*">("-"), 45U);
+  EXPECT_EQ(sum_of_rows<"[a-z]*">("-ee"), 45U);
+  EXPECT_EQ(sum_of_rows<"[a-z]*">("-eeeeee"), 45U);
+  EXPECT_EQ(sum_of_rows<"[a-z]+">("--"), 45U);
+  EXPECT_EQ(sum_of_rows<"[^-]*">("---"), 45U);
+  EXPECT_EQ(sum_of_rows<"[^-]*">(""), 45U);
+  EXPECT_EQ(sum_of_rows<"\\w*">("\xE4"), 45U);
+  EXPECT_EQ(sum_of_rows<"e*">("-"), 45U);
+  EXPECT_EQ(sum_of_rows<"(?:e|-\\d)*">("-eee"), 45U);
+  EXPECT_EQ(sum_of_rows<"[a-z]{0,7}">("-"), 42U);
+  EXPECT_EQ(sum_of_rows<"[a-z]{3,}">("-"), 42U);
+}
 
 // an either in a loop takes a whole row at once
 CHECK(notre::match<"'(?:[^'\\\\]|\\\\.)*'">("'a \\'b\\' c\\\\'"));
@@ -122,14 +130,18 @@ CHECK(notre::search<"(?:[ab]|cd){0,2}">("abcd").size() == 2);
 CHECK(notre::search<"(?:([ab])|cd)*">("abcdba").get<1>() == "a");
 CHECK(notre::search<"(?:cd|[abc])*">("abcdcd.").size() == 6);
 
-// characters behind each other, and wide ones
-CHECK_RUNNING([] {
+TEST(Scanner, CharactersBehindEachOther) {
   const std::string text = "abcdefghi";
   const std::deque<char> all(text.begin(), text.end());
-  return notre::match<"abcdefghi">(all) && !notre::match<"abcdefghj">(all) &&
-         !notre::match<"abcdefghij">(all) && notre::match<"[a-i]+">(all) &&
-         notre::match<"(?i)ABCDEFGHI">(all) && !notre::match<"[a-h]+">(all);
-}());
+  EXPECT_TRUE(notre::match<"abcdefghi">(all));
+  EXPECT_FALSE(notre::match<"abcdefghj">(all));
+  EXPECT_FALSE(notre::match<"abcdefghij">(all));
+  EXPECT_TRUE(notre::match<"[a-i]+">(all));
+  EXPECT_TRUE(notre::match<"(?i)ABCDEFGHI">(all));
+  EXPECT_FALSE(notre::match<"[a-h]+">(all));
+}
+
+// wide characters
 CHECK(notre::match<U"\u8A9E\u00E9ab[^c]{2}">(U"\u8A9E\u00E9ab\u8A9Ed"));
 CHECK(!notre::match<U"\u8A9E\u00E9ab">(U"\u8A9E\u00E9a"));
 CHECK(!notre::match<U"\u8A9Eab">(U"\u8A9Fab"));

@@ -1,5 +1,6 @@
 #include "check.hpp"
 #include "places.hpp"
+#include <gtest/gtest.h>
 #include <notre/machine.hpp>
 #include <notre/reader.hpp>
 #include <string>
@@ -270,12 +271,15 @@ CHECK(look_for(U"(?R)", "a") == "");
 CHECK(look_for(U"^((?1)a|b)$", "baa") == "");
 CHECK(look_for(U"^(?(DEFINE)(a|(?2)b)((?1)c))(?1)$", "acb") == "");
 
-// neither long subjects nor deep nesting are a problem
-CHECK_RUNNING(
-    look_for(U"(?:a|b)*b", std::string(1000000, 'b'), to_end, false).size > 0);
-CHECK_RUNNING(look_for(U"^(\\((?1)*\\))$",
-                       std::string(20000, '(') + std::string(20000, ')'))
-                  .size > 0);
+TEST(Machine, LongSubjects) {
+  EXPECT_GT(
+      look_for(U"(?:a|b)*b", std::string(1000000, 'b'), to_end, false).size,
+      0U);
+  EXPECT_GT(look_for(U"^(\\((?1)*\\))$",
+                     std::string(20000, '(') + std::string(20000, ')'))
+                .size,
+            0U);
+}
 
 // Loops inside of loops can share the same characters out in endless ways, so
 // after a while it is remembered from where they fail.
@@ -303,7 +307,9 @@ CHECK(look_for(U"(a+)+b", A400) == "");
 CHECK(look_for(U"(a+a+)+b", A400) == "");
 CHECK(look_for(U"(a{2,}c?)+b", A400) == "");
 CHECK(look_for(U"a*a*a*a*b", A400) == "");
-CHECK_RUNNING(look_for(U"(a+?)+b", std::string(200000, 'a')) == "");
+TEST(Machine, LongLoop) {
+  EXPECT_EQ(look_for(U"(a+?)+b", std::string(200000, 'a')), "");
+}
 
 // The first branch goes back so often that this has begun in the second one,
 // where a loop comes to the same place twice and fails only the first time:
@@ -328,9 +334,10 @@ CHECK(look_for(THEN(U"(?:bb|b)(?=(?:b?(?:x|y)*|c)*d)b"), A12 "bbcd") == "0,14");
 // a look at what comes before ends at another place
 CHECK(look_for(THEN(U"y(?:a(?<=ya{0,3}))+b"), A12 "yaaab") == "0,17");
 // a group or a condition has changed, or something else comes behind a call
-CHECK_RUNNING(look_for(THEN(U"(x|xx)x*(?:y|w)*\\1z"), A12 "xxyxxz") ==
-              "0,18 12,14");
-CHECK_RUNNING(look_for(THEN(U"(?:(x)|x)(?:y|w)*(?(1)a|b)"), A12 "xyb") ==
-              "0,15 -");
-CHECK_RUNNING(look_for(THEN(U"(?(DEFINE)((?:x|w)*))(?:(?1)z|x(?1)y)"),
-                       A12 "xxy") == "0,15 -");
+TEST(Machine, SomethingHasChanged) {
+  EXPECT_EQ(look_for(THEN(U"(x|xx)x*(?:y|w)*\\1z"), A12 "xxyxxz"),
+            "0,18 12,14");
+  EXPECT_EQ(look_for(THEN(U"(?:(x)|x)(?:y|w)*(?(1)a|b)"), A12 "xyb"), "0,15 -");
+  EXPECT_EQ(look_for(THEN(U"(?(DEFINE)((?:x|w)*))(?:(?1)z|x(?1)y)"), A12 "xxy"),
+            "0,15 -");
+}

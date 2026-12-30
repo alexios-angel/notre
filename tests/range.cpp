@@ -1,5 +1,6 @@
 #include <notre.hpp>
 
+#include <gmock/gmock.h>
 #include <iterator>
 #include <string>
 #include <string_view>
@@ -101,17 +102,23 @@ constexpr bool keeps_number() {
 
 CHECK(keeps_number());
 
-template <typename Texts> int add_first_digits(Texts texts) {
-  int sum = 0;
+using open_texts = std::vector<std::string>;
+
+template <typename Texts> open_texts find_numbers(Texts texts) {
+  open_texts all;
   for (const auto &match : texts | notre::match<pattern>) {
-    sum += match.template get<1>().to_number();
+    all.push_back(match.to_string());
   }
-  return sum;
+  return all;
 }
 
-using open_texts = std::vector<std::string>;
-CHECK_RUNNING(add_first_digits<open_texts>({"12", "x", "345"}) == 4);
-CHECK_RUNNING(add_first_digits<const open_texts>({"12", "x", "345"}) == 4);
+TEST(Range, TakesContainers) {
+  using testing::ElementsAre;
+  EXPECT_THAT(find_numbers<open_texts>({"12", "x", "345"}),
+              ElementsAre("12", "345"));
+  EXPECT_THAT(find_numbers<const open_texts>({"12", "x", "345"}),
+              ElementsAre("12", "345"));
+}
 
 // Only a range that holds its subjects itself can start without any.
 template <typename Texts>

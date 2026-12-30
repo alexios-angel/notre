@@ -1,5 +1,6 @@
 #include "check.hpp"
 #include <ctll/fixed_string.hpp>
+#include <gtest/gtest.h>
 #include <sstream>
 
 static constexpr auto Pattern =
@@ -156,11 +157,9 @@ CHECK((ctll::fixed_string{u"😍"} + ctll::fixed_string{"!"}).size() == 2);
 CHECK(ctll::fixed_string{u"a😍b"}.substr<1, 1>() == ctll::fixed_string{U"😍"});
 CHECK(ctll::fixed_string{u"a😍b"}.find(U'😍') == 1);
 
-// Streams get UTF-8.
-static bool writes_utf8() {
+TEST(FixedString, IsWrittenAsUtf8) {
   std::ostringstream out;
   out.width(6);
   out << hello << ctll::fixed_string(U"a\u00DF\u20AC\U0001F600");
-  return out.str() == " helloa\xC3\x9F\xE2\x82\xAC\xF0\x9F\x98\x80";
+  EXPECT_EQ(out.str(), " helloa\xC3\x9F\xE2\x82\xAC\xF0\x9F\x98\x80");
 }
-CHECK_RUNNING(writes_utf8());

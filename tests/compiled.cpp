@@ -4,6 +4,7 @@
 
 #if NOTRE_CNTTP_COMPILER_CHECK
 
+#include <gtest/gtest.h>
 #include <iterator>
 #include <list>
 #include <string>
@@ -218,12 +219,14 @@ template <ctll::fixed_string Pattern> places find_in_list(std::string_view in) {
   return find_in<Pattern>(std::list<char>(in.begin(), in.end()));
 }
 
-CHECK_RUNNING(find_in_list<"(\\w+) (\\w+)">("hello world") == "0,11 0,5 6,11");
-CHECK_RUNNING(find_in_list<"[a-z]{2,4}e">("abcdefe") == "0,5");
-CHECK_RUNNING(find_in_list<"(?:ab)*abc">("abababd ababc") == "8,13");
-CHECK_RUNNING(find_in_list<"(?<=ab|c)d\\b">("adabd") == "4,5");
-CHECK_RUNNING(find_in_list<"[^\"\\\\]+">("\"ab, cd") == "1,7");
-CHECK_RUNNING(find_in_list<"(a|b)\\1{2}$">("ababbb") == "3,6 3,4");
+TEST(Compiled, CharactersBehindEachOther) {
+  EXPECT_EQ(find_in_list<"(\\w+) (\\w+)">("hello world"), "0,11 0,5 6,11");
+  EXPECT_EQ(find_in_list<"[a-z]{2,4}e">("abcdefe"), "0,5");
+  EXPECT_EQ(find_in_list<"(?:ab)*abc">("abababd ababc"), "8,13");
+  EXPECT_EQ(find_in_list<"(?<=ab|c)d\\b">("adabd"), "4,5");
+  EXPECT_EQ(find_in_list<"[^\"\\\\]+">("\"ab, cd"), "1,7");
+  EXPECT_EQ(find_in_list<"(a|b)\\1{2}$">("ababbb"), "3,6 3,4");
+}
 
 CHECK(find_in<"[^a-z]+">(std::u32string_view(U"ab\u00E9\u8A9E-c")) == "2,5");
 CHECK(find_in<U"[\u0100-\uFFFF]+">(
