@@ -144,7 +144,7 @@ constexpr set_item read_set_item(cursor &in, parts &out, bool quoted) {
     if (letter == U'p' || letter == U'P') {
       return read_property(in, out, letter == U'P');
     }
-    if (letter == U'N') {
+    if (letter == U'N' && !has_code_point(in)) {
       in.object("\\N can't be in a set", 1);
       return {item_kind::range, true, U'\n', U'\n'};
     }

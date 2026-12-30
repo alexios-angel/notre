@@ -298,14 +298,7 @@ private:
       out.add_bare_set({item_kind::range, true, U'\n', U'\n'});
       return;
     }
-    ++in.at;
-    skip_spaces(in);
-    in.need(U'U', "\\N{ needs the number of a character, as in \\N{U+41}");
-    in.need(U'+', "\\N{U needs a + and the number of a character");
-    if (digit_value(in.peek()) > 15) {
-      in.fail("a digit is missing here");
-    }
-    out.add_text(read_braced_code(in, 16));
+    out.add_text(read_code(in, U'N'));
   }
 
   /// Reads an escape that stands for one character, or \1 and its like, which

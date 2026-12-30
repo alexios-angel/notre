@@ -104,6 +104,7 @@ CHECK(mistake_in(U"(?|a") == 4);
 CHECK(mistake_in(U"[a-Z]+") == 3);
 CHECK(mistake_in(U"[^]") == 2);
 CHECK(mistake_in(U"[a\\N]") == 3);
+CHECK(mistake_in(U"[\\N{2}]") == 2);
 CHECK(mistake_in(U"[:digit:]") == 0);
 CHECK(mistake_in(U"a[.b.]") == 1);
 CHECK(mistake_in(U"[=a=]+") == 0);
@@ -214,6 +215,8 @@ MATCHES("\\o{101}\\101\\0\\012", "AA\0\n"sv);
 MATCHES("\\11\\e\\a", "\t\x1B\a"sv);
 MATCHES("\\cA\\ca\\c5\\c?", "\x01\x01u\x7F"sv);
 MATCHES("\\N{U+41}\\N{ U+42 }+", "ABB"sv);
+MATCHES("[\\N{U+41}-\\N{ U+43 }_]+", "ABC_"sv);
+DIFFERS("[\\N{U+41}]", "N"sv);
 MATCHES("\\N\\N{2}\\N{ 1, }", "abcd"sv);
 DIFFERS("\\N", "\n"sv);
 

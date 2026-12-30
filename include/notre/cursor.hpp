@@ -163,6 +163,26 @@ constexpr char32_t read_control(cursor &in) {
   return (key >= U'a' && key <= U'z' ? key - 0x20 : key) ^ 0x40U;
 }
 
+/// Whether \N is \N{U+41}, which stands for one character. The letter has been
+/// read.
+constexpr bool has_code_point(cursor in) {
+  const bool has_brace = in.take(U'{');
+  skip_spaces(in);
+  return has_brace && in.peek() == U'U';
+}
+
+/// Reads the rest of \N{U+41}.
+constexpr char32_t read_code_point(cursor &in) {
+  ++in.at;
+  skip_spaces(in);
+  in.need(U'U', "\\N{ needs the number of a character, as in \\N{U+41}");
+  in.need(U'+', "\\N{U needs a + and the number of a character");
+  if (digit_value(in.peek()) > 15) {
+    in.fail("a digit is missing here");
+  }
+  return read_braced_code(in, 16);
+}
+
 /// Reads the rest of an escape that stands for one character. The letter
 /// behind the backslash has been read.
 constexpr char32_t read_code(cursor &in, char32_t letter) {
@@ -181,6 +201,8 @@ constexpr char32_t read_code(cursor &in, char32_t letter) {
     return U'\t';
   case U'c':
     return read_control(in);
+  case U'N':
+    return read_code_point(in);
   case U'o':
     in.need(U'{', "\\o needs a number in braces");
     return read_braced_code(in, 8);
