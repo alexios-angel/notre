@@ -805,6 +805,9 @@ as a date, an address or a number, on average over 20 patterns:
 
 A lexer that cuts 10 MB of code into 5.5 million tokens with `tokenize` takes 8 ms with clang and 24 ms with GCC.
 
+Another compiler and another computer give other figures. [tools/speed.cpp](tools/speed.cpp) prints them for a few
+patterns.
+
 **Where notre is slow.** Some patterns don't become code yet, and a small interpreter matches them:
 
 - loops whose rounds can match in several ways, when what comes next wants one of them: `(?:[a-z]+ ?)+ing`
