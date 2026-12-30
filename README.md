@@ -822,8 +822,10 @@ A search asks it only where a match can begin. So `Tom\K \w+` still gets 19 GB/s
 match can begin nearly everywhere, as with `(a|b\1)+`, these patterns get 10 to 140 MB/s, and PCRE2's JIT 150 MB/s to
 2 GB/s. Callouts and patterns with more than 300 parts are tried at every place.
 
-**UTF-8 takes longer, too.** The figures above are for `char`. In a `char8_t` text notre goes from character to character
-without SIMD. There it finds `Twain` at 1.7 GB/s with clang and 0.12 GB/s with GCC, and `[0-9]+` at 1.2 and 0.9 GB/s.
+**UTF-8 is as fast, as long as a search can look for ASCII.** The figures above are for `char`. In a `char8_t` text notre
+finds `Twain` at 25 GB/s with clang and 32 with GCC, and `[0-9]+` at 22 and 25. Where other characters can come before the
+first rare one, it goes from character to character: `[^,]*,` at 1.5 GB/s, and `.{0,2}(Tom|Sawyer|Huckleberry|Finn)`
+at 0.1 to 0.2.
 
 ### Texts from strangers
 

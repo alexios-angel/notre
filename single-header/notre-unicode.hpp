@@ -6264,6 +6264,26 @@ inline constexpr bool is_utf8 = std::is_same_v<It, utf8_iterator>;
 template <typename It> inline constexpr bool is_utf8 = false;
 #endif
 
+/// The byte at a place in a text that lies in memory byte by byte, or in UTF-8.
+template <typename It>
+NOTRE_FORCE_INLINE const unsigned char *byte_at(const It &at) noexcept {
+  if constexpr (is_utf8<It>) {
+    return reinterpret_cast<const unsigned char *>(at.ptr);
+  } else {
+    return reinterpret_cast<const unsigned char *>(address_of(at));
+  }
+}
+
+/// The place in such a text where a byte is.
+template <typename It>
+NOTRE_FORCE_INLINE It place_at(const It &at, const unsigned char *byte) {
+  if constexpr (is_utf8<It>) {
+    return {reinterpret_cast<typename It::pointer>(byte), at.end};
+  } else {
+    return at + (byte - byte_at(at));
+  }
+}
+
 template <typename It, typename End> struct NOTRE_PER_PROCESSOR subject {
   using iterator = It;
 
@@ -10736,11 +10756,18 @@ struct needle_plan {
 
 inline constexpr needle_plan no_needles{{}, {}, 0, 0, {no_length, {}, none}, 0};
 
+/// Whether each character of a set is a byte, and the same one in UTF-8.
+constexpr bool is_ascii(const next_set &set) {
+  return set.others == share::nothing &&
+         (set.bytes.words[2] | set.bytes.words[3]) == 0;
+}
+
 /// Follows one way through a pattern, as long as each character has its place.
 struct tracer {
   const program &code;
   const part_plan *plans;
   unsigned char mode;
+  bool in_utf8;
   int choice;      ///< says which way it takes at each turn
   int choices = 1; ///< how many ways there are up to here
   int length = 0;
@@ -10757,10 +10784,10 @@ struct tracer {
 private:
   constexpr void follow(int i) {
     const node &me = code.nodes[i];
-    if (plans[i].is_single) {
-      add(cover(plans[i].begins.bytes));
-    } else if (me.kind == part::text) {
+    if (me.kind == part::text) {
       follow_text(me);
+    } else if (plans[i].is_single) {
+      add(plans[i].begins);
     } else if (me.kind == part::group || me.kind == part::atomic) {
       follow_row(me.first);
     } else if (me.kind == part::either) {
@@ -10776,14 +10803,16 @@ private:
   }
 
   /// Follows a text. One with a character that isn't a byte matches nowhere in
-  /// bytes, so it doesn't matter what is looked for.
+  /// bytes, so it doesn't matter what is looked for. In UTF-8 it goes on up to
+  /// that character.
   constexpr void follow_text(const node &me) {
     const bool any_case = has_mode(me, mode, folds, keeps_case);
     for (int i = me.a; i < me.a + me.b; ++i) {
       const char32_t c = code.units[i];
+      is_open = is_open && !(in_utf8 && c > 127);
       const unsigned char bits = any_case && other_case(c) != c ? case_bit : 0;
       const auto byte = static_cast<unsigned char>(c | bits);
-      add({bits, byte, byte});
+      add(byte_range{bits, byte, byte});
     }
   }
 
@@ -10807,9 +10836,16 @@ private:
   /// Ends with a part of which only the first character has its place.
   constexpr void end_with(int i) {
     if (!plans[i].can_be_empty()) {
-      add(cover(plans[i].begins.bytes));
+      add(plans[i].begins);
     }
     is_open = false;
+  }
+
+  /// Adds a character of a set. In UTF-8, others than those of ASCII take more
+  /// than one byte, so nothing behind them has its place.
+  constexpr void add(const next_set &set) {
+    is_open = is_open && (!in_utf8 || is_ascii(set));
+    add(cover(set.bytes));
   }
 
   constexpr void add(const byte_range &range) {
@@ -10915,6 +10951,7 @@ struct needle_chooser {
   const program &code;
   const part_plan *plans;
   unsigned char mode;
+  bool in_utf8;
 
   /// Tries the begin of the pattern, and then what comes behind the parts that
   /// have no fixed length.
@@ -10925,7 +10962,8 @@ struct needle_chooser {
     int tries = 0;
     bool is_fixed = false;
     for (int i = code.nodes[code.count.nodes - 1].first; i >= 0 && tries < 4;
-         i = code.nodes[i].next) {
+         i = in_utf8 && !is_ascii(plans[i].inside) ? none
+                                                   : code.nodes[i].next) {
       if (!is_fixed) {
         needle_plan one = begin_at(i);
         one.front = front;
@@ -10966,7 +11004,7 @@ private:
   constexpr needle_plan begin_at(int i) const {
     all_ways all;
     for (int way = 0; way < all.count; ++way) {
-      tracer one{code, plans, mode, way};
+      tracer one{code, plans, mode, in_utf8, way};
       one.follow_row(i);
       all.add(way, one);
     }
@@ -11470,10 +11508,12 @@ struct searcher {
   static constexpr program code = T.view();
   static constexpr start_finder starts{code, plans.at, Mode};
   static constexpr bool is_anchored = starts.is_at_begin(T.nodes[root].first);
+  static constexpr bool in_utf8 = is_utf8<iterator>;
   static constexpr needle_plan needles =
-      is_anchored || !is_row_of_bytes<iterator, decltype(Text::end)>()
+      is_anchored ||
+              !(in_utf8 || is_row_of_bytes<iterator, decltype(Text::end)>())
           ? no_needles
-          : needle_chooser{code, plans.at, Mode}.choose();
+          : needle_chooser{code, plans.at, Mode, in_utf8}.choose();
   static constexpr int run = starts.leading_run();
 
   parts simple;
@@ -11496,6 +11536,7 @@ struct searcher {
 
 private:
   using row = row_of<iterator, needles.front.loop != none>;
+  using bytes = const unsigned char *;
 
   /// Whether a match begins at start. A pattern that takes something is only
   /// tried where the first character is right.
@@ -11545,56 +11586,64 @@ private:
     constexpr int loop = needles.front.loop;
     constexpr int least = needles.front.size.least +
                           (loop == none ? 0 : plans.at[loop].size.least);
-    const Text &text = simple.text;
-    const auto *end =
-        reinterpret_cast<const unsigned char *>(&*start) + (text.end - start);
-    while (text.end - start > least) {
-      const auto *from = end - (text.end - start) + least;
-      const iterator needle =
-          text.end - (end - find_needle<widest_block>(from, end, wanted));
-      if (needle == text.end) {
+    const bytes end = end_of_text(start);
+    for (bytes from = byte_at(start); end - from > least;
+         from = byte_at(start)) {
+      const bytes needle = find_needle<widest_block>(from + least, end, wanted);
+      if (needle == end) {
         return false;
       }
+      const bytes behind_front = go_back_in_loop(needle, from);
       row known{};
-      start = go_back(go_back_in_loop(needle, start, known), start);
-      if (search_up_to(needle - least, known, at, start)) {
+      if constexpr (loop != none) {
+        known = {place_at(start, behind_front), place_at(start, needle)};
+      }
+      const iterator last = place_at(start, needle - least);
+      start = place_at(start, go_back(behind_front, from));
+      if (search_up_to(last, known, at, start)) {
         return true;
       }
     }
     return false;
   }
 
+  NOTRE_PART bytes end_of_text(const iterator &start) const {
+    if constexpr (in_utf8) {
+      return reinterpret_cast<bytes>(start.end);
+    } else {
+      return byte_at(start) + (simple.text.end - start);
+    }
+  }
+
   /// Goes back over the characters of the loop in front of a needle, but not
-  /// beyond next. These are then known.
-  NOTRE_PART iterator go_back_in_loop(iterator needle,
-                                      [[maybe_unused]] iterator next,
-                                      [[maybe_unused]] row &known) const {
+  /// beyond next.
+  NOTRE_PART bytes go_back_in_loop(bytes needle,
+                                   [[maybe_unused]] bytes next) const {
     constexpr int loop = needles.front.loop;
     if constexpr (loop == none) {
       return needle;
     } else {
-      using test = typename parts::template test_of<T.nodes[loop].first>;
+      constexpr byte_set right = plans.at[loop].inside.bytes;
+      using test = byte_test<right.words[0], right.words[1], right.words[2],
+                             right.words[3]>;
       constexpr int most = plans.at[loop].size.most;
       const std::ptrdiff_t room = needle - next;
-      const auto *here = reinterpret_cast<const unsigned char *>(&*needle);
-      const auto *first = go_back_over<widest_block, test>(
-          here, here - (most == none || room < most ? room : most),
-          here - (needle - simple.text.from));
-      known = {needle - (here - first), needle};
-      return known.begin;
+      return go_back_over<widest_block, test>(
+          needle, needle - (most == none || room < most ? room : most),
+          byte_at(simple.text.from));
     }
   }
 
   /// The first place, but not before next, where a match can begin that has
   /// its loop, or else its needle, at last.
-  NOTRE_PART static iterator go_back(iterator last, iterator next) {
+  NOTRE_PART static bytes go_back(bytes last, bytes next) {
     using head =
         byte_test<needles.front.head.words[0], needles.front.head.words[1],
                   needles.front.head.words[2], needles.front.head.words[3]>;
     constexpr int most = needles.front.size.most;
-    iterator first = last;
+    bytes first = last;
     while (first != next && (most == none || last - first < most) &&
-           head::has(code_of(*(first - 1)))) {
+           head::has(first[-1])) {
       --first;
     }
     return first;

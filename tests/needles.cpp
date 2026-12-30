@@ -56,12 +56,13 @@ struct needle_text {
 };
 
 template <std::size_t N>
-constexpr needle_text needles_of(const char32_t (&what)[N]) {
+constexpr needle_text needles_of(const char32_t (&what)[N],
+                                 bool in_utf8 = false) {
   const auto pattern = read<static_cast<int>(N) - 1>(what);
   const program code = pattern.view();
   part_plan plans[4 * N + 8]{};
   planner{code, plans, 0, false}.make();
-  const needle_plan needles = needle_chooser{code, plans, 0}.choose();
+  const needle_plan needles = needle_chooser{code, plans, 0, in_utf8}.choose();
   needle_text all;
   const int loop = needles.front.loop;
   if (needles.front.size.most != 0 || loop != none) {
@@ -107,7 +108,7 @@ constexpr test_kind kind_for(const char32_t (&what)[N]) {
   const program code = pattern.view();
   part_plan plans[4 * N + 8]{};
   planner{code, plans, 0, false}.make();
-  return kind_of(needle_chooser{code, plans, 0}.choose());
+  return kind_of(needle_chooser{code, plans, 0, false}.choose());
 }
 
 CHECK(kind_for(U"Twain") == test_kind::byte);
@@ -138,6 +139,20 @@ CHECK(needles_of(U".{0,2}(Tom|Finn)") == "0,2:T0m2|F0n2");
 CHECK(needles_of(U"\\s[a-z]{0,12}j") == "1,1+0,12:j0");
 CHECK(needles_of(U"\\w+@\\w+") == "0,0+1,:@0");
 CHECK(needles_of(U"(?i)\\w+@@") == "0,0+1,:@0@1");
+
+// In UTF-8, only characters of one byte have their place.
+CHECK(needles_of(U"Twain", true) == "T0w1");
+CHECK(needles_of(U"[a-z]+ing", true) == "0,0+1,:g2i0");
+CHECK(needles_of(U"w.jj", true) == "w0");
+CHECK(needles_of(U"w\xE4jj", true) == "w0");
+CHECK(needles_of(U"w[a\xA0]jj", true) == "w0");
+CHECK(needles_of(U"w[a\xE4]jj", true) == "w0");
+CHECK(needles_of(U"w[a\u0100]jj", true) == "w0");
+CHECK(needles_of(U"Tom.river|river.Tom", true) == "m2T0|v2r0");
+CHECK(needles_of(U"j[^a]*|(?:q.)+", true) == "j0|q0");
+CHECK(needles_of(U".j", true) == "");
+CHECK(needles_of(U"-*[^-]*j", true) == "");
+CHECK(needles_of(U"w\xE4").text[1] == '1');
 
 // Only a loop that can be long, and is right before them, is something special.
 CHECK(needles_of(U"\\w{3,}[+-]?@") == "3,:@0");

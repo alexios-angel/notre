@@ -116,11 +116,18 @@ struct needle_plan {
 
 inline constexpr needle_plan no_needles{{}, {}, 0, 0, {no_length, {}, none}, 0};
 
+/// Whether each character of a set is a byte, and the same one in UTF-8.
+constexpr bool is_ascii(const next_set &set) {
+  return set.others == share::nothing &&
+         (set.bytes.words[2] | set.bytes.words[3]) == 0;
+}
+
 /// Follows one way through a pattern, as long as each character has its place.
 struct tracer {
   const program &code;
   const part_plan *plans;
   unsigned char mode;
+  bool in_utf8;
   int choice;      ///< says which way it takes at each turn
   int choices = 1; ///< how many ways there are up to here
   int length = 0;
@@ -137,10 +144,10 @@ struct tracer {
 private:
   constexpr void follow(int i) {
     const node &me = code.nodes[i];
-    if (plans[i].is_single) {
-      add(cover(plans[i].begins.bytes));
-    } else if (me.kind == part::text) {
+    if (me.kind == part::text) {
       follow_text(me);
+    } else if (plans[i].is_single) {
+      add(plans[i].begins);
     } else if (me.kind == part::group || me.kind == part::atomic) {
       follow_row(me.first);
     } else if (me.kind == part::either) {
@@ -156,14 +163,16 @@ private:
   }
 
   /// Follows a text. One with a character that isn't a byte matches nowhere in
-  /// bytes, so it doesn't matter what is looked for.
+  /// bytes, so it doesn't matter what is looked for. In UTF-8 it goes on up to
+  /// that character.
   constexpr void follow_text(const node &me) {
     const bool any_case = has_mode(me, mode, folds, keeps_case);
     for (int i = me.a; i < me.a + me.b; ++i) {
       const char32_t c = code.units[i];
+      is_open = is_open && !(in_utf8 && c > 127);
       const unsigned char bits = any_case && other_case(c) != c ? case_bit : 0;
       const auto byte = static_cast<unsigned char>(c | bits);
-      add({bits, byte, byte});
+      add(byte_range{bits, byte, byte});
     }
   }
 
@@ -187,9 +196,16 @@ private:
   /// Ends with a part of which only the first character has its place.
   constexpr void end_with(int i) {
     if (!plans[i].can_be_empty()) {
-      add(cover(plans[i].begins.bytes));
+      add(plans[i].begins);
     }
     is_open = false;
+  }
+
+  /// Adds a character of a set. In UTF-8, others than those of ASCII take more
+  /// than one byte, so nothing behind them has its place.
+  constexpr void add(const next_set &set) {
+    is_open = is_open && (!in_utf8 || is_ascii(set));
+    add(cover(set.bytes));
   }
 
   constexpr void add(const byte_range &range) {
@@ -295,6 +311,7 @@ struct needle_chooser {
   const program &code;
   const part_plan *plans;
   unsigned char mode;
+  bool in_utf8;
 
   /// Tries the begin of the pattern, and then what comes behind the parts that
   /// have no fixed length.
@@ -305,7 +322,8 @@ struct needle_chooser {
     int tries = 0;
     bool is_fixed = false;
     for (int i = code.nodes[code.count.nodes - 1].first; i >= 0 && tries < 4;
-         i = code.nodes[i].next) {
+         i = in_utf8 && !is_ascii(plans[i].inside) ? none
+                                                   : code.nodes[i].next) {
       if (!is_fixed) {
         needle_plan one = begin_at(i);
         one.front = front;
@@ -346,7 +364,7 @@ private:
   constexpr needle_plan begin_at(int i) const {
     all_ways all;
     for (int way = 0; way < all.count; ++way) {
-      tracer one{code, plans, mode, way};
+      tracer one{code, plans, mode, in_utf8, way};
       one.follow_row(i);
       all.add(way, one);
     }

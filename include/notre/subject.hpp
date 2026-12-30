@@ -109,6 +109,26 @@ inline constexpr bool is_utf8 = std::is_same_v<It, utf8_iterator>;
 template <typename It> inline constexpr bool is_utf8 = false;
 #endif
 
+/// The byte at a place in a text that lies in memory byte by byte, or in UTF-8.
+template <typename It>
+NOTRE_FORCE_INLINE const unsigned char *byte_at(const It &at) noexcept {
+  if constexpr (is_utf8<It>) {
+    return reinterpret_cast<const unsigned char *>(at.ptr);
+  } else {
+    return reinterpret_cast<const unsigned char *>(address_of(at));
+  }
+}
+
+/// The place in such a text where a byte is.
+template <typename It>
+NOTRE_FORCE_INLINE It place_at(const It &at, const unsigned char *byte) {
+  if constexpr (is_utf8<It>) {
+    return {reinterpret_cast<typename It::pointer>(byte), at.end};
+  } else {
+    return at + (byte - byte_at(at));
+  }
+}
+
 template <typename It, typename End> struct NOTRE_PER_PROCESSOR subject {
   using iterator = It;
 

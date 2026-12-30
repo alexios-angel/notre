@@ -11,8 +11,6 @@
 // A search tries a pattern only where a match can begin. It has to find what
 // the machine finds, which tries all places.
 
-using iterator = std::string_view::const_iterator;
-
 /// A text of some of the letters. Its memory ends where the text does, so that
 /// a sanitizer sees whether a search goes too far.
 std::vector<char> some_text(std::string_view letters, unsigned &seed) {
@@ -27,21 +25,28 @@ std::vector<char> some_text(std::string_view letters, unsigned &seed) {
   return text;
 }
 
-template <ctll::fixed_string Pattern>
-auto ask_machine(std::string_view in, iterator from) {
+/// The characters of a text.
+std::string_view read(std::string_view text) { return text; }
+#ifdef NOTRE_ENABLE_UTF8_RANGE
+notre::utf8_range read(std::u8string_view text) { return text; }
+#endif
+
+template <ctll::fixed_string Pattern, typename Text, typename It>
+auto ask_machine(const Text &in, It from) {
   using namespace notre::detail;
   using pattern = typename notre::regex_builder<Pattern>::type;
   return find_with_machine<goal::search, pattern, ctll::list<notre::singleline>,
-                           iterator>(
-      subject<iterator, iterator>{in.begin(), from, in.end()});
+                           It>(
+      subject<It, decltype(in.end())>{in.begin(), from, in.end()});
 }
 
 /// Compares all matches in one text, and counts them. It says -1 when one is
 /// wrong.
-template <ctll::fixed_string Pattern> int compare(std::string_view in) {
+template <ctll::fixed_string Pattern, typename Text> int compare(Text text) {
   int matches = 0;
+  const auto in = read(text);
   auto from = in.begin();
-  for (const auto &found : notre::search_all<Pattern>(in)) {
+  for (const auto &found : notre::search_all<Pattern>(text)) {
     const auto right = ask_machine<Pattern>(in, from);
     if (!right || found.begin() != right.begin() ||
         found.end() != right.end()) {
@@ -55,13 +60,14 @@ template <ctll::fixed_string Pattern> int compare(std::string_view in) {
 
 /// Whether the matches in 500 texts are those of the machine, and more than a
 /// few.
-template <ctll::fixed_string Pattern>
+template <ctll::fixed_string Pattern, typename Unit = char>
 testing::AssertionResult is_like_machine(std::string_view letters) {
   unsigned seed = 1;
   int all = 0;
   for (int i = 0; i < 500; ++i) {
     const std::vector<char> text = some_text(letters, seed);
-    const int matches = compare<Pattern>({text.data(), text.size()});
+    const int matches = compare<Pattern>(std::basic_string_view<Unit>(
+        reinterpret_cast<const Unit *>(text.data()), text.size()));
     if (matches < 0) {
       return testing::AssertionFailure()
              << "another match in " << std::string(text.begin(), text.end());
@@ -211,6 +217,32 @@ TEST(Searching, OnlyWhereTheTextBegins) {
   EXPECT_TRUE(is_like_machine<"(?:\\G|c)ab?">("abc"));
   EXPECT_TRUE(is_like_machine<"b(?!\\G)a|\\Ga">("ab"));
 }
+
+#ifdef NOTRE_ENABLE_UTF8_RANGE
+// These texts are only partly right: the bytes of a character are in any order,
+// and some of them are missing.
+TEST(Searching, Utf8) {
+  EXPECT_TRUE((is_like_machine<"abc", char8_t>("abc\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"(?i)abCa", char8_t>("abcABC\xE2\x82")));
+  EXPECT_TRUE((is_like_machine<"a", char8_t>("a\xF0\x9F\x98")));
+  EXPECT_TRUE((is_like_machine<"[ab]c", char8_t>("abc\xF0\xE2\xC3")));
+  EXPECT_TRUE((is_like_machine<"[ab]+c", char8_t>("ababc\xE2\x82")));
+  EXPECT_TRUE((is_like_machine<"x?[ab]{0,12}c", char8_t>("ababcx\xE2\x82")));
+  EXPECT_TRUE((is_like_machine<"(c?)[ab]+c\\1", char8_t>("ababc\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"\\bab\\b", char8_t>("ab \xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"(?<!\\xE9)ab", char8_t>("ab\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"ab(?!\\xE9)", char8_t>("ab\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"a.b", char8_t>("ab\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<".ab", char8_t>("ab\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"[^b]*ab", char8_t>("aab\xE2\x82")));
+  EXPECT_TRUE((is_like_machine<"\\xE9ab|ba", char8_t>("ab\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"a[b\\xE9]b", char8_t>("ab\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"a[b\\x{100}]b", char8_t>("ab\xC4\x80")));
+  EXPECT_TRUE((is_like_machine<"[\\x00a]*b", char8_t>("ab\xF0\x80")));
+  EXPECT_TRUE((is_like_machine<"ab.|b.a", char8_t>("ab\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"(?:ab.)+", char8_t>("ab\xC3\xA9")));
+}
+#endif
 
 TEST(Searching, WideTexts) {
   EXPECT_TRUE(notre::search<"Twain">(u"Mark Twain"));
