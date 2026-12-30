@@ -6024,6 +6024,9 @@ template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct regex_builder {
   static constexpr size_t n =
       result::is_correct ? ~static_cast<size_t>(0) : result::position;
   static constexpr bool syntax_ok = result::is_correct;
+  /// The same. It is short because clang shows this name in front of notre's
+  /// own message.
+  static constexpr bool valid = syntax_ok;
 
 #if __cpp_static_assert >= 202306L || __GNUC__ >= 14 ||                        \
     (__clang_major__ >= 20 && !defined(__apple_build_version__))
@@ -6033,19 +6036,19 @@ template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct regex_builder {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wc++26-extensions"
 #endif
-  static_assert(syntax_ok, error_message<input>());
+  static_assert(valid, error_message<input>());
 #ifdef __GNUC__
 #pragma GCC diagnostic pop
 #endif
 #else
 #ifdef NOTRE_VERBOSE_ERRORS
-  static_assert(syntax_ok ||
+  static_assert(valid ||
                 verbose_regex_error<
                     n, detail::find_position(_input, n).line,
                     detail::find_position(_input, n).column>::instantiated);
 #endif
-  static_assert(syntax_ok || problem_at_position<n>{});
-  static_assert(syntax_ok,
+  static_assert(valid || problem_at_position<n>{});
+  static_assert(valid,
                 "notre: the regular expression has a syntax error. The N in "
                 "problem_at_position<N> above is its place. "
                 "notre::error_message<pattern>() shows it in the pattern, and "
