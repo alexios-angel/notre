@@ -199,6 +199,7 @@ CHECK(find<"^ab">("abab") == "0,2");
 CHECK(find<"b$">("bab") == "2,3");
 CHECK(find<"\\Aab|b\\z">("bab") == "2,3");
 CHECK(find<"b\\Z">("ab\n") == "1,2");
+CHECK(find<"[a\\n]*?\\Z">("a\n") == "0,1"); // before the last line end
 CHECK(find<"\\bab\\b">("cab ab") == "4,6");
 CHECK(find<"\\Bab">("ab cab") == "4,6");
 CHECK(find<"\\b">("ab") == "0,0");

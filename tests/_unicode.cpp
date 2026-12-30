@@ -99,6 +99,7 @@ CHECK(NOTRE_CREATE(U"\\p{scx=Hira}+").match(U"ゖ"));
 
 // The comma of U+3001 is common to many scripts.
 CHECK(NOTRE_CREATE(U"\\p{script_extension=Hira}").match(U"\u3001"));
+CHECK(NOTRE_CREATE(U"\\p{script_extensions=Hira}").match(U"\u3001"));
 CHECK(NOTRE_CREATE(U"\\p{scx=Bopo}").match(U"\u3001"));
 CHECK(!NOTRE_CREATE(U"\\p{scx=Greek}").match(U"\u3001"));
 CHECK(!NOTRE_CREATE(U"\\p{script=Hira}").match(U"\u3001"));
@@ -116,6 +117,7 @@ CHECK(!NOTRE_SYNTAX(U"\\p{age=never}"));
 CHECK(!NOTRE_SYNTAX(U"\\p{block=nowhere}"));
 CHECK(!NOTRE_SYNTAX(U"\\p{color=red}"));
 CHECK(!NOTRE_SYNTAX(U"\\p{=}"));
+CHECK(!NOTRE_SYNTAX(U"\\p{\u014Cu}")); // its low byte is that of an L
 
 // A char stands for a character below 256, never for a negative one.
 CHECK(NOTRE_CREATE("\\p{script=Latin}").match("\xE4"sv));

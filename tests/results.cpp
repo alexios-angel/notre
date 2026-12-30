@@ -241,6 +241,10 @@ constexpr bool has_unset_group(std::u8string_view text) {
 
 CHECK(has_unset_group(u8"\u010Db"));
 
+// A match in a string_view points into its text.
+static_assert(std::is_same_v<decltype(notre::search<"a">(u8"a").begin()),
+                             const char8_t *>);
+
 TEST(Results, CopyAllUnits) {
   const notre::utf8_range range(u8"a\u010Db");
   const auto match = notre::search<U"\u010D+">(range.begin(), range.end());

@@ -55,6 +55,7 @@ REPLACES("\\b", "|", "ab cd", "|ab| |cd|");
 REPLACES("a\\Kb", "X", "abab", "aXaX");
 
 // Options, and texts with lines
+REPLACES("^", "> ", "a\nb\n", "> a\nb\n");
 REPLACES_WITH(notre::multiline_replace_all, "^", "> ", "a\nb\n", "> a\n> b\n");
 static constexpr ctll::fixed_string letter = "a";
 static constexpr ctll::fixed_string twice = "$0$0";

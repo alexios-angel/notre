@@ -6,6 +6,10 @@
 #include <string_view>
 #include <type_traits>
 #include <vector>
+#if __cplusplus >= 202002L && __has_include(<ranges>)
+#include <ranges>
+#include <span>
+#endif
 
 #include "check.hpp"
 
@@ -41,7 +45,7 @@ template <typename Range> constexpr int count_places(const Range &all) {
   int count = 0;
   for (auto i = all.begin(); i != all.end(); ++i) {
     auto next = i;
-    if (i != next || !(i == next) || i == ++next) {
+    if (i != next || !(i == next) || i == ++next || next == i) {
       return -1;
     }
     ++count;
@@ -52,6 +56,28 @@ template <typename Range> constexpr int count_places(const Range &all) {
 CHECK(count_places(notre::search_all<letters>(std::string_view("aab"))) == 3);
 CHECK(count_places(notre::search_all<letters>(std::string_view(""))) == 1);
 CHECK(count_places(notre::split<comma>(std::string_view(",a,"))) == 3);
+CHECK(count_places(notre::search_all<comma>(std::string_view(","))) == 1);
+
+// The end of a C string is only found on the way.
+CHECK(*++notre::split<comma>("a,bc").begin() == "bc");
+
+// An iterator is less than those that come after it.
+constexpr bool are_in_order(std::string_view text) {
+  const auto one = notre::iterator<comma>(text);
+  auto two = one;
+  ++two;
+  return one < two && !(one < one) && one <= two && one <= one &&
+         !(two <= one) && two > one && !(two > two) && two >= one &&
+         two >= two && !(one >= two);
+}
+
+CHECK(are_in_order(",,"));
+
+// The end can stand on both sides.
+CHECK(notre::sentinel == notre::iterator<comma>("a"));
+CHECK(!(notre::sentinel == notre::iterator<comma>(",")));
+CHECK(notre::sentinel != notre::iterator<comma>(","));
+CHECK(!(notre::sentinel != notre::iterator<comma>("a")));
 
 // Matches can be counted without a look at them. Empty ones count, too.
 using namespace std::string_view_literals;
@@ -151,6 +177,25 @@ inline constexpr bool can_be_empty =
 static_assert(can_be_empty<all_lines>);
 static_assert(!can_be_empty<open_texts &>);
 static_assert(!can_be_empty<const open_texts &>);
+
+// What kinds of ranges they are.
+using all_matches = decltype(notre::search_all<pair>(""sv));
+using all_pieces = decltype(notre::split<pair>(""sv));
+template <typename Texts>
+using matches_in = decltype(std::declval<Texts>() | notre::match<pattern>);
+static_assert(notre::is_range<all_matches> && notre::is_range<all_pieces> &&
+              notre::is_range<matches_in<all_lines>> &&
+              !notre::is_range<all_lines>);
+
+#if defined(__cpp_lib_ranges) && __cpp_lib_ranges >= 201911L
+// Iterators outlive a range that only points to its subjects.
+using some_texts = std::span<const std::string_view>;
+static_assert(std::ranges::borrowed_range<all_matches> &&
+              std::ranges::borrowed_range<all_pieces> &&
+              std::ranges::borrowed_range<matches_in<some_texts>> &&
+              !std::ranges::borrowed_range<matches_in<open_texts>>);
+static_assert(std::ranges::view<matches_in<some_texts>>);
+#endif
 
 #if NOTRE_CNTTP_COMPILER_CHECK
 

@@ -55,6 +55,14 @@ CHECK(notre::search<word>(u"12 ab"sv) == u"ab"sv);
 CHECK(notre::search<word>(U"12 ab"sv) == U"ab"sv);
 CHECK(notre::search<word>(subject.begin(), subject.end()) == "ab");
 CHECK(notre::search<word>(subject.begin(), subject.begin() + 2) == false);
+
+// A search can begin in the middle, and a look back sees what comes before.
+static constexpr ctll::fixed_string behind_a = "(?<=a)b";
+constexpr const char *middle = "ab";
+CHECK(notre::search<behind_a>.exec_with_result_iterator<const char *>(
+    middle, middle + 1, middle + 2));
+CHECK(!notre::search<behind_a>(middle + 1));
+
 TEST(Objects, SearchesContainers) {
   EXPECT_EQ(notre::search<word>(std::string(subject)), "ab");
   EXPECT_EQ(notre::search<word>(std::list<char>{'1', 'a'}).get<1>().size(), 1U);

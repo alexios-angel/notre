@@ -235,5 +235,20 @@ TEST(Callouts, AreCalledAtEveryPlace) {
   EXPECT_EQ(match, "ab"sv);
 }
 
+// The first branch fails so often that a pattern without callouts would now
+// remember where its loops fail. But a callout may give another answer later.
+TEST(Callouts, AreAskedAgainAfterManyFailures) {
+  watcher calls;
+  watching = &calls;
+  const testing::InSequence in_this_order;
+  EXPECT_CALL(calls, Call(1, 15)).WillOnce(testing::Return(false));
+  EXPECT_CALL(calls, Call(1, 14)).WillOnce(testing::Return(false));
+  EXPECT_CALL(calls, Call(1, 13)).WillOnce(testing::Return(false));
+  EXPECT_CALL(calls, Call(1, 15)).WillOnce(testing::Return(true));
+  const auto match = notre::match<"(?:(?:a+)+!|a{12}(?:x|xx)x*(?C1))", watched>(
+      "aaaaaaaaaaaaxxx"sv);
+  EXPECT_TRUE(match);
+}
+
 #endif // CTLL_CALLOUT_SUPPORTED
 #endif // NOTRE_CNTTP_COMPILER_CHECK
