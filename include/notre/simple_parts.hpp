@@ -31,10 +31,6 @@ struct simple_parts : scanner<Text> {
 
   static constexpr const auto &plans = plans_of<T, Mode, ToEnd>;
 
-  static constexpr bool folds_case(const node &me) {
-    return has_mode(me, Mode, folds, keeps_case);
-  }
-
   static constexpr bool knows_lines(const node &me) {
     return has_mode(me, Mode, lines, no_lines);
   }
@@ -44,7 +40,7 @@ struct simple_parts : scanner<Text> {
     static constexpr bool has([[maybe_unused]] char32_t c) {
       constexpr node me = T.nodes[I];
       if constexpr (me.is(part::one_of) || me.is(part::word_edge)) {
-        return is_in_set(T.view(), me.a, c, folds_case(me));
+        return is_in_set(T.view(), me.a, c, cases_of(me, Mode));
       } else {
         return true;
       }
@@ -87,7 +83,7 @@ struct simple_parts : scanner<Text> {
     } else if constexpr (me.is(part::cluster)) {
       return take_cluster(text, at.here, T.joins);
     } else if constexpr (me.is(part::again)) {
-      return this->take_again(at.here, at.groups[me.a - 1], folds_case(me));
+      return this->take_again(at.here, at.groups[me.a - 1], cases_of(me, Mode));
     } else if constexpr (me.is(part::back)) {
       return this->go_back(at.here, me.a);
     } else {
@@ -127,7 +123,7 @@ private:
       std::conditional_t<T.nodes[I].a == none, word_test, set_test<I>>;
 
   static constexpr packed_text pack(const node &me) {
-    return {&T.units[me.a], me.b, folds_case(me)};
+    return {&T.units[me.a], me.b, cases_of(me, Mode) != 0};
   }
 
   template <int I> NOTRE_PART bool passes_text(iterator &here) const {
@@ -159,9 +155,9 @@ private:
   NOTRE_PART bool passes_letters(iterator &here,
                                  std::integer_sequence<int, Is...>) const {
     constexpr node me = T.nodes[I];
-    constexpr bool any_case = folds_case(me);
+    constexpr unsigned char cases = cases_of(me, Mode);
     constexpr char32_t letters[]{T.units[me.a + Is]...};
-    return (this->take_letter(here, letters[Is], any_case) && ...);
+    return (this->take_letter(here, letters[Is], cases) && ...);
   }
 };
 

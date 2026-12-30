@@ -172,9 +172,9 @@ template <typename Text> struct scanner {
 
   /// Takes one letter. For it, too, has_room() has to come first.
   NOTRE_PART bool take_letter(iterator &here, char32_t letter,
-                              bool folds) const {
+                              unsigned char cases) const {
     if ((!knows_length && here == text.end) ||
-        !is_same(code_of(*here), letter, folds)) {
+        !is_same(code_of(*here), letter, cases)) {
       return false;
     }
     ++here;
@@ -183,9 +183,9 @@ template <typename Text> struct scanner {
 
   /// Takes the same text again that a group has matched.
   bool take_again(iterator &here, const group_state<iterator> &group,
-                  bool folds) const {
+                  unsigned char cases) const {
     for (iterator i = group.begin; group.is_set != 0 && i != group.end; ++i) {
-      if (here == text.end || !is_same(code_of(*here), code_of(*i), folds)) {
+      if (here == text.end || !is_same(code_of(*here), code_of(*i), cases)) {
         return false;
       }
       ++here;

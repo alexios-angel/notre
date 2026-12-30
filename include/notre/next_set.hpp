@@ -62,6 +62,21 @@ struct next_set {
     bytes.words[1] |= (letters & upper) << 32 | ((letters >> 32) & upper);
   }
 
+  /// Adds the other cases of the letters beyond ASCII in a range.
+  constexpr void fold_others(code_range all) {
+    const auto add_if_there_is = [this, all](char32_t same, char32_t c) {
+      if (same >= all.low && same <= all.high) {
+        add(code_range{c, c});
+      }
+    };
+    for (char32_t c = 128; c < 256; ++c) {
+      for (char32_t i = next_case(c); i != c; i = next_case(i)) {
+        add_if_there_is(i, c);
+        add_if_there_is(c, i);
+      }
+    }
+  }
+
   /// Takes all characters that aren't in the set.
   constexpr void invert() {
     for (std::uint64_t &word : bytes.words) {
@@ -97,6 +112,19 @@ constexpr bool is_anything(const next_set &set) {
   return all == ~std::uint64_t{0} && set.others == share::all && set.end;
 }
 
+/// The characters of a range, and their other cases when they are the same.
+constexpr next_set set_of(code_range all, unsigned char cases) {
+  next_set my{};
+  my.add(all);
+  if (cases != 0) {
+    my.fold();
+  }
+  if ((cases & all_cases) != 0) {
+    my.fold_others(all);
+  }
+  return my;
+}
+
 /// The characters of a class that has a name.
 constexpr next_set characters_of(char_class which) {
   const class_ranges known = ranges_of(which);
@@ -120,17 +148,15 @@ constexpr next_set ask_for_characters(const set_item &item, bool folds) {
 }
 
 /// The characters of an item of a set.
-constexpr next_set characters_of(const set_item &item, bool folds) {
+constexpr next_set characters_of(const set_item &item, unsigned char cases) {
   next_set all{};
   if (item.kind >= item_kind::property) {
-    all = ask_for_characters(item, folds);
+    all = ask_for_characters(item, cases != 0);
+  } else if (item.kind == item_kind::range) {
+    all = set_of(code_range{item.low, item.high}, cases);
   } else {
-    if (item.kind == item_kind::range) {
-      all.add(code_range{item.low, item.high});
-    } else {
-      all = characters_of(static_cast<char_class>(item.low));
-    }
-    if (folds) {
+    all = characters_of(static_cast<char_class>(item.low));
+    if (cases != 0) {
       all.fold();
     }
   }
@@ -141,11 +167,12 @@ constexpr next_set characters_of(const set_item &item, bool folds) {
 }
 
 /// The characters of set number me.
-constexpr next_set characters_of(const program &code, int me, bool folds) {
+constexpr next_set characters_of(const program &code, int me,
+                                 unsigned char cases) {
   const char_set &set = code.sets[me];
   next_set all{};
   for (int i = 0; i < set.count; ++i) {
-    all.add(characters_of(code.items[set.first + i], folds));
+    all.add(characters_of(code.items[set.first + i], cases));
   }
   if (set.negative) {
     all.invert();

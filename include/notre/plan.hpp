@@ -50,7 +50,7 @@ private:
     case part::dot:
       return one_of(dot_of(me));
     case part::one_of:
-      return one_of(characters_of(code, me.a, folds_case(me)));
+      return one_of(characters_of(code, me.a, cases_of(me, mode)));
     case part::cluster:
       return any_cluster();
     case part::loop:
@@ -74,10 +74,6 @@ private:
     default:
       return {{}, {}, {}, no_length, false, true, false, way::only};
     }
-  }
-
-  constexpr bool folds_case(const node &me) const {
-    return has_mode(me, mode, folds, keeps_case);
   }
 
   static constexpr part_plan one_of(const next_set &all) {
@@ -107,7 +103,7 @@ private:
   constexpr part_plan text_of(const node &me) const {
     part_plan my = nothing_yet;
     for (int i = me.a; i < me.a + me.b; ++i) {
-      const next_set one = set_of(code.units[i], folds_case(me));
+      const next_set one = set_of(code.units[i], cases_of(me, mode));
       my.inside.add(one);
       if (i == me.a) {
         my.begins = one;

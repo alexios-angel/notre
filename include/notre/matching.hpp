@@ -72,9 +72,27 @@ template <typename RE> struct matcher {
   }
 };
 
+/// Whether a pattern can ask for the case of a letter that isn't ASCII.
+constexpr bool has_other_letters(const program &code) {
+  bool found = code.count.has(part::again);
+  for (int i = 0; i < code.count.units && !found; ++i) {
+    found = code.units[i] > 127;
+  }
+  for (int i = 0; i < code.count.items && !found; ++i) {
+    found = code.items[i].kind == item_kind::range && code.items[i].high > 127;
+  }
+  return found;
+}
+
+/// The mode of a call. Bytes may be of any alphabet, so only the letters of
+/// ASCII have two cases there.
+template <const auto &T, typename It>
 constexpr unsigned char get_mode(flags how) {
+  constexpr bool is_wide = sizeof(*std::declval<It>()) > 1;
+  constexpr bool has_all_cases = is_wide && has_other_letters(T.view());
   return static_cast<unsigned char>((how.case_insensitive ? folds : 0) |
-                                    (how.multiline ? lines | dot_line : 0));
+                                    (how.multiline ? lines | dot_line : 0) |
+                                    (has_all_cases ? all_cases : 0));
 }
 
 /// The type of what a search for a pattern gives.
@@ -169,7 +187,7 @@ constexpr auto find_with_machine(const subject<It, End> &text,
   group_state<It> whole{};
   group_list<It, pattern::table.count.groups> groups{};
   const options how{
-      get_mode(flags(Modifier())),
+      get_mode<pattern::table, It>(flags(Modifier())),
       is_match(What),
       not_empty,
   };
@@ -185,7 +203,8 @@ template <goal What, typename RE, typename Modifier, typename ResultIterator,
           typename It, typename End>
 constexpr NOTRE_FORCE_INLINE auto find(It begin, It from, End end) {
   using pattern = matcher<RE>;
-  constexpr unsigned char mode = get_mode(flags(Modifier()));
+  constexpr unsigned char mode =
+      get_mode<pattern::table, It>(flags(Modifier()));
   constexpr part_plan plan =
       make_whole_plan<pattern::table, mode, is_match(What)>();
   pattern::template check_iterator<It, mode>();
@@ -231,9 +250,9 @@ constexpr auto find_next(It begin, It from, End end,
       return return_type<ResultIterator, RE>();
     }
   }
-  constexpr unsigned char mode = get_mode(flags(Modifier()));
-  constexpr part_plan plan =
-      make_whole_plan<matcher<RE>::table, mode, is_match(What)>();
+  constexpr const auto &table = matcher<RE>::table;
+  constexpr unsigned char mode = get_mode<table, It>(flags(Modifier()));
+  constexpr part_plan plan = make_whole_plan<table, mode, is_match(What)>();
   if constexpr (plan.can_be_empty()) {
     if (is_behind_empty) {
       return find_behind_empty<What, RE, Modifier, ResultIterator>(begin, from,

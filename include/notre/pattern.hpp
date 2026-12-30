@@ -66,6 +66,8 @@ enum mode_bit : unsigned char {
   no_lines = 8,   ///< they don't
   dot_all = 16,   ///< a dot matches the end of a line
   dot_line = 32,  ///< it doesn't
+  all_cases = 64, ///< not only letters of ASCII have two cases. The subject
+                  ///< decides that, and never the pattern
 };
 
 /// There is no such number, no name, or no limit.
@@ -88,6 +90,19 @@ struct node {
   constexpr bool is(part which) const { return kind == which; }
   constexpr bool has(trait which) const { return (traits & which) != 0; }
 };
+
+/// Whether the mode of a part has a bit. The mode of the call decides when
+/// the part says nothing.
+constexpr bool has_mode(const node &me, unsigned char given, int on, int off) {
+  return ((me.mode & (on | off)) != 0 ? me.mode & on : given & on) != 0;
+}
+
+/// How much the case of letters matters in a part, as is_same() wants it.
+constexpr unsigned char cases_of(const node &me, unsigned char given) {
+  return has_mode(me, given, folds, keeps_case)
+             ? static_cast<unsigned char>(folds | (given & all_cases))
+             : static_cast<unsigned char>(0);
+}
 
 /// The part with the smallest number inside of a part. All from there on are
 /// inside, too.

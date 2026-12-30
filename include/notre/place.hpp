@@ -27,7 +27,7 @@ template <typename Text> struct place {
 
   /// Whether a mode is on for a part, which may say so itself.
   constexpr bool has_mode(const node &me, int on, int off) const {
-    return ((me.mode & (on | off)) != 0 ? me.mode & on : how.mode & on) != 0;
+    return detail::has_mode(me, how.mode, on, off);
   }
 
   /// Whether a part that is one character is the next one.
@@ -37,9 +37,9 @@ template <typename Text> struct place {
     case part::dot:
       return c != U'\n' || !has_mode(me, dot_line, dot_all);
     case part::one_of:
-      return is_in_set(code, me.a, c, has_mode(me, folds, keeps_case));
+      return is_in_set(code, me.a, c, cases_of(me, how.mode));
     default:
-      return is_same(c, code.units[me.a], has_mode(me, folds, keeps_case));
+      return is_same(c, code.units[me.a], cases_of(me, how.mode));
     }
   }
 
@@ -50,8 +50,8 @@ template <typename Text> struct place {
         return false;
       }
       const char32_t c = code_of(*here);
-      if (c != code.units[i] && !(has_mode(me, folds, keeps_case) &&
-                                  c == other_case(code.units[i]))) {
+      if (c != code.units[i] &&
+          !is_same(c, code.units[i], cases_of(me, how.mode))) {
         return false;
       }
       ++here;
@@ -61,11 +61,11 @@ template <typename Text> struct place {
 
   /// Goes behind the text that a group has matched, if that is here again.
   constexpr bool take_again(const node &me, group_state<iterator> group) {
-    const bool any_case = has_mode(me, folds, keeps_case);
+    const unsigned char cases = cases_of(me, how.mode);
     bool is_here = group.is_set != 0;
     for (; is_here && group.begin != group.end; ++group.begin) {
       is_here = here != text.end &&
-                is_same(code_of(*here), code_of(*group.begin), any_case);
+                is_same(code_of(*here), code_of(*group.begin), cases);
       if (is_here) {
         ++here;
       }
@@ -109,9 +109,9 @@ private:
   }
 
   constexpr bool is_in_word(const node &me, iterator at) const {
-    return me.a == none ? is_word(code_of(*at))
-                        : is_in_set(code, me.a, code_of(*at),
-                                    has_mode(me, folds, keeps_case));
+    return me.a == none
+               ? is_word(code_of(*at))
+               : is_in_set(code, me.a, code_of(*at), cases_of(me, how.mode));
   }
 };
 

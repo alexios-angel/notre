@@ -629,8 +629,10 @@ std::cout << bool(notre::match<".{4}">(text)) << "\n";     // 1
 - The properties are those of Unicode 17, as in PCRE2 10.50: general categories (`L`, `Lu`), scripts (`Greek`), classes
   for bidirectional text (`bidi_class=AL`), and yes-or-no properties (`Emoji`, `Alphabetic`). Capitals, spaces, `_` and
   `-` make no difference in a name.
-- `\w`, `\d`, `\s` and `\b` know only ASCII, as in PCRE2 without its `UCP` option. So does case-insensitive matching:
-  `(?i)é` doesn't match É yet.
+- `(?i)` knows the letters of all alphabets: `(?i)é` matches É, and `(?i)σ` matches Σ and ς. In a `char` text, where each
+  byte is a character, it knows those of ASCII. A letter of ASCII is never the same as one beyond it, so `(?i)k` doesn't
+  match U+212A, the sign for Kelvin.
+- `\w`, `\d`, `\s` and `\b` know only ASCII, as in PCRE2 without its `UCP` option.
 - Wrong UTF-8 in a text reads as U+FFFD, one for each broken piece, as in browsers and in Python. What comes behind it is
   read as usual, so a broken byte can't hide a word from you. And the bytes `C0 AF`, a forbidden way to write a slash,
   aren't a slash.
@@ -825,7 +827,7 @@ match can begin nearly everywhere, as with `(a|b\1)+`, these patterns get 10 to 
 **UTF-8 is as fast, as long as a search can look for ASCII.** The figures above are for `char`. In a `char8_t` text notre
 finds `Twain` at 25 GB/s with clang and 32 with GCC, and `[0-9]+` at 22 and 25. Where other characters can come before the
 first rare one, it goes from character to character: `[^,]*,` at 1.5 GB/s, and `.{0,2}(Tom|Sawyer|Huckleberry|Finn)`
-at 0.1 to 0.2.
+at 0.1 to 0.2. So it does with words in other alphabets: `привет` at 0.3 to 0.5.
 
 ### Texts from strangers
 
@@ -913,7 +915,8 @@ Each of them is an error that says so.
 
 - `\X` follows the rules in PCRE2's manual. PCRE2 10.50 itself breaks two of them, for a mark behind a flag and for a
   picture behind U+0600, and when `\X+` goes back, it gives back a whole row of flags at once.
-- Letters beyond ASCII have no upper and lower case.
+- With `(?i)` a letter of ASCII is never the same as one beyond it, as with PCRE2's option `(?r)`. Without that option PCRE2
+  takes U+212A for a `k` and U+017F for an `s`.
 - A group that calls itself at the place where it began doesn't match. PCRE2 sometimes goes on, and sometimes gives an error.
 - Wrong UTF-8 is read as U+FFFD, which `.` takes. PCRE2 gives an error, or with `PCRE2_MATCH_INVALID_UTF` never takes it.
 - When a new text has a group that isn't part of the match, PCRE2 gives an error, unless you ask it not to.
@@ -948,6 +951,8 @@ are errors. CTRE takes them all, and then they match nothing, or something odd.
 **More syntax:** calls `(?1)` and `(?R)`, conditions `(?(1)a|b)`, `(?(DEFINE)...)`, `(?|...)`, `\K`, `\G`, comments,
 callouts, `(?P<name>...)`, `(?'name'...)`, `\k<name>`, `\o{101}`, `\cA`, `\Q...\E`, `{,3}`, `\X`, `\R`, and
 characters that need no backslash because there is no doubt, as in `[a-]` or `a{`.
+
+**More letters:** `(?i)` knows upper and lower case beyond ASCII, too.
 
 **More help:** messages with the place of a mistake, `valid`, `error_message`, `error_info` and `dump_ast`. And grammars of
 your own for `ctll::parser` work in C++17, too, when a rule begins with the character that comes next.

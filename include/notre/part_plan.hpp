@@ -36,12 +36,6 @@ inline constexpr part_plan nothing_yet{
     {}, {}, {}, no_length, false, false, false, way::only,
 };
 
-/// Whether the mode of a part has a bit. The mode of the call decides when
-/// the part says nothing.
-constexpr bool has_mode(const node &me, unsigned char given, int on, int off) {
-  return ((me.mode & (on | off)) != 0 ? me.mode & on : given & on) != 0;
-}
-
 /// Whether only the first way to the end of a part counts, whatever comes
 /// behind it.
 constexpr bool keeps_first_way(const node &me) {
@@ -56,14 +50,9 @@ constexpr bool is_over_single(const node &me, const node *nodes,
          plans[me.first].is_single;
 }
 
-/// The set of one character, and of its other case when that is the same.
-constexpr next_set set_of(char32_t c, bool any_case) {
-  next_set one{};
-  one.add(code_range{c, c});
-  if (any_case) {
-    one.fold();
-  }
-  return one;
+/// The set of one character, and of its other cases when they are the same.
+constexpr next_set set_of(char32_t c, unsigned char cases) {
+  return set_of(code_range{c, c}, cases);
 }
 
 } // namespace notre::detail

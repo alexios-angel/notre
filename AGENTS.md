@@ -11,8 +11,8 @@
 - No pattern may take all of a computer's time or memory while it compiles. The work has to grow
   with the length of a pattern, never with a power of it. `tools/bombs.py COMPILER` tries the worst
   ones.
-- `\p{...}` knows the version of Unicode that PCRE2 has. `tools/unicode_data.py 17.0.0` makes the
-  tables from Unicode's files.
+- `\p{...}` and `(?i)` know the version of Unicode that PCRE2 has. `tools/unicode_data.py 17.0.0`
+  makes the tables from Unicode's files.
 - Tests run with GoogleTest. A `CHECK(...)` has to hold while compiling, and once more when it runs.
   What can only run is a `TEST` like any other.
 - Break new code on purpose, and see that a test notices.

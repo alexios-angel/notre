@@ -212,9 +212,9 @@ private:
 
   constexpr next_set set_at(next_char c) const {
     const node &me = code.nodes[c.part];
-    return me.kind == part::text ? set_of(code.units[me.a + c.unit],
-                                          has_mode(me, mode, folds, keeps_case))
-                                 : plans[c.part].begins;
+    return me.kind == part::text
+               ? set_of(code.units[me.a + c.unit], cases_of(me, mode))
+               : plans[c.part].begins;
   }
 
   /// Two characters that can be the same one of a subject.

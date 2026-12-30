@@ -46,8 +46,8 @@ struct mode_word {
 };
 
 /// A longer word has to come before one that it begins with. Those from aD on
-/// change nothing here: classes such as \d know only ASCII, and so does (?i),
-/// and no two groups can have the same name.
+/// change nothing here: classes such as \d know only ASCII, for (?i) no letter
+/// of ASCII is the same as one beyond, and no two groups can have one name.
 inline constexpr mode_word mode_words[]{
     {"i", folds, keeps_case},
     {"m", lines, no_lines},
