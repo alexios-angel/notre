@@ -19,7 +19,7 @@ struct row {
   int last;
 };
 
-inline constexpr row nothing{none, none};
+inline constexpr row empty_row{none, none};
 
 constexpr bool is_same_name(const char32_t *one, const char32_t *other) {
   while (*one == *other && *one != U'\0') {
@@ -173,9 +173,9 @@ struct builder : parts {
   }
 
   /// Adds some parts, of which the next quantifier repeats all.
-  constexpr void add(row parts) {
+  constexpr void add(row some) {
     settle();
-    top().last = parts;
+    top().last = some;
     ends_with_group = true;
   }
 
@@ -283,11 +283,11 @@ struct builder : parts {
       settle();
     }
     open[depth++] = {
-        kind,    static_cast<unsigned char>(traits),
-        mode,    a,
-        b,       0,
-        0,       nothing,
-        nothing, nothing,
+        kind,      static_cast<unsigned char>(traits),
+        mode,      a,
+        b,         0,
+        0,         empty_row,
+        empty_row, empty_row,
     };
     looks += kind == part::look ? 1 : 0;
     if (kind == part::group) {
@@ -377,7 +377,7 @@ struct builder : parts {
     if (!merge(here.done.last, here.last.first)) {
       append(here.done, here.last);
     }
-    here.last = nothing;
+    here.last = empty_row;
     ends_with_text = false;
   }
 
@@ -508,7 +508,7 @@ private:
     open_group &here = top();
     const int branch = enclose(here.done, part::branch);
     append(here.branches, {branch, branch});
-    here.done = nothing;
+    here.done = empty_row;
   }
 };
 

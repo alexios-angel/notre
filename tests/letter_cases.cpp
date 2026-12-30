@@ -132,7 +132,7 @@ CHECK(notre::count<letters, notre::case_insensitive>(
 // Every walk through the letters that are the same comes back to where it
 // began, and never to ASCII.
 TEST(letter_cases, all) {
-  int letters = 0;
+  int with_cases = 0;
   int pairs = 0;
   for (char32_t c = 0; c < 0x110000; ++c) {
     int others = 0;
@@ -142,9 +142,9 @@ TEST(letter_cases, all) {
       ++others;
     }
     ASSERT_LT(others, 4) << std::hex << static_cast<unsigned>(c);
-    letters += others > 0 ? 1 : 0;
+    with_cases += others > 0 ? 1 : 0;
     pairs += others;
   }
-  EXPECT_EQ(letters, 2940); // as PCRE2 10.50 has them, of Unicode 17
+  EXPECT_EQ(with_cases, 2940); // as PCRE2 10.50 has them, of Unicode 17
   EXPECT_EQ(pairs, 3030);
 }

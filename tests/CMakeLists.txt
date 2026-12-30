@@ -25,7 +25,7 @@ function(set_warnings name)
   if(MSVC)
     target_compile_options(${name} PRIVATE /utf-8 /W4 $<$<BOOL:${NOTRE_STRICT}>:/WX>)
   else()
-    target_compile_options(${name} PRIVATE -Wall -Wextra -Wconversion $<$<BOOL:${NOTRE_STRICT}>:-Werror>)
+    target_compile_options(${name} PRIVATE -Wall -Wextra -Wconversion -Wshadow $<$<BOOL:${NOTRE_STRICT}>:-Werror>)
   endif()
   # "a+"_notre is an extension that GCC has to be asked for.
   if(CMAKE_CXX_COMPILER_ID STREQUAL GNU AND CMAKE_CXX_STANDARD EQUAL 17)

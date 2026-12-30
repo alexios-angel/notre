@@ -1988,7 +1988,7 @@ struct row {
   int last;
 };
 
-inline constexpr row nothing{none, none};
+inline constexpr row empty_row{none, none};
 
 constexpr bool is_same_name(const char32_t *one, const char32_t *other) {
   while (*one == *other && *one != U'\0') {
@@ -2142,9 +2142,9 @@ struct builder : parts {
   }
 
   /// Adds some parts, of which the next quantifier repeats all.
-  constexpr void add(row parts) {
+  constexpr void add(row some) {
     settle();
-    top().last = parts;
+    top().last = some;
     ends_with_group = true;
   }
 
@@ -2252,11 +2252,11 @@ struct builder : parts {
       settle();
     }
     open[depth++] = {
-        kind,    static_cast<unsigned char>(traits),
-        mode,    a,
-        b,       0,
-        0,       nothing,
-        nothing, nothing,
+        kind,      static_cast<unsigned char>(traits),
+        mode,      a,
+        b,         0,
+        0,         empty_row,
+        empty_row, empty_row,
     };
     looks += kind == part::look ? 1 : 0;
     if (kind == part::group) {
@@ -2346,7 +2346,7 @@ struct builder : parts {
     if (!merge(here.done.last, here.last.first)) {
       append(here.done, here.last);
     }
-    here.last = nothing;
+    here.last = empty_row;
     ends_with_text = false;
   }
 
@@ -2477,7 +2477,7 @@ private:
     open_group &here = top();
     const int branch = enclose(here.done, part::branch);
     append(here.branches, {branch, branch});
-    here.done = nothing;
+    here.done = empty_row;
   }
 };
 
@@ -7392,10 +7392,10 @@ public:
   /// Gives the part that called.
   constexpr int end_call(int group) {
     const auto call = static_cast<int>(all[caller].n);
-    const number first = all[frame].n - 1;
+    const number from = all[frame].n - 1;
     const int inside = group - first_inside(nodes, group) + 1;
-    const number last = first + 2 + inside + (frame - 1 - groups);
-    for (number i = first; i < last; ++i) {
+    const number to = from + 2 + inside + (frame - 1 - groups);
+    for (number i = from; i < to; ++i) {
       const slot<It> old = all[i];
       note(old);
     }
@@ -12409,11 +12409,11 @@ template <goal What, typename RE, unsigned char Mode, typename ResultIterator,
           typename Text>
 NOTRE_FORCE_INLINE auto find_compiled(const Text &text) {
   using pattern = matcher<RE>;
-  using parts = simple_parts<pattern::table, Mode, is_match(What), Text>;
+  using singles = simple_parts<pattern::table, Mode, is_match(What), Text>;
   using result = return_type<ResultIterator, RE>;
-  const parts simple{{text}};
+  const singles simple{{text}};
   auto start = text.from;
-  typename parts::spot at{{}, start};
+  typename singles::spot at{{}, start};
   bool found = false;
   if constexpr (is_search(What)) {
     found = searcher<pattern::table, Mode, Text>{simple}.search(at, start);

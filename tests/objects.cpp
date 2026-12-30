@@ -47,16 +47,16 @@ CHECK(notre::regular_expression(a_word).match("ab"));
 CHECK(notre::re<word, notre::search_method>()("12 ab") == "ab");
 
 // Everything that can be a subject.
-constexpr std::string_view text = "12 ab";
+constexpr std::string_view subject = "12 ab";
 CHECK(notre::search<word>("12 ab") == "ab");
 CHECK(notre::search<word>(L"12 ab") == L"ab"sv);
 CHECK(notre::search<word>(L"12 ab"sv) == L"ab"sv);
 CHECK(notre::search<word>(u"12 ab"sv) == u"ab"sv);
 CHECK(notre::search<word>(U"12 ab"sv) == U"ab"sv);
-CHECK(notre::search<word>(text.begin(), text.end()) == "ab");
-CHECK(notre::search<word>(text.begin(), text.begin() + 2) == false);
+CHECK(notre::search<word>(subject.begin(), subject.end()) == "ab");
+CHECK(notre::search<word>(subject.begin(), subject.begin() + 2) == false);
 TEST(Objects, SearchesContainers) {
-  EXPECT_EQ(notre::search<word>(std::string(text)), "ab");
+  EXPECT_EQ(notre::search<word>(std::string(subject)), "ab");
   EXPECT_EQ(notre::search<word>(std::list<char>{'1', 'a'}).get<1>().size(), 1U);
   EXPECT_TRUE(notre::search<word>(std::vector<char>{'1', 'a'}));
 }

@@ -110,10 +110,10 @@ public:
   /// Gives the part that called.
   constexpr int end_call(int group) {
     const auto call = static_cast<int>(all[caller].n);
-    const number first = all[frame].n - 1;
+    const number from = all[frame].n - 1;
     const int inside = group - first_inside(nodes, group) + 1;
-    const number last = first + 2 + inside + (frame - 1 - groups);
-    for (number i = first; i < last; ++i) {
+    const number to = from + 2 + inside + (frame - 1 - groups);
+    for (number i = from; i < to; ++i) {
       const slot<It> old = all[i];
       note(old);
     }
