@@ -235,6 +235,12 @@ for (auto price : notre::search_all<R"(\$(\d+))">("tea $3, cake $5, boat $9000")
 std::cout << sum << "\n"; // 9008
 ```
 
+To know only how many there are, count them:
+
+```c++
+std::cout << notre::count<"an">("banana") << "\n"; // 2
+```
+
 ### Cut a text into pieces
 
 `split` gives you what is between the matches:
@@ -415,6 +421,7 @@ All of them take a pattern, then options if you want, and then a text: `notre::s
 | `search` | the first match |
 | `starts_with` | a match at the beginning |
 | `search_all` | a range of all matches |
+| `count` | how many matches there are |
 | `split` | a range of the pieces between the matches |
 | `tokenize` | a range of matches that follow each other without a gap |
 | `iterator` | an iterator over all matches. Its end is `notre::sentinel` |
@@ -423,7 +430,7 @@ All of them take a pattern, then options if you want, and then a text: `notre::s
 | `error_info<pattern>()` | the same in parts: `kind`, `position`, `line`, `column`, `reason` |
 | `debug::dump_ast<pattern>()` | how notre has read it |
 
-- `match`, `search`, `starts_with`, `search_all`, `split`, `tokenize` and `iterator` have a twin for texts
+- `match`, `search`, `starts_with`, `search_all`, `count`, `split`, `tokenize` and `iterator` have a twin for texts
   with lines, such as `multiline_search`.
 - They are objects, so you can give them names and pass them around:
   `constexpr auto is_word = notre::match<"[a-z]+">;`

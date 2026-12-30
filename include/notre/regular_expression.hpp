@@ -109,6 +109,22 @@ struct iterator_method : detail::range_over<regex_iterator, search_method> {
   static constexpr auto exec() noexcept { return regex_end_iterator{}; }
 };
 
+/// How many matches there are.
+struct count_method {
+  template <typename Modifier = singleline, typename ResultIterator = void,
+            typename RE, typename It, typename End>
+  static constexpr NOTRE_FORCE_INLINE std::size_t exec(It begin, End end,
+                                                       RE re) noexcept {
+    std::size_t found = 0;
+    for (auto at =
+             iterator_method::exec<Modifier, ResultIterator>(begin, end, re);
+         at != regex_end_iterator{}; ++at) {
+      ++found;
+    }
+    return found;
+  }
+};
+
 /// A pattern that can be called with a subject. This can be two iterators, a
 /// range of characters, a string_view of any kind, or a C string.
 template <typename RE, typename Method, typename Modifier>
@@ -232,6 +248,10 @@ public:
     return with<range_method>::exec(std::forward<Args>(args)...);
   }
   template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto count(Args &&...args) noexcept {
+    return with<count_method>::exec(std::forward<Args>(args)...);
+  }
+  template <typename... Args>
   static constexpr NOTRE_FORCE_INLINE auto split(Args &&...args) noexcept {
     return with<split_method>::exec(std::forward<Args>(args)...);
   }
@@ -267,6 +287,11 @@ public:
   }
   template <typename... Args>
   static constexpr NOTRE_FORCE_INLINE auto
+  multiline_count(Args &&...args) noexcept {
+    return with<count_method, multiline>::exec(std::forward<Args>(args)...);
+  }
+  template <typename... Args>
+  static constexpr NOTRE_FORCE_INLINE auto
   multiline_split(Args &&...args) noexcept {
     return with<split_method, multiline>::exec(std::forward<Args>(args)...);
   }
@@ -284,7 +309,8 @@ public:
 
 template <typename RE> regular_expression(RE) -> regular_expression<RE>;
 
-/// Pipes a subject into a pattern that gives a range, as text | split<",">.
+/// Pipes a subject into a pattern that gives a range, as text | split<",">, or
+/// that counts.
 template <typename Range, typename RE, typename Modifier>
 constexpr auto
 operator|(Range &&range,
@@ -301,6 +327,12 @@ template <typename Range, typename RE, typename Modifier>
 constexpr auto
 operator|(Range &&range,
           regular_expression<RE, split_method, Modifier> re) noexcept {
+  return re.exec(std::forward<Range>(range));
+}
+template <typename Range, typename RE, typename Modifier>
+constexpr auto
+operator|(Range &&range,
+          regular_expression<RE, count_method, Modifier> re) noexcept {
   return re.exec(std::forward<Range>(range));
 }
 template <typename Range, typename RE, typename Modifier>

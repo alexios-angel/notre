@@ -44,6 +44,11 @@ NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
 [[deprecated("use search_all")]] constexpr auto range =
     detail::regex_for<input, range_method, singleline, Modifiers...>();
 
+/// Counts all matches: count<"an">("banana") is 2.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto count =
+    detail::regex_for<input, count_method, singleline, Modifiers...>();
+
 /// Gives a range of the pieces between the matches.
 NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
 constexpr auto split =
@@ -91,6 +96,11 @@ constexpr auto multiline_search_all =
 NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
 [[deprecated("use multiline_search_all")]] constexpr auto multiline_range =
     detail::regex_for<input, range_method, multiline, Modifiers...>();
+
+/// Counts all matches in a subject with lines.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
+constexpr auto multiline_count =
+    detail::regex_for<input, count_method, multiline, Modifiers...>();
 
 /// Gives a range of the pieces between the matches in a subject with lines.
 NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>

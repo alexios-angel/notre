@@ -53,6 +53,29 @@ CHECK(count_places(notre::search_all<letters>(std::string_view("aab"))) == 3);
 CHECK(count_places(notre::search_all<letters>(std::string_view(""))) == 1);
 CHECK(count_places(notre::split<comma>(std::string_view(",a,"))) == 3);
 
+// Matches can be counted without a look at them. Empty ones count, too.
+using namespace std::string_view_literals;
+static constexpr auto pair = ctll::fixed_string("..");
+static constexpr auto line = ctll::fixed_string("^.$");
+
+CHECK(notre::count<pair>("abcde") == 2);
+CHECK(notre::count<pair>("a") == 0);
+CHECK(notre::count<letters>("aab") == 3);
+CHECK(notre::count<letters, notre::case_insensitive>("AbA") == 4);
+CHECK(notre::count<line>("a\nb") == 0);
+CHECK(notre::multiline_count<line>("a\nb\n\nc") == 3);
+CHECK(("abcde"sv | notre::count<pair>) == 2);
+CHECK(("a\nb"sv | notre::multiline_count<line>) == 2);
+static_assert(std::is_same_v<decltype(notre::count<pair>("")), std::size_t>);
+#if __cpp_char8_t
+CHECK(notre::count<pair>(u8"\u00E4\u00F6\u00FC\u4E2D") == 2);
+#endif
+
+TEST(Range, CountsInContainers) {
+  EXPECT_EQ(notre::count<pair>(std::string("abcd")), 2U);
+  EXPECT_EQ(notre::count<comma>(std::vector<char>{',', 'a', ','}), 2U);
+}
+
 // The match of *i++ stays, although the iterator that had it is gone.
 constexpr bool keeps_match() {
   const auto all = notre::search_all<pattern>(std::string_view("12,34"));
