@@ -3640,14 +3640,26 @@ protected:
     read_options();
   }
 
-  /// Reads options, as in (?i), (?im-s) or (?^m). Those behind a - go off, and
-  /// a ^ puts off all that can be on, except for U.
+  /// Whether the options that come next are for a group only, as in (?i:a).
+  constexpr bool has_group_behind() const {
+    cursor ahead = in;
+    while (!ahead.ended() && ahead.peek() != U')' && ahead.peek() != U':') {
+      ++ahead.at;
+    }
+    return ahead.peek() == U':';
+  }
+
+  /// Reads options, as in (?i), (?im-s:a) or (?^m). Those behind a - go off,
+  /// and a ^ puts off all that can be on, except for U.
   constexpr void read_options() {
     if constexpr (reads_like_ctre) {
       if (in.peek() == U')') {
         in.fail("an option is missing here");
         return;
       }
+    }
+    if (has_group_behind()) {
+      out.begin(part::branch); // When it ends, the options do, too.
     }
     const bool starts_anew = in.take(U'^');
     for (const mode_word &one : mode_words) {
@@ -3656,7 +3668,7 @@ protected:
       }
     }
     bool on = true;
-    while (!in.ended() && in.peek() != U')') {
+    while (!in.ended() && in.peek() != U')' && in.peek() != U':') {
       if (on && !starts_anew && in.take(U'-')) {
         on = false;
       } else if (!read_option(on)) {
@@ -3664,8 +3676,10 @@ protected:
         return;
       }
     }
-    in.need(U')', "the ) behind the options is missing");
-    out.settle(); // so that no quantifier can come
+    if (!in.take(U':')) {
+      in.need(U')', "the ) behind the options is missing");
+      out.settle(); // so that no quantifier can come
+    }
   }
 
   /// Reads an option. To CTRE, (?c) is what (?-i) is to PCRE2.

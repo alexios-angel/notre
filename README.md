@@ -484,7 +484,8 @@ std::cout << time.get<3>().to_optional_number().value_or(-1) << "\n";           
 | | `(?U)` | `a+` takes few, and `a+?` many |
 | | `(?^)` | puts off `i`, `m`, `s` and `n` |
 
-An option in the pattern counts from there to the end of its group. `(?im-s)` puts two on and one off.
+An option in the pattern counts from there to the end of its group. `(?im-s)` puts two on and one off, and in
+`(?i:hello) world` only the first word can have other cases.
 
 </details>
 
@@ -540,6 +541,7 @@ notre reads the syntax of Perl and PCRE2. What it can't read is an error, never 
 | Other things | |
 |---|---|
 | `(?i)` `(?m)` `(?s)` `(?n)` `(?U)` `(?-i)` `(?im-s)` `(?^)` | options |
+| `(?i:...)` `(?s-i:...)` | options for this group only |
 | `(?#...)` | a comment |
 | `(?C1)` `(?C'name')` | a callout |
 
@@ -851,7 +853,7 @@ In multiline mode both are off, and `MULTILINE` is on. A line ends with `\n`, an
 
 **What notre doesn't read yet:**
 
-- `(?x)`, and options for one group only, such as `(?i:...)`. Write `(?:(?i)...)` for that.
+- `(?x)`
 - `[[:<:]]` and `[[:>:]]`
 - everything that begins with `(*`: verbs such as `(*SKIP)`, and long names such as `(*positive_lookahead:...)`
 - sets that are calculated from others, `(?[...])`

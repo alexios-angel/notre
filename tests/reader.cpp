@@ -267,4 +267,25 @@ DIFFERS("(?-s)a.(?s).", "a\n\n"sv);
 MATCHES("(?n)(a)(?<b>b)\\1", "abb"sv);
 MATCHES("(?U)(?>(a+))a++b\\1", "aaba"sv);
 MATCHES("(?im)a", "A"sv);
+
+// options for a group only
+CHECK(mistake_in(U"(?i:a)(?im-s:a)(?-i:a)(?-:a)(?^:a)(?^s:a)(?aD:a)(?i:)*") ==
+      notre::detail::none);
+CHECK(mistake_in(U"(?i|a)") == 3);
+CHECK(mistake_in(U"(?|i:a)(?i|a:)") == 10);
+CHECK(mistake_in(U"(?i:a") == 5);
+CHECK(mistake_in(U"(?i:+)") == 4);
+CHECK(mistake_in(U"(?^-i:a)") == 3);
+CHECK(mistake_in(U"(?(?i:a)b|c)") == 6);
+MATCHES("(?i:a)b", "Ab"sv);
+DIFFERS("(?i:a)b", "AB"sv);
+MATCHES("(?i:a(?-i:b)c)d", "AbCd"sv);
+DIFFERS("(?i:a(?-i:b)c)d", "ABCd"sv);
+MATCHES("(?i)a(?^:b)c", "AbC"sv);
+DIFFERS("(?i)a(?^:b)c", "ABC"sv);
+MATCHES("(?i:a|b)+c", "aBAbc"sv);
+MATCHES("(?-s:.)(?s-i:.)", "a\n"sv);
+DIFFERS("(?-s:.)(?s-i:.)", "\na"sv);
+MATCHES("(?n:(a))(b)\\1", "abb"sv);
+MATCHES("(?U:(?>(a+)))(?>(a+))b\\1-\\2", "aaaba-aa"sv);
 MATCHES("(?<n>a)\\k{ n }\\g{ 1 }", "aaa"sv);
