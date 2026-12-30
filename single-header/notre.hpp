@@ -9686,23 +9686,31 @@ inline constexpr code_range byte_kinds[8][2]{
     {{0x09, 0x0D}, {U' ', U' '}}, {{0x80, 0xFF}, {0x80, 0xFF}},
 };
 
-/// Tables that all patterns share.
-struct kinds_of_bytes {
-  byte_set all[8];       ///< the bytes of each kind
-  unsigned char of[256]; ///< the kind of each byte, as a bit
+/// The bytes of each kind.
+struct bytes_of_kinds {
+  byte_set all[8];
 
-  constexpr kinds_of_bytes() : all{}, of{} {
+  constexpr bytes_of_kinds() : all{} {
     for (int kind = 0; kind < 8; ++kind) {
-      add(kind, byte_kinds[kind][0]);
-      add(kind, byte_kinds[kind][1]);
+      all[kind].add(byte_kinds[kind][0]);
+      all[kind].add(byte_kinds[kind][1]);
     }
   }
+};
 
-private:
-  constexpr void add(int kind, const code_range &more) {
-    all[kind].add(more);
-    for (char32_t c = more.low; c <= more.high; ++c) {
-      of[c] = static_cast<unsigned char>(1U << kind);
+inline constexpr bytes_of_kinds kind_sets;
+
+/// The kind of each byte, as a bit. Only this table is there at run time, once
+/// for all patterns.
+struct kinds_of_bytes {
+  unsigned char of[256];
+
+  constexpr kinds_of_bytes() : of{} {
+    for (int i = 0; i < 16; ++i) {
+      const code_range &one = byte_kinds[i / 2][i % 2];
+      for (char32_t c = one.low; c <= one.high; ++c) {
+        of[c] = static_cast<unsigned char>(1U << (i / 2));
+      }
     }
   }
 };
@@ -9792,9 +9800,9 @@ inline constexpr simple_set all_sets{0, 4, {}};
 constexpr simple_set simplify(byte_set set, bool with_kinds) {
   simple_set all{};
   for (int kind = 0; kind < 8 && with_kinds; ++kind) {
-    if (has_all(set, kinds_table.all[kind])) {
+    if (has_all(set, kind_sets.all[kind])) {
       all.kinds = static_cast<unsigned char>(all.kinds | 1U << kind);
-      remove(set, kinds_table.all[kind]);
+      remove(set, kind_sets.all[kind]);
     }
   }
   char32_t low = find_byte(set, 0);
