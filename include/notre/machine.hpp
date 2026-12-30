@@ -327,7 +327,7 @@ private:
   constexpr int leave_group(int i) {
     const node &me = nodes[i];
     if (regs.ends_call(i)) {
-      return nodes[regs.end_call(i)].next;
+      return nodes[regs.end_call(i, here, text)].next;
     }
     if (me.a == 0) {
       return finish();
@@ -414,12 +414,7 @@ private:
   }
 
   constexpr int enter_call(int i) {
-    const int group = nodes[i].b;
-    if (regs.is_endless(group, here)) {
-      return failed;
-    }
-    regs.begin_call(i, here);
-    return group;
+    return regs.begin_call(i, here, text) ? nodes[i].b : failed;
   }
 
   // Parts without anything inside

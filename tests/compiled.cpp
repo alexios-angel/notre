@@ -246,6 +246,8 @@ TEST(Compiled, CharactersBehindEachOther) {
   EXPECT_EQ(find_in_list<"(?<=ab|c)d\\b">("adabd"), "4,5");
   EXPECT_EQ(find_in_list<"[^\"\\\\]+">("\"ab, cd"), "1,7");
   EXPECT_EQ(find_in_list<"(a|b)\\1{2}$">("ababbb"), "3,6 3,4");
+  EXPECT_EQ(find_in_list<"(\\d+|(?1)\\+\\d+);">("1+23+4+5;"), "0,9 0,8");
+  EXPECT_EQ(find_in_list<"a\\Kb">("ab, cd"), "1,2");
 }
 
 CHECK(find_in<"[^a-z]+">(std::u32string_view(U"ab\u00E9\u8A9E-c")) == "2,5");

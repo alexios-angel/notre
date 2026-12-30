@@ -6819,14 +6819,18 @@ template <typename It, typename End> struct NOTRE_PER_PROCESSOR subject {
   }
 
   /// Whether the second place is the first one or comes behind it.
-  constexpr bool is_in_order(It first, const It &second) const {
+  constexpr bool is_in_order(const It &first, const It &second) const {
     if constexpr (has_places) {
       return place_of(first) <= place_of(second);
     } else {
-      while (first != second && first != end) {
-        ++first;
+      // Both go on until one comes to where the other one began.
+      It one = first;
+      It other = second;
+      while (one != second && other != first && one != end && other != end) {
+        ++one;
+        ++other;
       }
-      return first == second;
+      return one == second || other == end;
     }
   }
 
@@ -7385,15 +7389,39 @@ public:
   }
 
   // Calls. What the group changes is saved, and comes back at its end.
+  //
+  // A group may call itself at the place where it began: (\d+|(?1)\+\d+) takes
+  // 1+2+3 like that. A call inside of others at the same place can only find
+  // something new when the outermost of them has come to its end, and further
+  // than when the newest one began. Without that, they would go on for ever.
 
-  constexpr void begin_call(int i, It here) {
+  /// Begins a call, unless it can't find anything new.
+  template <typename Text>
+  constexpr bool begin_call(int i, const It &here, const Text &text) {
     const int to = nodes[i].b;
     const number height = size;
+    const number newest = find_call(frame, to, here, text);
+    It reached = here;
+    if (newest != none) {
+      number outermost = newest;
+      while (known_of(outermost, to).n == is_inner) {
+        outermost = find_call(all[outermost].n - 1, to, here, text);
+      }
+      reached = known_of(outermost, to).end;
+      if (known_of(outermost, to).n == is_new ||
+          (outermost != newest && known_of(newest, to).end == reached)) {
+        return false;
+      }
+    }
     save(frame, caller);
     save(first_inside(nodes, to), to);
     save(groups + 1, frame - 1);
     all[frame] = {frame, height + 1, here};
     all[caller] = {caller, i, here};
+    slot<It> &mine = known_of(frame, to);
+    mine.n = newest == none ? is_new : is_inner;
+    mine.end = reached;
+    return true;
   }
 
   /// Whether the newest call is one of this group. 0 stands for any group.
@@ -7408,7 +7436,14 @@ public:
   }
 
   /// Gives the part that called.
-  constexpr int end_call(int group) {
+  template <typename Text>
+  constexpr int end_call(int group, const It &here, const Text &text) {
+    slot<It> &mine = known_of(frame, group);
+    if (mine.n == is_new ||
+        (mine.n == has_ended && !text.is_in_order(here, mine.end))) {
+      mine.n = has_ended;
+      mine.end = here;
+    }
     const auto call = static_cast<int>(all[caller].n);
     const number from = all[frame].n - 1;
     const int inside = group - first_inside(nodes, group) + 1;
@@ -7420,22 +7455,41 @@ public:
     return call;
   }
 
-  /// Whether the newest call of a group began here too. Then it would only
-  /// call itself again and again.
-  constexpr bool is_endless(int group, It here) const {
-    slot<It> newest = all[frame];
-    number call = all[caller].n;
-    while (newest.n != 0) {
-      if (nodes[call].b == group) {
-        return newest.at == here;
-      }
-      call = all[newest.n].n;
-      newest = all[newest.n - 1];
-    }
-    return false;
+private:
+  // What else is known about a call.
+  static constexpr number is_new = 0;    ///< it hasn't come to its end yet
+  static constexpr number has_ended = 1; ///< it has, and the furthest is known
+  static constexpr number is_inner = 2;  ///< it is inside of others at the same
+                                         ///< place, and how far the outermost
+                                         ///< had come before is known
+
+  /// This lies where the old value of the group's register is kept, for that
+  /// one has neither a number nor an end.
+  constexpr slot<It> &known_of(number call, int group) {
+    return all[all[call].n + 1 + group - first_inside(nodes, group)];
   }
 
-private:
+  /// Finds the newest call of a group that began here, from a call on outwards.
+  /// The calls around one that began before this place did so, too. Only a look
+  /// at what comes before can go back, and when calls go there and back for
+  /// ever, this notices it at the first of their places.
+  template <typename Text>
+  constexpr number find_call(number call, int group, const It &here,
+                             const Text &text) const {
+    while (all[call].n != 0) {
+      const bool is_here = all[call].at == here;
+      if (is_here && nodes[all[call + 1].n].b == group) {
+        return call;
+      }
+      if (!is_here &&
+          !(Text::has_places && text.is_in_order(here, all[call].at))) {
+        return none;
+      }
+      call = all[call].n - 1;
+    }
+    return none;
+  }
+
   /// Keeps the values of all registers from one to another.
   constexpr void save(int from, int last) {
     for (int i = from; i <= last; ++i) {
@@ -7769,7 +7823,7 @@ private:
   constexpr int leave_group(int i) {
     const node &me = nodes[i];
     if (regs.ends_call(i)) {
-      return nodes[regs.end_call(i)].next;
+      return nodes[regs.end_call(i, here, text)].next;
     }
     if (me.a == 0) {
       return finish();
@@ -7856,12 +7910,7 @@ private:
   }
 
   constexpr int enter_call(int i) {
-    const int group = nodes[i].b;
-    if (regs.is_endless(group, here)) {
-      return failed;
-    }
-    regs.begin_call(i, here);
-    return group;
+    return regs.begin_call(i, here, text) ? nodes[i].b : failed;
   }
 
   // Parts without anything inside

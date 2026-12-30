@@ -152,14 +152,18 @@ template <typename It, typename End> struct NOTRE_PER_PROCESSOR subject {
   }
 
   /// Whether the second place is the first one or comes behind it.
-  constexpr bool is_in_order(It first, const It &second) const {
+  constexpr bool is_in_order(const It &first, const It &second) const {
     if constexpr (has_places) {
       return place_of(first) <= place_of(second);
     } else {
-      while (first != second && first != end) {
-        ++first;
+      // Both go on until one comes to where the other one began.
+      It one = first;
+      It other = second;
+      while (one != second && other != first && one != end && other != end) {
+        ++one;
+        ++other;
       }
-      return first == second;
+      return one == second || other == end;
     }
   }
 

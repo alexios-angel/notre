@@ -158,6 +158,31 @@ CHECK(look_for(U"\\b(?:(a|b)(?1)?)+", "abab") == "0,4 2,3");
 CHECK(look_for(U"^((.)(?1)\\2|.?)$", "abcba") == "0,5 0,5 0,1");
 CHECK(look_for(U"(a(?1)?b)", "aabb") == "0,4 0,4");
 
+// a group can call itself at the place where it began, as long as that finds
+// something new
+CHECK(look_for(U"^(\\d+|(?1)\\+\\d+)$", "1+23+4+5+6+78") == "0,13 0,13");
+CHECK(look_for(U"(\\w|(?1),\\w);", "a,b,c,d;") == "0,8 0,7");
+CHECK(look_for(U"^(|(?1)b)$", "bbb") == "0,3 0,3");
+CHECK(look_for(U"^((?1)??.)a", "bbbba") == "0,5 0,4");
+CHECK(look_for(U"^(\\d|(?1)\\+(?1))$", "1+2+3+4") == "0,7 0,7");
+CHECK(look_for(U"^(\\d|(?1)\\+\\d|(?1)-\\d)$", "1+2+3-4") == "0,7 0,7");
+CHECK(look_for(U"a|(?R)b", "abbb", {0, true, false}, false) == "0,4");
+CHECK(look_for(U"^(?(DEFINE)(a|(?2)b)((?1)c))(?1)$", "acbcb") == "0,5 - -");
+CHECK(look_for(U"^((?=(a))?(?(2)a|b)|(?1)c)$", "acc") == "0,3 0,3 -");
+CHECK(look_for(U"(?(DEFINE)(?<sum>(?&product)|(?&sum)\\+(?&product))"
+               "(?<product>\\d|\\((?&sum)\\)|(?&product)\\*\\d))"
+               "^(?&sum)$",
+               "1*2+(3+4*5)*6+7") == "0,15 - -");
+
+// Without that it would go on for ever.
+CHECK(look_for(U"^(\\d+|(?1)\\+\\d+)$", "1+2+") == "");
+CHECK(look_for(U"^(a|(?1))b", "aab") == "");
+CHECK(look_for(U"^((?1)b|a)$", "ab") == "0,2 0,2");
+CHECK(look_for(U"^(?:a|(?R))b", "aab") == "");
+CHECK(look_for(U"^((?2)|a)((?1)|b)$", "ab") == "0,2 0,1 1,2");
+CHECK(look_for(U"^((?<=(?1))x|\\w(?1)|b)$", "aab") == "0,3 0,3");
+CHECK(look_for(U"(^|(?<=(?1)a))$", "aaaa") == "4,4 4,4");
+
 // or the whole pattern does
 CHECK(look_for(U"a(?R)?b", "aab") == "1,3");
 CHECK(look_for(U"\\w(?0)*\\w", "abc") == "0,2");
@@ -263,14 +288,12 @@ CHECK(look_for(U"(?!\\G)a", "aa") == "1,2");
 CHECK(look_for(U"A", "a", {folds, false, false}) == "0,1");
 CHECK(look_for(U"^.*$", "a\nb", {lines | dot_line, false, false}) == "0,1");
 
-// a group that calls itself again at the same place would never end, so that
-// call fails; PCRE2 gives up with an error
-CHECK(look_for(U"^(a|(?1)b)$", "ab") == "0,2 0,2");
+// such a call that comes before another way out would never end, so it fails;
+// PCRE2 gives up with an error
 CHECK(look_for(U"((?1)a|b)", "ba") == "0,2 0,2");
 CHECK(look_for(U"(?R)a|b", "ba") == "0,2");
 CHECK(look_for(U"(?R)", "a") == "");
-CHECK(look_for(U"^((?1)a|b)$", "baa") == "");
-CHECK(look_for(U"^(?(DEFINE)(a|(?2)b)((?1)c))(?1)$", "acb") == "");
+CHECK(look_for(U"^((?1)a|b)$", "baaaa") == "");
 
 TEST(Machine, LongSubjects) {
   EXPECT_GT(

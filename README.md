@@ -848,6 +848,7 @@ It can't always do that, and there is no limit of steps as in PCRE2. So take car
 | `\((?:[^()]+\|(?R))*\)`: a loop with a call, a back-reference or a condition in it, and another loop inside | `(aaa...a()`, 25 characters | 1 s, and with each character twice as long | `\((?:[^()]++\|(?R))*\)`, which gives nothing back: 6 ms for a million characters |
 | `(?:\r?\n)+$`: a `search` for a loop that repeats more than one character, and then something that is rarely there | 50,000 line ends and an x | 5.6 s, and four times as long for twice the text | `(?<![\r\n])(?:\r?\n)+$`, which begins only where the line ends begin: 0.2 ms |
 | `(a\|aa)+b`: a `match` for a loop that the interpreter has to remember | a million a's | 0.5 s, and 400 MB of memory | `a+b` |
+| `(\d\|(?1)\+(?1))`: a group that calls itself on both sides of something | `1+1+...+1x`, 28 characters | 0.8 s, and with each number three times as long | `\d(?:\+\d)*`, a loop: 0.3 ms for a million characters |
 
 If there is no memory left, the program ends. The simplest protection is a limit for the length of such texts.
 
@@ -927,7 +928,9 @@ Each of them is an error that says so.
   picture behind U+0600, and when `\X+` goes back, it gives back a whole row of flags at once.
 - With `(?i)` a letter of ASCII is never the same as one beyond it, as with PCRE2's option `(?r)`. Without that option PCRE2
   takes U+212A for a `k` and U+017F for an `s`.
-- A group that calls itself at the place where it began doesn't match. PCRE2 sometimes goes on, and sometimes gives an error.
+- A group can call itself before it has taken a character, as in `(?<sum>\d+|(?&sum)\+\d+)`, which takes `1+2+3`. The ways
+  that don't need the call have to come first. Where PCRE2 gives the error that a call never ends, it just doesn't match
+  here.
 - Wrong UTF-8 is read as U+FFFD, which `.` takes. PCRE2 gives an error, or with `PCRE2_MATCH_INVALID_UTF` never takes it.
 - When a new text has a group that isn't part of the match, PCRE2 gives an error, unless you ask it not to.
 - A look-behind can't have callouts.
