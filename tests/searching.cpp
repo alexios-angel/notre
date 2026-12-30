@@ -91,6 +91,7 @@ TEST(Searching, OneNeedle) {
   EXPECT_TRUE(is_like_machine<"[0-9]+">("ab1"));
   EXPECT_TRUE(is_like_machine<"(?<=a)bc(?!d)">("abcd"));
   EXPECT_TRUE(is_like_machine<"a\\x00">({"ab\0", 3}));
+  EXPECT_TRUE(is_like_machine<"\\x00">({"ab\0", 3}));
   EXPECT_TRUE(is_like_machine<"[\\x80-\\xFF]a">("a\x80\xFF-"));
   EXPECT_TRUE(is_like_machine<U"[\u0100-\u0200]a|bab">("ab"));
 }

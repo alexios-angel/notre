@@ -10520,11 +10520,25 @@ NOTRE_FORCE_INLINE int zeros_after(std::uint32_t bits) {
 #if defined(__AVX512BW__) && defined(__AVX512VL__)
 #define NOTRE_HAS_MASKS
 
-/// A bit for each place that is 0.
-NOTRE_FORCE_INLINE std::uint32_t zeros_of(block<32> here) {
+/// Loads the bytes of a block whose bits are set, and 0 for the others. Those
+/// may be where the program can't read.
+NOTRE_FORCE_INLINE block<32> load_some(const unsigned char *from,
+                                       std::uint32_t which) {
+  using chars = block_type<32, char>::type;
+#ifdef __clang__
+  const auto *source = reinterpret_cast<const chars *>(from);
+#else
+  const auto *source = reinterpret_cast<const char *>(from);
+#endif
+  return reinterpret_cast<block<32>>(
+      __builtin_ia32_loaddquqi256_mask(source, chars{}, which));
+}
+
+/// A bit for each place that is 0, but only where the other bits are set.
+NOTRE_FORCE_INLINE std::uint32_t zeros_of(block<32> here, std::uint32_t which) {
   using chars = block_type<32, char>::type;
   return __builtin_ia32_cmpb256_mask(reinterpret_cast<chars>(here), chars{}, 0,
-                                     ~0U);
+                                     which);
 }
 
 /// Adds the bits in which two blocks differ, all in one step.
@@ -11052,6 +11066,11 @@ struct NOTRE_PER_PROCESSOR needle_set {
   /// Where the offsets are, with the largest one behind them.
   static constexpr int offsets = bytes_of_test * tests;
 
+  /// How far behind a place the last byte is that a test looks at.
+  NOTRE_FORCE_INLINE int reach() const {
+    return get_byte(words, offsets + Size);
+  }
+
   std::uint64_t words[(offsets + Size + 8) / 8]{};
 
   constexpr explicit needle_set(const needle_plan &plan) {
@@ -11094,12 +11113,9 @@ template <int Width, int Count, int Size, test_kind Kind> class needle_finder {
   std::ptrdiff_t offsets[Size];
 
 public:
-  template <int... Is, int... Tests>
-  NOTRE_FORCE_INLINE needle_finder(const needles &all,
-                                   std::integer_sequence<int, Is...>,
-                                   std::integer_sequence<int, Tests...>)
-      : bytes{spread<Width>(get_byte(all.words, Is))...},
-        offsets{get_byte(all.words, needles::offsets + Tests)...} {}
+  NOTRE_FORCE_INLINE explicit needle_finder(const needles &all)
+      : needle_finder(all, std::make_integer_sequence<int, needles::offsets>(),
+                      each_test()) {}
 
   /// The first of some places where a needle is, or else their number. A block
   /// of 16 bytes comes with a second one, which is as far behind it as there
@@ -11122,7 +11138,22 @@ public:
     }
   }
 
+#ifdef NOTRE_HAS_MASKS
+  /// A bit for each of 1 to 32 places where a needle is.
+  NOTRE_FORCE_INLINE std::uint32_t look_at_few(const unsigned char *from,
+                                               std::ptrdiff_t places) const {
+    return look_at_some(from, ~0U >> (32 - places), each_needle(), each_test());
+  }
+#endif
+
 private:
+  template <int... Is, int... Tests>
+  NOTRE_FORCE_INLINE needle_finder(const needles &all,
+                                   std::integer_sequence<int, Is...>,
+                                   std::integer_sequence<int, Tests...>)
+      : bytes{spread<Width>(get_byte(all.words, Is))...},
+        offsets{get_byte(all.words, needles::offsets + Tests)...} {}
+
   /// Goes on step by step up to the last one. Returns the first place where a
   /// needle is, or none, and at is then behind the last step.
   NOTRE_FORCE_INLINE std::ptrdiff_t
@@ -11147,8 +11178,8 @@ private:
   /// masks are slow, so many tests share one.
   NOTRE_FORCE_INLINE std::uint32_t look_at(const unsigned char *from) const {
 #ifdef NOTRE_HAS_MASKS
-    if constexpr (Width == 32 && needles::tests > 3) {
-      return collect(from, each_needle(), each_test());
+    if constexpr (needles::tests > 3) {
+      return look_at_some(from, ~0U, each_needle(), each_test());
     } else
 #endif
     {
@@ -11160,16 +11191,17 @@ private:
   NOTRE_FORCE_INLINE places<Width>
   find_in(const unsigned char *from, std::integer_sequence<int, Needles...>,
           std::integer_sequence<int, Tests...> tests) const {
-    const block<Width> here[]{load_for_test(from + offsets[Tests])...};
+    const block<Width> here[]{
+        load_for_test(load<Width>(from + offsets[Tests]))...,
+    };
     return (has_needle(here, Needles * Size, tests) | ...);
   }
 
-  NOTRE_FORCE_INLINE static block<Width>
-  load_for_test(const unsigned char *from) {
+  NOTRE_FORCE_INLINE static block<Width> load_for_test(block<Width> here) {
     if constexpr (Kind == test_kind::letter) {
-      return load<Width>(from) | spread<Width>(case_bit);
+      return here | spread<Width>(case_bit);
     } else {
-      return load<Width>(from);
+      return here;
     }
   }
 
@@ -11205,15 +11237,18 @@ private:
   }
 
 #ifdef NOTRE_HAS_MASKS
-  /// The same as look_at(). It collects what is wrong at each place, and
-  /// compares that with 0 at the end.
+  /// The same as look_at(), but only for places whose bits are set. It collects
+  /// what is wrong at each place, and compares that with 0 at the end.
   template <int... Needles, int... Tests>
   NOTRE_FORCE_INLINE std::uint32_t
-  collect(const unsigned char *from, std::integer_sequence<int, Needles...>,
-          std::integer_sequence<int, Tests...> tests) const {
-    const block<Width> here[]{load_for_test(from + offsets[Tests])...};
-    return zeros_of(
-        least<Width>(what_is_wrong(here, Needles * Size, tests)...));
+  look_at_some(const unsigned char *from, std::uint32_t which,
+               std::integer_sequence<int, Needles...>,
+               std::integer_sequence<int, Tests...> tests) const {
+    const block<Width> here[]{
+        load_for_test(load_some(from + offsets[Tests], which))...,
+    };
+    return zeros_of(least<Width>(what_is_wrong(here, Needles * Size, tests)...),
+                    which);
   }
 
   template <int First, int... Tests>
@@ -11233,20 +11268,36 @@ private:
 #endif
 };
 
+#ifdef NOTRE_HAS_MASKS
+/// Finds the first place where a needle is in a text that has less than 32.
+template <int Count, int Size, test_kind Kind>
+NOTRE_NEVER_INLINE const unsigned char *
+find_needle_in_few(const unsigned char *from, const unsigned char *end,
+                   needle_set<Count, Size, Kind> needles) {
+  const std::ptrdiff_t places = end - from - needles.reach();
+  if (places <= 0) {
+    return end;
+  }
+  const needle_finder<32, Count, Size, Kind> finder(needles);
+  const std::uint32_t found = finder.look_at_few(from, places);
+  return found != 0 ? from + first_of(found) : end;
+}
+#endif
+
 /// Finds the first place where a needle is, or the end of the text. Patterns
 /// whose needles are alike in number and kind share this code.
 template <int Width, int Count, int Size, test_kind Kind>
 NOTRE_NEVER_INLINE const unsigned char *
 find_needle(const unsigned char *from, const unsigned char *end,
             needle_set<Count, Size, Kind> needles) {
-  constexpr int offsets = needle_set<Count, Size, Kind>::offsets;
-  constexpr std::make_integer_sequence<int, offsets> each_byte;
-  constexpr std::make_integer_sequence<int, Size> each_test;
-  const std::ptrdiff_t places =
-      end - from - get_byte(needles.words, offsets + Size);
+  const std::ptrdiff_t places = end - from - needles.reach();
   if constexpr (Width > 16) {
     if (places < Width) {
+#ifdef NOTRE_HAS_MASKS
+      return find_needle_in_few(from, end, needles);
+#else
       return find_needle<16>(from, end, needles);
+#endif
     }
   }
   if (places <= 0) {
@@ -11260,8 +11311,7 @@ find_needle(const unsigned char *from, const unsigned char *end,
       text = copy;
     }
   }
-  const needle_finder<Width, Count, Size, Kind> finder(needles, each_byte,
-                                                       each_test);
+  const needle_finder<Width, Count, Size, Kind> finder(needles);
   const std::ptrdiff_t at = finder.find(text, places);
   return at < places ? from + at : end;
 }

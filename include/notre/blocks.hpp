@@ -83,11 +83,25 @@ NOTRE_FORCE_INLINE int zeros_after(std::uint32_t bits) {
 #if defined(__AVX512BW__) && defined(__AVX512VL__)
 #define NOTRE_HAS_MASKS
 
-/// A bit for each place that is 0.
-NOTRE_FORCE_INLINE std::uint32_t zeros_of(block<32> here) {
+/// Loads the bytes of a block whose bits are set, and 0 for the others. Those
+/// may be where the program can't read.
+NOTRE_FORCE_INLINE block<32> load_some(const unsigned char *from,
+                                       std::uint32_t which) {
+  using chars = block_type<32, char>::type;
+#ifdef __clang__
+  const auto *source = reinterpret_cast<const chars *>(from);
+#else
+  const auto *source = reinterpret_cast<const char *>(from);
+#endif
+  return reinterpret_cast<block<32>>(
+      __builtin_ia32_loaddquqi256_mask(source, chars{}, which));
+}
+
+/// A bit for each place that is 0, but only where the other bits are set.
+NOTRE_FORCE_INLINE std::uint32_t zeros_of(block<32> here, std::uint32_t which) {
   using chars = block_type<32, char>::type;
   return __builtin_ia32_cmpb256_mask(reinterpret_cast<chars>(here), chars{}, 0,
-                                     ~0U);
+                                     which);
 }
 
 /// Adds the bits in which two blocks differ, all in one step.

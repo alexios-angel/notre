@@ -767,7 +767,8 @@ libraries were asked for the same matches.
 | clang 23, geometric mean of 16 patterns | 0.31 | **13.84** | 1.31 | 0.83 |
 | GCC 16 | 0.54 | **15.54** | 1.31 | 0.83 |
 
-With `-mavx2`, notre looks at 32 places at once instead of 16, and gets to 23 GB/s with either compiler.
+With `-mavx2`, notre looks at 32 places at once instead of 16, and gets to 23 GB/s with either compiler. AVX-512
+(`-march=x86-64-v4`) is as fast there, and takes a third off the time for a search in a text of up to 200 characters.
 
 <details>
 <summary>All 16 patterns</summary>

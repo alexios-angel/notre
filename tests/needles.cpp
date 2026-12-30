@@ -258,6 +258,17 @@ TEST(Needles, FindsTheFirst) {
   EXPECT_TRUE((finds_needles<8, 3, test_kind::letters>()));
 }
 
+/// A step over the last places has zeros for the bytes behind them.
+TEST(Needles, FindsNoZerosBehindTheEnd) {
+  needle_plan zeros{};
+  zeros.count = 1;
+  zeros.size = 2;
+  zeros.offsets[1] = 3;
+  const std::vector<unsigned char> text(20, 'a');
+  EXPECT_TRUE((is_found_at<1, 2, test_kind::byte>(text.size(), text,
+                                                  text.size(), zeros)));
+}
+
 // Going back over a loop
 
 /// A block of letters that a test may find right or not.
