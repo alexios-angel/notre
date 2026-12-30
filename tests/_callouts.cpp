@@ -1,4 +1,5 @@
 #include "check.hpp"
+#include <gmock/gmock.h>
 #include <notre.hpp>
 
 // unbound callouts (no with_callouts modifier) are zero-width no-ops;
@@ -189,6 +190,37 @@ CHECK(notre::match<"AB(?C'x')", notre::case_insensitive,
                    notre::with_callouts<ctll::callout<"x", [](const auto &) {
                      return true;
                    }>>>("ab"sv));
+
+// How often callouts are called, in which order, and what their answers do. A
+// callout can't keep anything, so these find the watcher here.
+using watcher = testing::MockFunction<bool(std::size_t, std::size_t)>;
+static watcher *watching = nullptr;
+constexpr auto tell = [](const auto &c) {
+  return watching->Call(c.number, c.position);
+};
+using watched =
+    notre::with_callouts<ctll::callout<1, tell>, ctll::callout<2, tell>>;
+
+TEST(Callouts, ComeInTheOrderOfTheMatch) {
+  watcher calls;
+  watching = &calls;
+  const testing::InSequence in_this_order;
+  EXPECT_CALL(calls, Call(1, 1)).WillOnce(testing::Return(true));
+  EXPECT_CALL(calls, Call(1, 2)).WillOnce(testing::Return(true));
+  EXPECT_CALL(calls, Call(2, 2)).WillOnce(testing::Return(true));
+  const auto match = notre::match<"(?:a(?C1))+(?C2)b", watched>("aab"sv);
+  EXPECT_TRUE(match);
+}
+
+TEST(Callouts, SendTheMatchAnotherWay) {
+  watcher calls;
+  watching = &calls;
+  const testing::InSequence in_this_order;
+  EXPECT_CALL(calls, Call(1, 1)).WillOnce(testing::Return(false));
+  EXPECT_CALL(calls, Call(1, 2)).WillOnce(testing::Return(true));
+  const auto match = notre::search<"a+?(?C1)", watched>("aaa"sv);
+  EXPECT_EQ(match, "aa"sv);
+}
 
 #endif // CTLL_CALLOUT_SUPPORTED
 #endif // NOTRE_CNTTP_COMPILER_CHECK
