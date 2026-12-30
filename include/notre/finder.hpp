@@ -1,6 +1,7 @@
 #ifndef NOTRE_FINDER_HPP
 #define NOTRE_FINDER_HPP
 
+#include "blocks.hpp"
 #include "needles.hpp"
 
 #ifndef NOTRE_IN_A_MODULE
@@ -10,100 +11,9 @@
 #include <utility>
 #endif
 
-// Looks for needles in a text at run time, at all places of a block at once. A
-// block has 32 bytes where the compiler may use AVX2, else 16. NOTRE_NO_SIMD
-// asks for blocks of one byte, which some compilers get anyway.
+// Looks for needles in a text at run time, at all places of a block at once.
 
 namespace notre::detail {
-
-#if defined(__GNUC__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ &&          \
-    !defined(NOTRE_NO_SIMD)
-#ifdef __AVX2__
-inline constexpr int widest_block = 32;
-#else
-inline constexpr int widest_block = 16;
-#endif
-
-template <int Width, typename Byte = unsigned char> struct block_type {
-  using type __attribute__((vector_size(Width))) = Byte;
-};
-
-template <int Width> using block = typename block_type<Width>::type;
-
-/// Says for each place of a block whether it is right.
-template <int Width>
-using places = typename block_type<Width, signed char>::type;
-
-template <int Width>
-NOTRE_FORCE_INLINE block<Width> load(const unsigned char *from) {
-  block<Width> all;
-  __builtin_memcpy(&all, from, sizeof(all));
-  return all;
-}
-
-template <int Width> NOTRE_FORCE_INLINE block<Width> spread(int byte) {
-  block<Width> all;
-  __builtin_memset(&all, byte, sizeof(all));
-  return all;
-}
-
-/// A bit for each place that is right.
-template <int Width>
-NOTRE_FORCE_INLINE std::uint32_t bits_of(places<Width> found) {
-#ifdef __SSE2__
-  using chars = typename block_type<Width, char>::type;
-#ifdef __AVX2__
-  if constexpr (Width == 32) {
-    return static_cast<std::uint32_t>(
-        __builtin_ia32_pmovmskb256(reinterpret_cast<chars>(found)));
-  } else
-#endif
-  {
-    return static_cast<std::uint32_t>(
-        __builtin_ia32_pmovmskb128(reinterpret_cast<chars>(found)));
-  }
-#else
-  // The product has the lowest bits of eight bytes in its highest byte.
-  constexpr std::uint64_t ones = 0x0101010101010101;
-  constexpr std::uint64_t gather = 0x0102040810204080;
-  std::uint64_t halves[2];
-  __builtin_memcpy(halves, &found, sizeof(halves));
-  return static_cast<std::uint32_t>((halves[0] & ones) * gather >> 56 |
-                                    (halves[1] & ones) * gather >> 56 << 8);
-#endif
-}
-
-/// The number of the lowest bit that is set. One has to be.
-NOTRE_FORCE_INLINE int first_of(std::uint32_t bits) {
-  return __builtin_ctz(bits);
-}
-
-/// How many bits come after the highest one that is set. One has to be.
-NOTRE_FORCE_INLINE int zeros_after(std::uint32_t bits) {
-  return __builtin_clz(bits);
-}
-#else
-inline constexpr int widest_block = 1;
-
-template <int> using block = unsigned char;
-template <int> using places = int;
-
-template <int>
-NOTRE_FORCE_INLINE unsigned char load(const unsigned char *from) {
-  return *from;
-}
-
-template <int> NOTRE_FORCE_INLINE unsigned char spread(int byte) {
-  return static_cast<unsigned char>(byte);
-}
-
-template <int> NOTRE_FORCE_INLINE std::uint32_t bits_of(int found) {
-  return found != 0 ? 1 : 0;
-}
-
-NOTRE_FORCE_INLINE int first_of(std::uint32_t) { return 0; }
-NOTRE_FORCE_INLINE int zeros_after(std::uint32_t) { return 0; }
-#endif
 
 /// Copies the first and the last bytes of a text, so many of each.
 template <int Bytes>
@@ -126,14 +36,6 @@ copy_few(unsigned char *to, const unsigned char *from, std::ptrdiff_t size) {
     to[size / 2] = from[size / 2];
     copy_ends<1>(to, from, size);
   }
-}
-
-/// Says for each place of a block whether its byte is in a range.
-template <int Width>
-NOTRE_FORCE_INLINE places<Width> is_in(byte_range one, block<Width> here) {
-  return static_cast<block<Width>>((here | spread<Width>(one.bits)) -
-                                   spread<Width>(one.low)) <=
-         spread<Width>(one.high - one.low);
 }
 
 /// How many of the 16 bytes before a place are in a set of one to three ranges,
