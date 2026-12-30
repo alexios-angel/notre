@@ -120,7 +120,12 @@ foreach(source IN LISTS sources)
   file(STRINGS ${source} says LIMIT_COUNT 1)
   string(REPLACE "// " "" says "${says}")
   add_library(refused-${name} OBJECT EXCLUDE_FROM_ALL ${source})
-  target_link_libraries(refused-${name} PRIVATE notre)
+  if(name STREQUAL old_standard) # With the target, CMake would take a newer one.
+    target_include_directories(refused-${name} PRIVATE ${PROJECT_SOURCE_DIR}/include)
+    set_target_properties(refused-${name} PROPERTIES CXX_STANDARD 14)
+  else()
+    target_link_libraries(refused-${name} PRIVATE notre)
+  endif()
   add_test(NAME refused-${name}
            COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target refused-${name})
   set_tests_properties(refused-${name} PROPERTIES PASS_REGULAR_EXPRESSION "${says}"

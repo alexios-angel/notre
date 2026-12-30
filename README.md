@@ -366,9 +366,9 @@ More to read and run is in [`examples/`](examples).
 
 ## When something is wrong
 
-**Nothing compiles**, and the compiler says that "string literals can never be used in this context", or shows a hundred
-errors. Then it isn't in C++20 mode: add `-std=c++20`, or `-std=c++2a` for GCC 9. In C++17 a pattern
-[is written in another way](#reference).
+**Nothing compiles**, and the compiler says that "notre needs a newer C++", or that "string literals can never be used in
+this context". Then it isn't in C++20 mode: add `-std=c++20`, `-std=c++2a` for GCC 9, or `/std:c++20` in Visual Studio. In
+C++17 a pattern [is written in another way](#reference).
 
 **The pattern doesn't compile.** GCC 14, clang 20 and newer ones show the place and the reason, as at the
 top of this page. Older ones, and Visual Studio, only give the place, as in `problem_at_position<5>`.
