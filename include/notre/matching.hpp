@@ -3,6 +3,7 @@
 
 #include "callouts.hpp"
 #include "return_type.hpp"
+#include "run_machine.hpp"
 #include "searching.hpp"
 #include "table.hpp"
 

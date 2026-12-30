@@ -1,8 +1,8 @@
 #include "check.hpp"
 #include "places.hpp"
 #include <gtest/gtest.h>
-#include <notre/machine.hpp>
 #include <notre/reader.hpp>
+#include <notre/run_machine.hpp>
 #include <string>
 #include <string_view>
 
