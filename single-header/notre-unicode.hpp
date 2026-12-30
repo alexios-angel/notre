@@ -3646,8 +3646,10 @@ protected:
   constexpr void read_condition() {
     if (in.peek() == U'?') {
       out.begin(part::test);
+      const int inside = out.depth + 1;
       read_parenthesis();
-      if (out.top().kind != part::look) {
+      // Another condition may have begun a look, but that one is its own.
+      if (out.depth != inside || out.top().kind != part::look) {
         in.fail("only a group or a look can be a condition");
       }
       return;

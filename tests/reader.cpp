@@ -226,6 +226,14 @@ MATCHES("[a-\\Q\\E]+", "a-"sv);
 CHECK(mistake_in(U"[\\Qa]") == 5);
 CHECK(mistake_in(U"[\\Qb\\E-a]") == 7);
 
+// only a group or a look can be a condition, and no other condition
+CHECK(mistake_in(U"(?(?=a)b|c)(?(?<!a)b)(?(?!a)|c)") == notre::detail::none);
+CHECK(mistake_in(U"(?(?:a)b|c)") == 5);
+CHECK(mistake_in(U"(?(?i)b|c)") == 6);
+CHECK(mistake_in(U"(?(?(1)b|c)d|e)") == 7);
+CHECK(mistake_in(U"(?(?(?=a)b|c)d|e)") == 7);
+CHECK(mistake_in(U"(?(?=(?(?=a)b|c))d|e)") == notre::detail::none);
+
 // options
 CHECK(mistake_in(U"(?)(?-)(?^)(?-i)(?^s)(?aDi)(?a-ir)(?JU-n)a") ==
       notre::detail::none);
