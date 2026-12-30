@@ -74,7 +74,7 @@ no:     xor     eax, eax
   16 patterns ([all of them](#speed)):
 
   ```text
-  notre        ##################################################  13.8 GB/s
+  notre        ##################################################  13.7 GB/s
   PCRE2 (JIT)  #####                                                1.3 GB/s
   RE2          ###                                                  0.8 GB/s
   CTRE         #                                                    0.3 GB/s
@@ -82,7 +82,7 @@ no:     xor     eax, eax
   ```
 
 - **It is right.** It finds what [PCRE2](https://www.pcre.org) finds, the library behind the regexes of
-  PHP and `grep -P`. 60,000 answers for 2,400 patterns say so ([how](#right-answers)).
+  PHP and `grep -P`. 60,000 answers for 2,500 patterns say so ([how](#right-answers)).
 - **It is kind to your build.** Twenty patterns take less than two seconds. A long pattern takes longer, but it
   never explodes ([figures](#what-it-costs-to-compile)).
 - **It works while compiling, too.** `static_assert(notre::match<"[a-z]+">("yes"));` is fine.
@@ -768,33 +768,36 @@ libraries were asked for the same matches.
 
 | Search, GB/s | CTRE | notre | PCRE2 | RE2 |
 |---|---:|---:|---:|---:|
-| clang 23, geometric mean of 16 patterns | 0.31 | **13.84** | 1.31 | 0.83 |
-| GCC 16 | 0.54 | **15.54** | 1.31 | 0.83 |
+| clang 23, geometric mean of 16 patterns | 0.31 | **13.66** | 1.31 | 0.83 |
+| GCC 16 | 0.54 | **15.64** | 1.31 | 0.83 |
 
 With `-mavx2`, notre looks at 32 places at once instead of 16, and gets to 23 GB/s with either compiler. AVX-512
 (`-march=x86-64-v4`) is as fast there, and takes a third off the time for a search in a text of up to 200 characters.
+
+MSVC makes slower code. On GitHub's machines, [tools/speed.cpp](tools/speed.cpp) measures 1.6 to 5.5 GB/s for eight
+patterns with MSVC 14.4, and 7 to 18 ns for a short text.
 
 <details>
 <summary>All 16 patterns</summary>
 
 | Pattern, clang 23, GB/s | CTRE | notre | PCRE2 | RE2 |
 |---|---:|---:|---:|---:|
-| `Twain` | 1.75 | 25.20 | **25.68** | 14.69 |
-| `(?i)Twain` | 1.04 | 20.86 | **21.62** | 3.22 |
-| `[a-z]shing` | 0.41 | **21.16** | 0.28 | 0.70 |
-| `Huck[a-zA-Z]+\|Saw[a-zA-Z]+` | 0.95 | **22.30** | 16.78 | 0.70 |
-| `\b\w+nn\b` | 0.12 | **18.25** | 0.30 | 0.70 |
-| `[a-q][^u-z]{13}x` | 0.19 | **18.93** | 0.19 | 0.22 |
-| `Tom\|Sawyer\|Huckleberry\|Finn` | 0.51 | **12.13** | 7.77 | 0.69 |
-| `(?i)Tom\|Sawyer\|Huckleberry\|Finn` | 0.55 | **7.27** | 0.43 | 0.68 |
-| `.{0,2}(Tom\|Sawyer\|Huckleberry\|Finn)` | 0.03 | **12.03** | 0.12 | 0.69 |
-| `.{2,4}(Tom\|Sawyer\|Huckleberry\|Finn)` | 0.03 | **11.97** | 0.13 | 0.69 |
-| `Tom.{10,25}river\|river.{10,25}Tom` | 0.74 | **16.97** | 7.07 | 0.70 |
-| `[a-zA-Z]+ing` | 0.05 | **5.83** | 0.35 | 0.51 |
-| `\s[a-zA-Z]{0,12}ing\s` | 0.11 | **5.12** | 0.25 | 0.55 |
-| `([A-Za-z]awyer\|[A-Za-z]inn)\s` | 0.32 | **15.19** | 0.28 | 0.70 |
-| `["'][^"']{0,30}[?!\.]["']` | 0.58 | **9.20** | 3.07 | 0.67 |
-| `[0-9]+` | 1.79 | **23.54** | 19.36 | 0.67 |
+| `Twain` | 1.75 | 22.10 | **25.54** | 14.64 |
+| `(?i)Twain` | 1.04 | 21.13 | **21.59** | 3.19 |
+| `[a-z]shing` | 0.41 | **19.41** | 0.28 | 0.70 |
+| `Huck[a-zA-Z]+\|Saw[a-zA-Z]+` | 0.95 | **22.05** | 16.77 | 0.70 |
+| `\b\w+nn\b` | 0.12 | **17.24** | 0.30 | 0.70 |
+| `[a-q][^u-z]{13}x` | 0.19 | **19.52** | 0.19 | 0.22 |
+| `Tom\|Sawyer\|Huckleberry\|Finn` | 0.51 | **12.13** | 7.76 | 0.70 |
+| `(?i)Tom\|Sawyer\|Huckleberry\|Finn` | 0.55 | **7.23** | 0.43 | 0.69 |
+| `.{0,2}(Tom\|Sawyer\|Huckleberry\|Finn)` | 0.03 | **11.94** | 0.12 | 0.69 |
+| `.{2,4}(Tom\|Sawyer\|Huckleberry\|Finn)` | 0.03 | **12.06** | 0.13 | 0.69 |
+| `Tom.{10,25}river\|river.{10,25}Tom` | 0.74 | **16.70** | 7.09 | 0.70 |
+| `[a-zA-Z]+ing` | 0.05 | **6.17** | 0.35 | 0.51 |
+| `\s[a-zA-Z]{0,12}ing\s` | 0.11 | **5.31** | 0.25 | 0.55 |
+| `([A-Za-z]awyer\|[A-Za-z]inn)\s` | 0.32 | **15.23** | 0.28 | 0.70 |
+| `["'][^"']{0,30}[?!\.]["']` | 0.58 | **8.89** | 3.07 | 0.67 |
+| `[0-9]+` | 1.79 | **23.39** | 19.37 | 0.67 |
 
 For the eighth one CTRE finds 61 matches fewer than the others, because its `(?i)` ends at the first `|`.
 
@@ -805,8 +808,8 @@ as a date, an address or a number, on average over 20 patterns:
 
 | | CTRE | notre | PCRE2 | RE2 | `std::regex` |
 |---|---:|---:|---:|---:|---:|
-| clang 23 | 32.6 | **5.5** | 40.3 | 58.6 | 292 |
-| GCC 16 | 10.1 | **5.3** | 39.9 | 59.6 | 622 |
+| clang 23 | 32.5 | **5.4** | 39.9 | 59.3 | 292 |
+| GCC 16 | 10.1 | **5.3** | 43.8 | 59.0 | 622 |
 
 A lexer that cuts 10 MB of code into 5.5 million tokens with `tokenize` takes 8 ms with clang and 24 ms with GCC.
 
@@ -822,7 +825,9 @@ patterns.
 
 A search asks it only where a match can begin. So `Tom\K \w+` still gets 19 GB/s with clang and 25 with GCC. But where a
 match can begin nearly everywhere, as with `(a|b\1)+`, these patterns get 10 to 140 MB/s, and PCRE2's JIT 150 MB/s to
-2 GB/s. Callouts and patterns with more than 300 parts are tried at every place.
+2 GB/s. Callouts and patterns with more than 300 parts are tried at every place. And a recursion that looks for an end
+that isn't there reads all the rest of the text: `(\((?:[^()]|(?1))*\))` does that at each `(` that nobody closes, and gets
+3 MB/s in Mark Twain's works, where PCRE2's JIT stops with an error.
 
 **UTF-8 is as fast, as long as a search knows a letter to look for.** The figures above are for `char`. In a `char8_t` text
 notre finds `Twain` at 25 GB/s with clang and 32 with GCC, `[0-9]+` at 22 and 25, and `привет` at 26 and 27. Where others
@@ -852,13 +857,16 @@ Seconds and megabytes for one file, with `-O2` on the same machine:
 
 | | clang, CTRE | clang, notre | GCC 16, CTRE | GCC 16, notre |
 |---|---:|---:|---:|---:|
-| only the header | 0.4 s, 113 MB | 0.3 s, 101 MB | 0.4 s, 91 MB | 0.3 s, 74 MB |
-| a pattern for e-mail addresses | 0.7 s, 150 MB | 0.4 s, 121 MB | 0.7 s, 141 MB | 0.4 s, 99 MB |
-| 20 patterns | 10.2 s, 587 MB | **1.7 s, 156 MB** | 7.6 s, 509 MB | **1.9 s, 197 MB** |
-| `word\|word\|...`, 150 words | 41 s, 3,561 MB | **0.6 s, 123 MB** | 47 s, 2,335 MB | **0.9 s, 117 MB** |
-| one pattern of 500 characters | gave up at 4 GB | **0.9 s, 136 MB** | not done after 2 minutes | **0.9 s, 140 MB** |
+| only the header | 0.4 s, 118 MB | 0.3 s, 108 MB | 0.4 s, 91 MB | 0.3 s, 75 MB |
+| a pattern for e-mail addresses | 0.7 s, 154 MB | 0.4 s, 129 MB | 0.7 s, 140 MB | 0.5 s, 100 MB |
+| 20 patterns | 10.2 s, 592 MB | **1.7 s, 162 MB** | 7.6 s, 508 MB | **1.9 s, 199 MB** |
+| `word\|word\|...`, 150 words | 42 s, 3,566 MB | **0.6 s, 130 MB** | 47 s, 2,335 MB | **0.9 s, 113 MB** |
+| one pattern of 500 characters | gave up at 4 GB | **0.8 s, 144 MB** | not done after 2 minutes | **0.9 s, 136 MB** |
 
-The work grows with the length of a pattern, never with a power of it.
+The work grows with the length of a pattern, never with a power of it. [tools/bombs.py](tools/bombs.py) builds programs
+that are made to keep a compiler busy, such as a pattern of 4,000 characters, 300 groups in each other, and 100 patterns
+in one file. With GCC 9 to 16 and clang 14 to 23 none takes more than 8 seconds or 340 MB, and with MSVC none takes more
+than 22 seconds or 610 MB.
 
 ### Right answers
 
@@ -869,7 +877,7 @@ time.
 | | 1,500 random patterns | 1,237 patterns of PCRE2's own tests |
 |---|---|---|
 | CTRE 3.11.0 | reads 1,480, 1,823 wrong answers | reads 648, 401 wrong answers |
-| notre | reads 1,500, no wrong answer in 53,569 | reads 916, no wrong answer in 6,590 |
+| notre | reads 1,500, no wrong answer in 53,569 | reads 1,012, no wrong answer in 7,203 |
 
 What notre doesn't read is an error while compiling, because the pattern uses
 [syntax that notre doesn't have](#what-differs-from-pcre2). Fuzzers with sanitizers go on where these tests end.
@@ -878,6 +886,8 @@ What notre doesn't read is an error while compiling, because the pattern uses
 
 - The compiler has to know the pattern. If your users type it in, take PCRE2 or RE2.
 - Each pattern becomes code, one or two kB of it on average.
+- A pattern can be long. With its own limits clang takes about 17,000 characters of a mix and 48,000 of plain words, GCC 16
+  three times as many. For more, raise the limits as in the next line.
 - While compiling, a match may take 15,000 steps with clang and MSVC and 50,000 with GCC, because the compilers have
   limits, too. A simple loop takes about six for each character, so that is enough for 2,000 characters with clang and
   5,000 with GCC. For more, define `NOTRE_MAX_CONSTEXPR_STEPS`, and raise the compiler's limit: `-fconstexpr-steps=...` for
@@ -1015,6 +1025,8 @@ constexpr void add_line_break() {
   out.end();
 }
 ```
+
+A new option such as `(?x)` is a line in `mode_words.hpp`, and a question about its bit where it changes something.
 
 Something really new needs a part of its own, as `\X` has one:
 
