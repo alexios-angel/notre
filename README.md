@@ -499,7 +499,8 @@ notre reads the syntax of Perl and PCRE2. What it can't read is an error, never 
 | `\x41` `\x{1F600}` `\u0041` `\o{101}` `\101` `\N{U+41}` `\cA` | by number, and Ctrl-A |
 | `\d` `\w` `\s` `\h` `\v` and `\D` `\W` `\S` `\H` `\V` | digits, words, space, space in a line, line ends, and their opposites |
 | `\Q1+1=2?\E` | the text between the two as it is, although `+` and `?` mean something elsewhere |
-| `.` `\N` `\X` | any character, any but a line end, a character with its accents |
+| `.` `\N` | any character, any but a line end |
+| `\X` | what people take for one character: a letter with its accents, a flag, a family. See [Unicode](#unicode) |
 | `\R` | a line end of any kind. `\r\n` is one, not two |
 | `[a-z_]` `[^a-z]` `[\d\-]` | sets |
 | `[[:^alpha:]_]` | sets with POSIX's names, here all but letters, and `_`. Without the `^` it is letters |
@@ -549,8 +550,8 @@ notre reads the syntax of Perl and PCRE2. What it can't read is an error, never 
 
 ### Unicode
 
-A `char8_t` text is read as UTF-8, character by character. For `\p{...}` take `notre-unicode.hpp` instead of `notre.hpp`.
-If you forget it, the compiler reminds you.
+A `char8_t` text is read as UTF-8, character by character. For `\p{...}` and `\X` take `notre-unicode.hpp` instead of
+`notre.hpp`. If you forget it, the compiler reminds you.
 
 ```c++
 std::cout << bool(notre::match<".{6}">("Zürich")) << "\n";   // 0
@@ -571,6 +572,16 @@ std::cout << notre::search<R"(\p{L}+)">(letters).size() << "\n"; // 13
 
 `size()` counts bytes, and `to_view()` gives a `std::u8string_view`. If you don't want a copy, all compilers here also take
 `std::u8string_view(reinterpret_cast<const char8_t *>(text.data()), text.size())`.
+
+People don't count like Unicode. An é may be a letter and an accent, and a flag is always two characters. `.` takes them
+one by one, and `\X` takes together what belongs together. So `\X{1,20}` is a name with up to 20 letters, whatever they
+are made of:
+
+```c++
+const std::u8string_view text = u8"e\u0301\U0001F1EC\U0001F1F7"; // an é, and the flag of Greece
+std::cout << bool(notre::match<R"(\X{2})">(text)) << "\n"; // 1
+std::cout << bool(notre::match<".{4}">(text)) << "\n";     // 1
+```
 
 - A pattern with letters beyond ASCII has to be `u8"é"`, `u"é"`, `U"é"` or `L"é"`. In `"é"` each byte counts as a
   character, unless you define `NOTRE_STRING_IS_UTF8` in all files of your program. That is for patterns only: `"é"` then
@@ -660,7 +671,7 @@ program.
 
 | You have | You do |
 |---|---|
-| nothing | take `notre.hpp` from the [newest release](https://github.com/alexios-angel/notre/releases/latest), or `notre-unicode.hpp` for `\p{...}` |
+| nothing | take `notre.hpp` from the [newest release](https://github.com/alexios-angel/notre/releases/latest), or `notre-unicode.hpp` for `\p{...}` and `\X` |
 | CMake | see below |
 | Debian, Ubuntu | take the `.deb` from there and `sudo apt install ./libnotre-dev_4.0.0_all.deb`. Then `find_package` and `pkg-config` know notre |
 | `pkg-config` | `c++ -std=c++20 $(pkg-config --cflags notre) main.cpp` |
@@ -851,7 +862,8 @@ Each of them is an error that says so.
 
 **What it does otherwise:**
 
-- `\X` is a character and the marks behind it, not all that Unicode calls a grapheme cluster.
+- `\X` follows the rules in PCRE2's manual. PCRE2 10.50 itself breaks two of them, for a mark behind a flag and for a
+  picture behind U+0600, and when `\X+` goes back, it gives back a whole row of flags at once.
 - Letters beyond ASCII have no upper and lower case.
 - A group that calls itself at the place where it began doesn't match. PCRE2 sometimes goes on, and sometimes gives an error.
 - Wrong UTF-8 is read as U+FFFD. PCRE2 gives an error.
@@ -927,30 +939,36 @@ time, too.
 <summary>New syntax, and new parts of a pattern</summary>
 
 Most new syntax is a new way to write something that the table can already hold. Then the reader is the only place
-to change. This is all of `\X`, which stands for `(?>\P{M}\p{M}*)`:
+to change. This is all of `\R`, which stands for `(?>\r\n|\v)`:
 
 ```cpp
 // reader.hpp, in read_escape()
-case U'X':
-  add_grapheme();
+case U'R':
+  add_line_break();
   return;
 
-constexpr void add_grapheme() {
-  const int name = out.add_unit(U'M');
-  out.add_unit(U'\0');
+constexpr void add_line_break() {
   out.begin(part::atomic);
-  const set_item mark{item_kind::property, true, static_cast<char32_t>(name), 0};
-  out.add_bare_set(mark);
-  out.add_bare_set({mark.kind, false, mark.low, mark.high});
-  out.repeat(0, none, 0);
+  out.add_text(U'\r');
+  out.add_text(U'\n');
+  out.next_branch();
+  const auto which = static_cast<char32_t>(char_class::vertical);
+  out.add_bare_set({item_kind::escape, false, which, 0});
   out.end();
 }
 ```
 
-Something really new needs a node of its own: a `part` in `table.hpp`, a case in `machine.hpp` that matches it, and one
-in `plan.hpp` where `choose()` says `way::unknown`. That sends the pattern to the machine at run time, too. So a new part
-is right first, and gets fast later, when `compiled.hpp` learns it. Put its tests beside the others in
-[`tests/`](tests): a `CHECK(...)` has to hold while compiling, and once more when it runs.
+Something really new needs a part of its own, as `\X` has one:
+
+1. `pattern.hpp` names it: `part::cluster`.
+2. `lengths.hpp` and `plan.hpp` say how long it can be, and with which characters it begins.
+3. `machine.hpp` matches it, with `take_cluster()` from `clusters.hpp`.
+4. `ast.hpp` gives it a type, and `debug.hpp` a name for people.
+5. `simple_parts.hpp` makes fast code of it. That can wait: when `choose()` in `plan.hpp` says `way::unknown`, the pattern
+   goes to the machine at run time, too. So a new part is right first, and gets fast later.
+
+Put the tests beside the others in [`tests/`](tests): a `CHECK(...)` has to hold while compiling, and once more when it
+runs.
 
 </details>
 

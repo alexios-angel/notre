@@ -1,6 +1,7 @@
 #ifndef NOTRE_PATTERN_HPP
 #define NOTRE_PATTERN_HPP
 
+#include "../unicode-db/unicode_interface.hpp"
 #include "characters.hpp"
 
 // What the reader makes of the text of a pattern: a tree that lies in plain
@@ -14,6 +15,7 @@ enum class part : unsigned char {
   text,          ///< characters: the first is unit a, and there are b of them
   dot,           ///< any character
   one_of,        ///< a character of set a
+  cluster,       ///< \X: what people take for one character
   loop,          ///< what is inside, a to b times
   either,        ///< one of the branches inside
   branch,        ///< a row of parts in part a, which is an either or a test
@@ -171,6 +173,9 @@ struct parts {
   }
 };
 
+/// Knows which characters are together in a cluster.
+using cluster_rule = bool(uni::detail::cluster &now, char32_t c);
+
 /// A pattern that is ready to be matched. The last part is the whole of it.
 struct program {
   const node *nodes;
@@ -178,6 +183,7 @@ struct program {
   const set_item *items;
   const char_set *sets;
   part_counts count;
+  cluster_rule *joins = nullptr; ///< only a pattern with \X has it
 };
 
 } // namespace notre::detail

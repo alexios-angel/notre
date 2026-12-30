@@ -378,7 +378,6 @@ TEST_NOT_MATCH(329, "\\cA", "\x02");
 TEST_MATCH(330, "abc", "abc"); // literal c is unaffected
 
 #if NOTRE_CNTTP_COMPILER_CHECK && defined(__cpp_char8_t)
-// grapheme cluster \X (atomic \P{M}\p{M}* approximation);
 // "e\u0301" is a decomposed e-acute: two code points, one cluster
 CHECK(notre::match<"\\X">(u8"a"sv));
 CHECK(notre::match<"\\X">(u8"e\u0301"sv));

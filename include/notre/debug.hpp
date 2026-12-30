@@ -26,6 +26,7 @@ constexpr std::string_view label_of(part kind) {
     std::string_view label;
   } all[]{
       {part::dot, ". (any character)"},
+      {part::cluster, "grapheme cluster \\X"},
       {part::either, "alternation"},
       {part::atomic, "atomic group (?>...)"},
       {part::subject_begin, "anchor \\A (subject begin)"},

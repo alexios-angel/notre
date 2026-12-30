@@ -212,7 +212,7 @@ private:
       add_line_break();
       return;
     case U'X':
-      add_grapheme();
+      out.add(part::cluster);
       return;
     case U'p':
     case U'P':
@@ -292,23 +292,6 @@ private:
         static_cast<char32_t>(char_class::vertical),
         0,
     });
-    out.end();
-  }
-
-  /// Adds \X: a character that is no mark, and all marks behind it.
-  constexpr void add_grapheme() {
-    const int name = out.add_unit(U'M');
-    out.add_unit(U'\0');
-    out.begin(part::atomic);
-    const set_item mark{
-        item_kind::property,
-        true,
-        static_cast<char32_t>(name),
-        0,
-    };
-    out.add_bare_set(mark);
-    out.add_bare_set({mark.kind, false, mark.low, mark.high});
-    out.repeat(0, none, 0);
     out.end();
   }
 };

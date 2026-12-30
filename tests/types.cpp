@@ -1,6 +1,6 @@
 #include "check.hpp"
 #include "parts.hpp"
-#include <notre.hpp>
+#include <notre-unicode.hpp>
 #include <notre/table.hpp>
 #include <type_traits>
 
@@ -33,6 +33,7 @@ CHECK(stays<a>());
 CHECK(stays<character<U'\u2026'>>());
 CHECK(stays<string<'a', 'b', 'c'>>());
 CHECK(stays<sequence<any, a, any>>());
+CHECK(stays<sequence<a, grapheme_cluster>>());
 CHECK(stays<notre::select<a, string<'b', 'c'>, empty>>());
 
 CHECK(stays<star<a>>());

@@ -16,6 +16,9 @@ namespace notre {
 /// Any character: .
 struct any {};
 
+/// What people take for one character, such as a letter with its accents: \X
+struct grapheme_cluster {};
+
 /// Some characters in a row: abc
 template <auto... Str> struct string {};
 

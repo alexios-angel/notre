@@ -52,6 +52,8 @@ private:
       return one_of(dot_of(me));
     case part::one_of:
       return one_of(characters_of(code, me.a, folds_case(me)));
+    case part::cluster:
+      return any_cluster();
     case part::loop:
       return rounds_of(me);
     case part::either:
@@ -81,6 +83,13 @@ private:
 
   static constexpr part_plan one_of(const next_set &all) {
     return {all, all, {}, {1, 1}, true, true, false, way::only};
+  }
+
+  /// It can begin with every character, and have any number of them.
+  static constexpr part_plan any_cluster() {
+    next_set all{};
+    all.invert();
+    return {all, all, {}, {1, none}, false, true, false, way::only};
   }
 
   constexpr next_set dot_of(const node &me) const {

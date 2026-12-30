@@ -76,6 +76,8 @@ private:
     case part::dot:
     case part::one_of:
       return {1, 1};
+    case part::cluster:
+      return {1, none};
     case part::loop:
       return repeated(measure_row(here.first), here.a, here.b);
     case part::either:

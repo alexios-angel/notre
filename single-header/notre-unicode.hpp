@@ -629,6 +629,70 @@ constexpr bool is_case_insensitive(flags how) { return how.case_insensitive; }
 #ifndef NOTRE_PATTERN_HPP
 #define NOTRE_PATTERN_HPP
 
+#ifndef NOTRE_UNICODE_INTERFACE_HPP
+#define NOTRE_UNICODE_INTERFACE_HPP
+
+#ifndef UNICODE_DB_IN_A_MODULE
+#include <string_view>
+#endif
+
+// What notre.hpp has to know of the tables of Unicode, which are in
+// unicode-db.hpp. Their interface is that of ext-unicode-db, by Corentin Jabot.
+
+namespace uni {
+
+enum class version : unsigned char;
+enum class category;
+enum class block;
+enum class script;
+enum class property;
+
+constexpr script cp_script(char32_t c);
+constexpr version cp_age(char32_t c);
+
+namespace detail {
+
+/// This type is complete where the tables are.
+struct tables;
+
+/// Everything that a character is or isn't.
+enum class binary_prop;
+
+template <binary_prop P> constexpr bool get_binary_prop(char32_t c);
+template <script S> constexpr bool is_used_in(char32_t c);
+template <block B> constexpr bool is_in_block(char32_t c);
+
+/// A property that is true for all letters that have a case, if the given one
+/// is only true for one of the cases.
+constexpr binary_prop without_case(binary_prop which);
+
+constexpr int find_name(std::string_view list, std::string_view name);
+constexpr binary_prop binary_prop_from_string(std::string_view name);
+constexpr script script_from_string(std::string_view name);
+constexpr block block_from_string(std::string_view name);
+constexpr version age_from_string(std::string_view name);
+
+/// A grapheme cluster that is being read: one or more characters that people
+/// take for a single one.
+struct cluster {
+  unsigned followers = ~0U; ///< which classes of characters can come next, as
+                            ///< bits. The first character can be any
+  bool has_picture = false; ///< a picture was there, and only marks behind it
+  bool is_in_flag = false;  ///< the first half of a flag was the last character
+};
+
+/// Whether a character belongs to the cluster too. Then it is its last one.
+constexpr bool joins(cluster &now, char32_t c);
+
+constexpr bool is_unknown(binary_prop which);
+constexpr bool is_unknown(script which);
+constexpr bool is_unknown(block which);
+constexpr bool is_unassigned(version since);
+
+} // namespace detail
+} // namespace uni
+
+#endif
 #ifndef NOTRE_CHARACTERS_HPP
 #define NOTRE_CHARACTERS_HPP
 
@@ -801,6 +865,7 @@ enum class part : unsigned char {
   text,          ///< characters: the first is unit a, and there are b of them
   dot,           ///< any character
   one_of,        ///< a character of set a
+  cluster,       ///< \X: what people take for one character
   loop,          ///< what is inside, a to b times
   either,        ///< one of the branches inside
   branch,        ///< a row of parts in part a, which is an either or a test
@@ -958,6 +1023,9 @@ struct parts {
   }
 };
 
+/// Knows which characters are together in a cluster.
+using cluster_rule = bool(uni::detail::cluster &now, char32_t c);
+
 /// A pattern that is ready to be matched. The last part is the whole of it.
 struct program {
   const node *nodes;
@@ -965,6 +1033,7 @@ struct program {
   const set_item *items;
   const char_set *sets;
   part_counts count;
+  cluster_rule *joins = nullptr; ///< only a pattern with \X has it
 };
 
 } // namespace notre::detail
@@ -1149,6 +1218,9 @@ namespace notre {
 
 /// Any character: .
 struct any {};
+
+/// What people take for one character, such as a letter with its accents: \X
+struct grapheme_cluster {};
 
 /// Some characters in a row: abc
 template <auto... Str> struct string {};
@@ -1396,58 +1468,6 @@ constexpr auto operator+(made_as<First>, made_as<Rest>) {
 
 // This has no more than the names of the functions. What they do is in
 // unicode-db.hpp, which only patterns with \p need. It needs <cstdint>.
-#ifndef NOTRE_UNICODE_INTERFACE_HPP
-#define NOTRE_UNICODE_INTERFACE_HPP
-
-#ifndef UNICODE_DB_IN_A_MODULE
-#include <string_view>
-#endif
-
-// What notre.hpp has to know of the tables of Unicode, which are in
-// unicode-db.hpp. Their interface is that of ext-unicode-db, by Corentin Jabot.
-
-namespace uni {
-
-enum class version : unsigned char;
-enum class category;
-enum class block;
-enum class script;
-enum class property;
-
-constexpr script cp_script(char32_t c);
-constexpr version cp_age(char32_t c);
-
-namespace detail {
-
-/// This type is complete where the tables are.
-struct tables;
-
-/// Everything that a character is or isn't.
-enum class binary_prop;
-
-template <binary_prop P> constexpr bool get_binary_prop(char32_t c);
-template <script S> constexpr bool is_used_in(char32_t c);
-template <block B> constexpr bool is_in_block(char32_t c);
-
-/// A property that is true for all letters that have a case, if the given one
-/// is only true for one of the cases.
-constexpr binary_prop without_case(binary_prop which);
-
-constexpr int find_name(std::string_view list, std::string_view name);
-constexpr binary_prop binary_prop_from_string(std::string_view name);
-constexpr script script_from_string(std::string_view name);
-constexpr block block_from_string(std::string_view name);
-constexpr version age_from_string(std::string_view name);
-
-constexpr bool is_unknown(binary_prop which);
-constexpr bool is_unknown(script which);
-constexpr bool is_unknown(block which);
-constexpr bool is_unassigned(version since);
-
-} // namespace detail
-} // namespace uni
-
-#endif
 
 // Properties of Unicode, as types.
 
@@ -3804,6 +3824,8 @@ private:
     case part::dot:
     case part::one_of:
       return {1, 1};
+    case part::cluster:
+      return {1, none};
     case part::loop:
       return repeated(measure_row(here.first), here.a, here.b);
     case part::either:
@@ -4285,7 +4307,7 @@ private:
       add_line_break();
       return;
     case U'X':
-      add_grapheme();
+      out.add(part::cluster);
       return;
     case U'p':
     case U'P':
@@ -4365,23 +4387,6 @@ private:
         static_cast<char32_t>(char_class::vertical),
         0,
     });
-    out.end();
-  }
-
-  /// Adds \X: a character that is no mark, and all marks behind it.
-  constexpr void add_grapheme() {
-    const int name = out.add_unit(U'M');
-    out.add_unit(U'\0');
-    out.begin(part::atomic);
-    const set_item mark{
-        item_kind::property,
-        true,
-        static_cast<char32_t>(name),
-        0,
-    };
-    out.add_bare_set(mark);
-    out.add_bare_set({mark.kind, false, mark.low, mark.high});
-    out.repeat(0, none, 0);
     out.end();
   }
 };
@@ -4469,6 +4474,7 @@ namespace notre::detail {
 
 /// The types of parts about which there is nothing more to say.
 struct plain_types : says<part::dot, any>,
+                     says<part::cluster, grapheme_cluster>,
                      says<part::subject_begin, assert_subject_begin>,
                      says<part::subject_end, assert_subject_end>,
                      says<part::search_begin, assert_search_begin>,
@@ -5316,6 +5322,7 @@ constexpr std::string_view label_of(part kind) {
     std::string_view label;
   } all[]{
       {part::dot, ". (any character)"},
+      {part::cluster, "grapheme cluster \\X"},
       {part::either, "alternation"},
       {part::atomic, "atomic group (?>...)"},
       {part::subject_begin, "anchor \\A (subject begin)"},
@@ -5828,291 +5835,9 @@ CTLL_EXPORT template <callout_key Key, auto Function> struct callout {
 #ifndef NOTRE_MACHINE_HPP
 #define NOTRE_MACHINE_HPP
 
-#ifndef NOTRE_FAILURES_HPP
-#define NOTRE_FAILURES_HPP
+#ifndef NOTRE_CLUSTERS_HPP
+#define NOTRE_CLUSTERS_HPP
 
-#ifndef NOTRE_MEMORY_HPP
-#define NOTRE_MEMORY_HPP
-
-
-#ifndef NOTRE_IN_A_MODULE
-#include <cstddef>
-#endif
-
-// Where the machine keeps its registers and what it remembers.
-
-namespace notre::detail {
-
-/// While compiling, C++17 can't get any more memory than the first elements.
-#ifdef __cpp_constexpr_dynamic_alloc
-#define NOTRE_CONSTEXPR_NEW constexpr
-inline constexpr int slots_at_first = 64;
-#else
-#define NOTRE_CONSTEXPR_NEW inline
-inline constexpr int slots_at_first = 1024;
-#endif
-
-/// Elements that become more when they are needed. They have to be released at
-/// the end, because C++17 allows no destructor while compiling.
-template <typename T, int First> class NOTRE_PER_PROCESSOR memory {
-  T first[First]{};
-  std::ptrdiff_t room{First};
-
-protected:
-  T *all{first};
-
-public:
-  std::ptrdiff_t size{0};
-
-  constexpr memory() = default;
-  memory(const memory &) = delete;
-  memory &operator=(const memory &) = delete;
-
-  constexpr T &operator[](std::ptrdiff_t i) { return all[i]; }
-  constexpr const T &operator[](std::ptrdiff_t i) const { return all[i]; }
-
-  constexpr void push(T one) {
-    if (size == room) {
-      grow();
-    }
-    all[size++] = one;
-  }
-
-  constexpr T pop() { return all[--size]; }
-
-  /// Whether there may be so many elements.
-  constexpr bool can_have(std::ptrdiff_t count) const {
-#ifdef __cpp_constexpr_dynamic_alloc
-    return count >= 0;
-#else
-    return count <= room || !is_constant_evaluated();
-#endif
-  }
-
-  /// Makes a number of elements. New ones are empty.
-  constexpr void reserve(std::ptrdiff_t count) {
-    while (room < count) {
-      grow();
-    }
-    size = count;
-  }
-
-  constexpr void release() {
-    if (all != first) {
-      give_back(all);
-    }
-  }
-
-private:
-  constexpr void grow() {
-    room *= 2;
-    T *more = get(room);
-    for (std::ptrdiff_t i = 0; i < size; ++i) {
-      more[i] = all[i];
-    }
-    release();
-    all = more;
-  }
-
-  static NOTRE_CONSTEXPR_NEW T *get(std::ptrdiff_t count) {
-    return new T[static_cast<std::size_t>(count)]{};
-  }
-
-  static NOTRE_CONSTEXPR_NEW void give_back(T *old) { delete[] old; }
-};
-
-} // namespace notre::detail
-
-#endif
-
-#ifndef NOTRE_IN_A_MODULE
-#include <cstddef>
-#include <cstdint>
-#endif
-
-// Remembers from which places a loop can't come to a match. Without that,
-// (a+)*b would need twice as long to fail for every a more, because there are
-// so many ways to share the letters out between the loops.
-
-namespace notre::detail {
-
-class NOTRE_PER_PROCESSOR failures {
-  /// How often a search may go back before remembering is worth the time. Each
-  /// place where it begins allows for a few more.
-  static constexpr int patience = 1000;
-  static constexpr int allowance = 16;
-
-  const program &code;
-  memory<std::uint64_t, 64> bits;
-  std::int64_t tries{0};
-
-public:
-  int loops{0}; ///< how many the pattern has, or 0 if nothing is remembered
-
-  constexpr explicit failures(const program &all) : code(all) {}
-  constexpr void release() { bits.release(); }
-
-  /// The search begins at another place. What is known stays right there.
-  constexpr void begin() { tries = tries > allowance ? tries - allowance : 0; }
-
-  /// The match goes back.
-  constexpr void count_try() {
-    if (++tries == patience && loops == 0) {
-      loops = count_loops();
-    }
-  }
-
-  /// Whether to remember where a loop fails. That it does has to depend on the
-  /// place alone. But a loop around it with a limit has some rounds left, and a
-  /// look at what comes before has to end where it began.
-  constexpr bool are_kept(int loop) const {
-    bool all = loops > 0;
-    for (int i = loop; all && i != code.count.nodes - 1;) {
-      i = part_around(code.nodes, i);
-      const node &me = code.nodes[i];
-      const bool has_limit = me.kind == part::loop && me.b != none && me.b != 1;
-      const bool goes_back = me.kind == part::look && (me.traits & behind) != 0;
-      all = !has_limit && !goes_back;
-    }
-    return all;
-  }
-
-  constexpr bool has(int loop, std::ptrdiff_t place) const {
-    const std::ptrdiff_t i = find(loop, place);
-    return i / 64 < bits.size && (bits[i / 64] >> (i % 64) & 1U) != 0;
-  }
-
-  constexpr void add(int loop, std::ptrdiff_t place) {
-    const std::ptrdiff_t i = find(loop, place);
-    if (i / 64 >= bits.size) {
-      if (!bits.can_have((i / 64) + 1)) {
-        return;
-      }
-      bits.reserve((i / 64) + 1);
-    }
-    bits[i / 64] |= std::uint64_t{1} << (i % 64);
-  }
-
-private:
-  /// The bit for a loop at a place.
-  constexpr std::ptrdiff_t find(int loop, std::ptrdiff_t place) const {
-    int before = 0;
-    for (int i = 0; i < loop; ++i) {
-      before += code.nodes[i].kind == part::loop ? 1 : 0;
-    }
-    return (place * loops) + before;
-  }
-
-  /// Counts the loops. When a part asks what has come before, no failure is
-  /// sure to happen again, and nothing counts.
-  constexpr int count_loops() const {
-    int count = 0;
-    for (int i = 0; i < code.count.nodes; ++i) {
-      const part kind = code.nodes[i].kind;
-      if (kind == part::again || kind == part::test || kind == part::call ||
-          kind == part::callout) {
-        return 0;
-      }
-      count += kind == part::loop ? 1 : 0;
-    }
-    return count;
-  }
-};
-
-} // namespace notre::detail
-
-#endif
-#ifndef NOTRE_PLACE_HPP
-#define NOTRE_PLACE_HPP
-
-#ifndef NOTRE_STATE_HPP
-#define NOTRE_STATE_HPP
-
-
-#ifndef NOTRE_IN_A_MODULE
-#include <cstddef>
-#endif
-
-// How far a match has come at run time, and the ways back.
-
-namespace notre::detail {
-
-/// What a group has matched.
-template <typename It> struct group_state {
-  It begin;
-  It end;
-  std::ptrdiff_t is_set; ///< not a bool, for a gap would slow compilers down
-};
-
-/// What each group has matched. The first one has the number 1.
-template <typename It, int Groups> struct group_list {
-  group_state<It> groups[Groups];
-};
-template <typename It> struct group_list<It, 0> {
-  static constexpr group_state<It> *groups = nullptr;
-};
-
-/// How far a match has come. The place alone is enough to go back to where no
-/// group has changed.
-template <typename It, int Groups>
-struct NOTRE_PER_PROCESSOR state : group_list<It, Groups> {
-  It here;
-
-  operator It() const { return here; }
-  void go_back(It before) { here = before; }
-  void go_back(const state &before) { *this = before; }
-};
-
-/// States to go back to.
-template <typename State> class way_back {
-  State first[8];
-  State *all{first};
-  std::ptrdiff_t size{0};
-  std::ptrdiff_t room{8};
-
-public:
-  way_back() = default;
-  way_back(const way_back &) = delete;
-  way_back &operator=(const way_back &) = delete;
-  ~way_back() { release(); }
-
-  NOTRE_PART void push(const State &one) {
-    if (size == room) {
-      grow();
-    }
-    all[size++] = one;
-  }
-
-  /// Gives back the newest state, if there is one.
-  bool pop(State &one) {
-    if (size == 0) {
-      return false;
-    }
-    one = all[--size];
-    return true;
-  }
-
-private:
-  NOTRE_NEVER_INLINE void grow() noexcept {
-    room *= 2;
-    auto *more = new State[static_cast<std::size_t>(room)];
-    for (std::ptrdiff_t i = 0; i < size; ++i) {
-      more[i] = all[i];
-    }
-    release();
-    all = more;
-  }
-
-  void release() {
-    if (all != first) {
-      delete[] all;
-    }
-  }
-};
-
-} // namespace notre::detail
-
-#endif
 #ifndef NOTRE_SUBJECT_HPP
 #define NOTRE_SUBJECT_HPP
 
@@ -6455,6 +6180,349 @@ template <typename It, typename End> struct NOTRE_PER_PROCESSOR subject {
 
 } // namespace detail
 } // namespace notre
+
+#endif
+
+// Grapheme clusters, for \X: a letter with its accents, a flag, or a family of
+// four is one character for people, and several for Unicode. Which characters
+// belong together is in unicode-db.hpp.
+
+namespace notre::detail {
+
+/// A flag is two of these letters.
+constexpr bool is_half_flag(char32_t c) { return c >= 0x1F1E6 && c <= 0x1F1FF; }
+
+/// Goes one character back. Gives false if that isn't half a flag, or if there
+/// is none.
+template <typename Text>
+constexpr bool goes_back_over_half(const Text &text,
+                                   typename Text::iterator &here) {
+  if (here == text.begin) {
+    return false;
+  }
+  text.step_back(here);
+  return is_half_flag(code_of(*here));
+}
+
+/// Whether this place is in the middle of a flag. Only a count of all halves
+/// before it can tell, back to where their row begins.
+template <typename Text>
+constexpr bool is_in_flag(const Text &text, typename Text::iterator here) {
+  if (here == text.end || !is_half_flag(code_of(*here))) {
+    return false;
+  }
+  bool is_odd = false;
+  if constexpr (goes_back<typename Text::iterator>) {
+    while (goes_back_over_half(text, here)) {
+      is_odd = !is_odd;
+    }
+  } else {
+    for (auto i = text.begin; i != here; ++i) {
+      is_odd = is_half_flag(code_of(*i)) && !is_odd;
+    }
+  }
+  return is_odd;
+}
+
+/// Goes behind the cluster that begins here, if this isn't the end.
+template <typename Text>
+constexpr bool take_cluster(const Text &text, typename Text::iterator &here,
+                            cluster_rule *joins) {
+  const auto begin = here;
+  uni::detail::cluster now{};
+  now.is_in_flag = is_in_flag(text, here);
+  while (here != text.end && joins(now, code_of(*here))) {
+    ++here;
+  }
+  return here != begin;
+}
+
+} // namespace notre::detail
+
+#endif
+#ifndef NOTRE_FAILURES_HPP
+#define NOTRE_FAILURES_HPP
+
+#ifndef NOTRE_MEMORY_HPP
+#define NOTRE_MEMORY_HPP
+
+
+#ifndef NOTRE_IN_A_MODULE
+#include <cstddef>
+#endif
+
+// Where the machine keeps its registers and what it remembers.
+
+namespace notre::detail {
+
+/// While compiling, C++17 can't get any more memory than the first elements.
+#ifdef __cpp_constexpr_dynamic_alloc
+#define NOTRE_CONSTEXPR_NEW constexpr
+inline constexpr int slots_at_first = 64;
+#else
+#define NOTRE_CONSTEXPR_NEW inline
+inline constexpr int slots_at_first = 1024;
+#endif
+
+/// Elements that become more when they are needed. They have to be released at
+/// the end, because C++17 allows no destructor while compiling.
+template <typename T, int First> class NOTRE_PER_PROCESSOR memory {
+  T first[First]{};
+  std::ptrdiff_t room{First};
+
+protected:
+  T *all{first};
+
+public:
+  std::ptrdiff_t size{0};
+
+  constexpr memory() = default;
+  memory(const memory &) = delete;
+  memory &operator=(const memory &) = delete;
+
+  constexpr T &operator[](std::ptrdiff_t i) { return all[i]; }
+  constexpr const T &operator[](std::ptrdiff_t i) const { return all[i]; }
+
+  constexpr void push(T one) {
+    if (size == room) {
+      grow();
+    }
+    all[size++] = one;
+  }
+
+  constexpr T pop() { return all[--size]; }
+
+  /// Whether there may be so many elements.
+  constexpr bool can_have(std::ptrdiff_t count) const {
+#ifdef __cpp_constexpr_dynamic_alloc
+    return count >= 0;
+#else
+    return count <= room || !is_constant_evaluated();
+#endif
+  }
+
+  /// Makes a number of elements. New ones are empty.
+  constexpr void reserve(std::ptrdiff_t count) {
+    while (room < count) {
+      grow();
+    }
+    size = count;
+  }
+
+  constexpr void release() {
+    if (all != first) {
+      give_back(all);
+    }
+  }
+
+private:
+  constexpr void grow() {
+    room *= 2;
+    T *more = get(room);
+    for (std::ptrdiff_t i = 0; i < size; ++i) {
+      more[i] = all[i];
+    }
+    release();
+    all = more;
+  }
+
+  static NOTRE_CONSTEXPR_NEW T *get(std::ptrdiff_t count) {
+    return new T[static_cast<std::size_t>(count)]{};
+  }
+
+  static NOTRE_CONSTEXPR_NEW void give_back(T *old) { delete[] old; }
+};
+
+} // namespace notre::detail
+
+#endif
+
+#ifndef NOTRE_IN_A_MODULE
+#include <cstddef>
+#include <cstdint>
+#endif
+
+// Remembers from which places a loop can't come to a match. Without that,
+// (a+)*b would need twice as long to fail for every a more, because there are
+// so many ways to share the letters out between the loops.
+
+namespace notre::detail {
+
+class NOTRE_PER_PROCESSOR failures {
+  /// How often a search may go back before remembering is worth the time. Each
+  /// place where it begins allows for a few more.
+  static constexpr int patience = 1000;
+  static constexpr int allowance = 16;
+
+  const program &code;
+  memory<std::uint64_t, 64> bits;
+  std::int64_t tries{0};
+
+public:
+  int loops{0}; ///< how many the pattern has, or 0 if nothing is remembered
+
+  constexpr explicit failures(const program &all) : code(all) {}
+  constexpr void release() { bits.release(); }
+
+  /// The search begins at another place. What is known stays right there.
+  constexpr void begin() { tries = tries > allowance ? tries - allowance : 0; }
+
+  /// The match goes back.
+  constexpr void count_try() {
+    if (++tries == patience && loops == 0) {
+      loops = count_loops();
+    }
+  }
+
+  /// Whether to remember where a loop fails. That it does has to depend on the
+  /// place alone. But a loop around it with a limit has some rounds left, and a
+  /// look at what comes before has to end where it began.
+  constexpr bool are_kept(int loop) const {
+    bool all = loops > 0;
+    for (int i = loop; all && i != code.count.nodes - 1;) {
+      i = part_around(code.nodes, i);
+      const node &me = code.nodes[i];
+      const bool has_limit = me.kind == part::loop && me.b != none && me.b != 1;
+      const bool goes_back = me.kind == part::look && (me.traits & behind) != 0;
+      all = !has_limit && !goes_back;
+    }
+    return all;
+  }
+
+  constexpr bool has(int loop, std::ptrdiff_t place) const {
+    const std::ptrdiff_t i = find(loop, place);
+    return i / 64 < bits.size && (bits[i / 64] >> (i % 64) & 1U) != 0;
+  }
+
+  constexpr void add(int loop, std::ptrdiff_t place) {
+    const std::ptrdiff_t i = find(loop, place);
+    if (i / 64 >= bits.size) {
+      if (!bits.can_have((i / 64) + 1)) {
+        return;
+      }
+      bits.reserve((i / 64) + 1);
+    }
+    bits[i / 64] |= std::uint64_t{1} << (i % 64);
+  }
+
+private:
+  /// The bit for a loop at a place.
+  constexpr std::ptrdiff_t find(int loop, std::ptrdiff_t place) const {
+    int before = 0;
+    for (int i = 0; i < loop; ++i) {
+      before += code.nodes[i].kind == part::loop ? 1 : 0;
+    }
+    return (place * loops) + before;
+  }
+
+  /// Counts the loops. When a part asks what has come before, no failure is
+  /// sure to happen again, and nothing counts.
+  constexpr int count_loops() const {
+    int count = 0;
+    for (int i = 0; i < code.count.nodes; ++i) {
+      const part kind = code.nodes[i].kind;
+      if (kind == part::again || kind == part::test || kind == part::call ||
+          kind == part::callout) {
+        return 0;
+      }
+      count += kind == part::loop ? 1 : 0;
+    }
+    return count;
+  }
+};
+
+} // namespace notre::detail
+
+#endif
+#ifndef NOTRE_PLACE_HPP
+#define NOTRE_PLACE_HPP
+
+#ifndef NOTRE_STATE_HPP
+#define NOTRE_STATE_HPP
+
+
+#ifndef NOTRE_IN_A_MODULE
+#include <cstddef>
+#endif
+
+// How far a match has come at run time, and the ways back.
+
+namespace notre::detail {
+
+/// What a group has matched.
+template <typename It> struct group_state {
+  It begin;
+  It end;
+  std::ptrdiff_t is_set; ///< not a bool, for a gap would slow compilers down
+};
+
+/// What each group has matched. The first one has the number 1.
+template <typename It, int Groups> struct group_list {
+  group_state<It> groups[Groups];
+};
+template <typename It> struct group_list<It, 0> {
+  static constexpr group_state<It> *groups = nullptr;
+};
+
+/// How far a match has come. The place alone is enough to go back to where no
+/// group has changed.
+template <typename It, int Groups>
+struct NOTRE_PER_PROCESSOR state : group_list<It, Groups> {
+  It here;
+
+  operator It() const { return here; }
+  void go_back(It before) { here = before; }
+  void go_back(const state &before) { *this = before; }
+};
+
+/// States to go back to.
+template <typename State> class way_back {
+  State first[8];
+  State *all{first};
+  std::ptrdiff_t size{0};
+  std::ptrdiff_t room{8};
+
+public:
+  way_back() = default;
+  way_back(const way_back &) = delete;
+  way_back &operator=(const way_back &) = delete;
+  ~way_back() { release(); }
+
+  NOTRE_PART void push(const State &one) {
+    if (size == room) {
+      grow();
+    }
+    all[size++] = one;
+  }
+
+  /// Gives back the newest state, if there is one.
+  bool pop(State &one) {
+    if (size == 0) {
+      return false;
+    }
+    one = all[--size];
+    return true;
+  }
+
+private:
+  NOTRE_NEVER_INLINE void grow() noexcept {
+    room *= 2;
+    auto *more = new State[static_cast<std::size_t>(room)];
+    for (std::ptrdiff_t i = 0; i < size; ++i) {
+      more[i] = all[i];
+    }
+    release();
+    all = more;
+  }
+
+  void release() {
+    if (all != first) {
+      delete[] all;
+    }
+  }
+};
+
+} // namespace notre::detail
 
 #endif
 
@@ -7147,6 +7215,8 @@ private:
       }
       ++here;
       return true;
+    case part::cluster:
+      return take_cluster(text, here, code.joins);
     case part::again:
       return this->take_again(me, regs.group(me.a));
     case part::word_edge:
@@ -7818,8 +7888,11 @@ template <int Nodes, int Units, int Items, int Sets> struct table {
   set_item items[Items + 1];
   char_set sets[Sets + 1];
   part_counts count;
+  cluster_rule *joins;
 
-  constexpr program view() const { return {nodes, units, items, sets, count}; }
+  constexpr program view() const {
+    return {nodes, units, items, sets, count, joins};
+  }
 };
 
 template <typename T> constexpr void copy(const T *from, T *to, int count) {
@@ -7844,6 +7917,25 @@ constexpr void set_has(set_item *items, std::integer_sequence<int, Is...>) {
   ((items[Is].has = find_has<P, Is>()), ...);
 }
 
+constexpr bool has_part(const program &code, part kind) {
+  for (int i = 0; i < code.count.nodes; ++i) {
+    if (code.nodes[i].kind == kind) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Finds the function that knows the clusters, if the pattern needs it.
+template <const auto &P> constexpr cluster_rule *find_joins() {
+  if constexpr (has_part(P.view(), part::cluster)) {
+    if constexpr (has_tables<P>()) {
+      return uni::detail::joins;
+    }
+  }
+  return nullptr;
+}
+
 template <const auto &P> constexpr auto cut_to_size() {
   constexpr part_counts count = P.count;
   table<count.nodes, count.units, count.items, count.sets> result{};
@@ -7852,6 +7944,7 @@ template <const auto &P> constexpr auto cut_to_size() {
   copy(P.items, result.items, count.items);
   copy(P.sets, result.sets, count.sets);
   result.count = count;
+  result.joins = find_joins<P>();
   if constexpr (has_property(P.items, count.items)) {
     set_has<P>(result.items, std::make_integer_sequence<int, count.items>());
   }
@@ -7914,15 +8007,6 @@ template <const auto &P> struct pattern_of<parsed<P>> {
 };
 
 // Lists of parts
-
-constexpr bool has_part(const program &code, part kind) {
-  for (int i = 0; i < code.count.nodes; ++i) {
-    if (code.nodes[i].kind == kind) {
-      return true;
-    }
-  }
-  return false;
-}
 
 /// The part that comes behind a part, or behind one that it ends.
 constexpr int find_next(const node *nodes, int i) {
@@ -8624,6 +8708,7 @@ private:
     case part::subject_end:
       all.is_at_end = true;
       return false;
+    case part::cluster:
     case part::again:
     case part::call:
     case part::test:
@@ -8805,6 +8890,8 @@ private:
       return one_of(dot_of(me));
     case part::one_of:
       return one_of(characters_of(code, me.a, folds_case(me)));
+    case part::cluster:
+      return any_cluster();
     case part::loop:
       return rounds_of(me);
     case part::either:
@@ -8834,6 +8921,13 @@ private:
 
   static constexpr part_plan one_of(const next_set &all) {
     return {all, all, {}, {1, 1}, true, true, false, way::only};
+  }
+
+  /// It can begin with every character, and have any number of them.
+  static constexpr part_plan any_cluster() {
+    next_set all{};
+    all.invert();
+    return {all, all, {}, {1, none}, false, true, false, way::only};
   }
 
   constexpr next_set dot_of(const node &me) const {
@@ -9663,33 +9757,43 @@ struct simple_parts : scanner<Text> {
     constexpr node me = T.nodes[I];
     if constexpr (me.kind == part::text) {
       return passes_text<I>(at.here);
+    } else if constexpr (me.kind == part::cluster) {
+      return take_cluster(text, at.here, T.joins);
     } else if constexpr (me.kind == part::again) {
       return this->take_again(at.here, at.groups[me.a - 1], folds_case(me));
     } else if constexpr (me.kind == part::back) {
       return this->go_back(at.here, me.a);
-    } else if constexpr (me.kind == part::word_edge) {
-      return this->template is_word_edge<edge_test<I>>(at.here) !=
+    } else {
+      return is_right_at<I>(at.here);
+    }
+  }
+
+private:
+  /// Whether a part that takes no character can be at this place.
+  template <int I>
+  NOTRE_PART bool is_right_at([[maybe_unused]] iterator here) const {
+    constexpr node me = T.nodes[I];
+    if constexpr (me.kind == part::word_edge) {
+      return this->template is_word_edge<edge_test<I>>(here) !=
              ((me.traits & negative) != 0);
     } else if constexpr (me.kind == part::subject_begin) {
-      return at.here == text.begin;
+      return here == text.begin;
     } else if constexpr (me.kind == part::subject_end) {
-      return at.here == text.end;
+      return here == text.end;
     } else if constexpr (me.kind == part::search_begin) {
-      return at.here == text.from;
+      return here == text.from;
     } else if constexpr (me.kind == part::last_line_end) {
-      return this->is_at_last_line_end(at.here);
+      return this->is_at_last_line_end(here);
     } else if constexpr (me.kind == part::line_begin) {
-      return at.here == text.begin || (knows_lines(me) && at.here != text.end &&
-                                       this->is_behind_line_end(at.here));
+      return here == text.begin || (knows_lines(me) && here != text.end &&
+                                    this->is_behind_line_end(here));
     } else if constexpr (me.kind == part::line_end) {
-      return at.here == text.end ||
-             (knows_lines(me) && code_of(*at.here) == U'\n');
+      return here == text.end || (knows_lines(me) && code_of(*here) == U'\n');
     } else {
       return true;
     }
   }
 
-private:
   /// The test for the characters of a word at its edge.
   template <int I>
   using edge_test =
@@ -16990,6 +17094,56 @@ template <binary_prop P> constexpr bool get_binary_prop(char32_t c) {
     constexpr int which = number_of(P) - number_of(binary_prop::zzzz);
     return is_used_in<static_cast<script>(which)>(c);
   }
+}
+
+template <typename... Parts> constexpr unsigned bits_of(Parts... parts) {
+  return (0U | ... | (1U << static_cast<unsigned>(parts)));
+}
+
+/// The classes of characters that can come behind one of them in a cluster, as
+/// bits. joins() knows the rest of the rules.
+constexpr unsigned followers_of(cluster_part last) {
+  using part = cluster_part;
+  constexpr unsigned marks =
+      bits_of(part::extend, part::spacingmark, part::zwj);
+  switch (last) {
+  case part::cr:
+    return bits_of(part::lf);
+  case part::lf:
+  case part::control:
+    return 0;
+  case part::prepend:
+    return ~bits_of(part::cr, part::lf, part::control);
+  case part::l:
+    return marks | bits_of(part::l, part::v, part::lv, part::lvt);
+  case part::v:
+  case part::lv:
+    return marks | bits_of(part::v, part::t);
+  case part::t:
+  case part::lvt:
+    return marks | bits_of(part::t);
+  default:
+    return marks;
+  }
+}
+
+/// These are the rules in PCRE2's manual. They are those of Unicode, Annex 29,
+/// without the one for conjuncts in scripts of India (GB9c).
+constexpr bool joins(cluster &now, char32_t c) {
+  using part = cluster_part;
+  const auto next = static_cast<part>(cluster_part_of_kind[kinds[c]]);
+  const bool is_right = (now.followers & bits_of(next)) != 0;
+  now.is_in_flag = next == part::regional_indicator && !now.is_in_flag;
+  now.followers = followers_of(next);
+  if (now.is_in_flag) {
+    now.followers |= bits_of(part::regional_indicator);
+  }
+  if (now.has_picture && next == part::zwj) {
+    now.followers |= bits_of(part::picture);
+  }
+  now.has_picture =
+      next == part::picture || (now.has_picture && next == part::extend);
+  return is_right;
 }
 
 constexpr binary_prop without_case(binary_prop which) {

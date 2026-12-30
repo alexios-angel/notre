@@ -60,6 +60,56 @@ template <binary_prop P> constexpr bool get_binary_prop(char32_t c) {
   }
 }
 
+template <typename... Parts> constexpr unsigned bits_of(Parts... parts) {
+  return (0U | ... | (1U << static_cast<unsigned>(parts)));
+}
+
+/// The classes of characters that can come behind one of them in a cluster, as
+/// bits. joins() knows the rest of the rules.
+constexpr unsigned followers_of(cluster_part last) {
+  using part = cluster_part;
+  constexpr unsigned marks =
+      bits_of(part::extend, part::spacingmark, part::zwj);
+  switch (last) {
+  case part::cr:
+    return bits_of(part::lf);
+  case part::lf:
+  case part::control:
+    return 0;
+  case part::prepend:
+    return ~bits_of(part::cr, part::lf, part::control);
+  case part::l:
+    return marks | bits_of(part::l, part::v, part::lv, part::lvt);
+  case part::v:
+  case part::lv:
+    return marks | bits_of(part::v, part::t);
+  case part::t:
+  case part::lvt:
+    return marks | bits_of(part::t);
+  default:
+    return marks;
+  }
+}
+
+/// These are the rules in PCRE2's manual. They are those of Unicode, Annex 29,
+/// without the one for conjuncts in scripts of India (GB9c).
+constexpr bool joins(cluster &now, char32_t c) {
+  using part = cluster_part;
+  const auto next = static_cast<part>(cluster_part_of_kind[kinds[c]]);
+  const bool is_right = (now.followers & bits_of(next)) != 0;
+  now.is_in_flag = next == part::regional_indicator && !now.is_in_flag;
+  now.followers = followers_of(next);
+  if (now.is_in_flag) {
+    now.followers |= bits_of(part::regional_indicator);
+  }
+  if (now.has_picture && next == part::zwj) {
+    now.followers |= bits_of(part::picture);
+  }
+  now.has_picture =
+      next == part::picture || (now.has_picture && next == part::extend);
+  return is_right;
+}
+
 constexpr binary_prop without_case(binary_prop which) {
   const bool is_one_case = which == binary_prop::lu ||
                            which == binary_prop::ll || which == binary_prop::lt;

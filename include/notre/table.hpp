@@ -14,8 +14,11 @@ template <int Nodes, int Units, int Items, int Sets> struct table {
   set_item items[Items + 1];
   char_set sets[Sets + 1];
   part_counts count;
+  cluster_rule *joins;
 
-  constexpr program view() const { return {nodes, units, items, sets, count}; }
+  constexpr program view() const {
+    return {nodes, units, items, sets, count, joins};
+  }
 };
 
 template <typename T> constexpr void copy(const T *from, T *to, int count) {
@@ -40,6 +43,25 @@ constexpr void set_has(set_item *items, std::integer_sequence<int, Is...>) {
   ((items[Is].has = find_has<P, Is>()), ...);
 }
 
+constexpr bool has_part(const program &code, part kind) {
+  for (int i = 0; i < code.count.nodes; ++i) {
+    if (code.nodes[i].kind == kind) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Finds the function that knows the clusters, if the pattern needs it.
+template <const auto &P> constexpr cluster_rule *find_joins() {
+  if constexpr (has_part(P.view(), part::cluster)) {
+    if constexpr (has_tables<P>()) {
+      return uni::detail::joins;
+    }
+  }
+  return nullptr;
+}
+
 template <const auto &P> constexpr auto cut_to_size() {
   constexpr part_counts count = P.count;
   table<count.nodes, count.units, count.items, count.sets> result{};
@@ -48,6 +70,7 @@ template <const auto &P> constexpr auto cut_to_size() {
   copy(P.items, result.items, count.items);
   copy(P.sets, result.sets, count.sets);
   result.count = count;
+  result.joins = find_joins<P>();
   if constexpr (has_property(P.items, count.items)) {
     set_has<P>(result.items, std::make_integer_sequence<int, count.items>());
   }
@@ -110,15 +133,6 @@ template <const auto &P> struct pattern_of<parsed<P>> {
 };
 
 // Lists of parts
-
-constexpr bool has_part(const program &code, part kind) {
-  for (int i = 0; i < code.count.nodes; ++i) {
-    if (code.nodes[i].kind == kind) {
-      return true;
-    }
-  }
-  return false;
-}
 
 /// The part that comes behind a part, or behind one that it ends.
 constexpr int find_next(const node *nodes, int i) {

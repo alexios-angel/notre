@@ -67,6 +67,7 @@ CHECK(notre::error_info<"a(b|c">("ab"sv.begin(), "ab"sv.end()).kind ==
 CHECK(notre::debug::dump_ast<"a|b">() == "alternation\n"
                                          "  character 'a'\n"
                                          "  character 'b'\n"sv);
+CHECK(notre::debug::dump_ast<"\\X">() == "grapheme cluster \\X\n");
 CHECK(notre::debug::dump_ast<"x+">() == "+ (one or more) greedy\n"
                                         "  character 'x'\n"sv);
 

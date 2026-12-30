@@ -41,6 +41,18 @@ constexpr script script_from_string(std::string_view name);
 constexpr block block_from_string(std::string_view name);
 constexpr version age_from_string(std::string_view name);
 
+/// A grapheme cluster that is being read: one or more characters that people
+/// take for a single one.
+struct cluster {
+  unsigned followers = ~0U; ///< which classes of characters can come next, as
+                            ///< bits. The first character can be any
+  bool has_picture = false; ///< a picture was there, and only marks behind it
+  bool is_in_flag = false;  ///< the first half of a flag was the last character
+};
+
+/// Whether a character belongs to the cluster too. Then it is its last one.
+constexpr bool joins(cluster &now, char32_t c);
+
 constexpr bool is_unknown(binary_prop which);
 constexpr bool is_unknown(script which);
 constexpr bool is_unknown(block which);

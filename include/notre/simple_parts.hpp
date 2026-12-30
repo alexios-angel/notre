@@ -1,6 +1,7 @@
 #ifndef NOTRE_SIMPLE_PARTS_HPP
 #define NOTRE_SIMPLE_PARTS_HPP
 
+#include "clusters.hpp"
 #include "plan.hpp"
 #include "scanner.hpp"
 #include "table.hpp"
@@ -83,33 +84,43 @@ struct simple_parts : scanner<Text> {
     constexpr node me = T.nodes[I];
     if constexpr (me.kind == part::text) {
       return passes_text<I>(at.here);
+    } else if constexpr (me.kind == part::cluster) {
+      return take_cluster(text, at.here, T.joins);
     } else if constexpr (me.kind == part::again) {
       return this->take_again(at.here, at.groups[me.a - 1], folds_case(me));
     } else if constexpr (me.kind == part::back) {
       return this->go_back(at.here, me.a);
-    } else if constexpr (me.kind == part::word_edge) {
-      return this->template is_word_edge<edge_test<I>>(at.here) !=
+    } else {
+      return is_right_at<I>(at.here);
+    }
+  }
+
+private:
+  /// Whether a part that takes no character can be at this place.
+  template <int I>
+  NOTRE_PART bool is_right_at([[maybe_unused]] iterator here) const {
+    constexpr node me = T.nodes[I];
+    if constexpr (me.kind == part::word_edge) {
+      return this->template is_word_edge<edge_test<I>>(here) !=
              ((me.traits & negative) != 0);
     } else if constexpr (me.kind == part::subject_begin) {
-      return at.here == text.begin;
+      return here == text.begin;
     } else if constexpr (me.kind == part::subject_end) {
-      return at.here == text.end;
+      return here == text.end;
     } else if constexpr (me.kind == part::search_begin) {
-      return at.here == text.from;
+      return here == text.from;
     } else if constexpr (me.kind == part::last_line_end) {
-      return this->is_at_last_line_end(at.here);
+      return this->is_at_last_line_end(here);
     } else if constexpr (me.kind == part::line_begin) {
-      return at.here == text.begin || (knows_lines(me) && at.here != text.end &&
-                                       this->is_behind_line_end(at.here));
+      return here == text.begin || (knows_lines(me) && here != text.end &&
+                                    this->is_behind_line_end(here));
     } else if constexpr (me.kind == part::line_end) {
-      return at.here == text.end ||
-             (knows_lines(me) && code_of(*at.here) == U'\n');
+      return here == text.end || (knows_lines(me) && code_of(*here) == U'\n');
     } else {
       return true;
     }
   }
 
-private:
   /// The test for the characters of a word at its edge.
   template <int I>
   using edge_test =

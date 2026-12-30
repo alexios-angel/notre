@@ -88,6 +88,7 @@ private:
     case part::subject_end:
       all.is_at_end = true;
       return false;
+    case part::cluster:
     case part::again:
     case part::call:
     case part::test:

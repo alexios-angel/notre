@@ -4944,6 +4944,18 @@ constexpr script script_from_string(std::string_view name);
 constexpr block block_from_string(std::string_view name);
 constexpr version age_from_string(std::string_view name);
 
+/// A grapheme cluster that is being read: one or more characters that people
+/// take for a single one.
+struct cluster {
+  unsigned followers = ~0U; ///< which classes of characters can come next, as
+                            ///< bits. The first character can be any
+  bool has_picture = false; ///< a picture was there, and only marks behind it
+  bool is_in_flag = false;  ///< the first half of a flag was the last character
+};
+
+/// Whether a character belongs to the cluster too. Then it is its last one.
+constexpr bool joins(cluster &now, char32_t c);
+
 constexpr bool is_unknown(binary_prop which);
 constexpr bool is_unknown(script which);
 constexpr bool is_unknown(block which);
@@ -5007,6 +5019,56 @@ template <binary_prop P> constexpr bool get_binary_prop(char32_t c) {
     constexpr int which = number_of(P) - number_of(binary_prop::zzzz);
     return is_used_in<static_cast<script>(which)>(c);
   }
+}
+
+template <typename... Parts> constexpr unsigned bits_of(Parts... parts) {
+  return (0U | ... | (1U << static_cast<unsigned>(parts)));
+}
+
+/// The classes of characters that can come behind one of them in a cluster, as
+/// bits. joins() knows the rest of the rules.
+constexpr unsigned followers_of(cluster_part last) {
+  using part = cluster_part;
+  constexpr unsigned marks =
+      bits_of(part::extend, part::spacingmark, part::zwj);
+  switch (last) {
+  case part::cr:
+    return bits_of(part::lf);
+  case part::lf:
+  case part::control:
+    return 0;
+  case part::prepend:
+    return ~bits_of(part::cr, part::lf, part::control);
+  case part::l:
+    return marks | bits_of(part::l, part::v, part::lv, part::lvt);
+  case part::v:
+  case part::lv:
+    return marks | bits_of(part::v, part::t);
+  case part::t:
+  case part::lvt:
+    return marks | bits_of(part::t);
+  default:
+    return marks;
+  }
+}
+
+/// These are the rules in PCRE2's manual. They are those of Unicode, Annex 29,
+/// without the one for conjuncts in scripts of India (GB9c).
+constexpr bool joins(cluster &now, char32_t c) {
+  using part = cluster_part;
+  const auto next = static_cast<part>(cluster_part_of_kind[kinds[c]]);
+  const bool is_right = (now.followers & bits_of(next)) != 0;
+  now.is_in_flag = next == part::regional_indicator && !now.is_in_flag;
+  now.followers = followers_of(next);
+  if (now.is_in_flag) {
+    now.followers |= bits_of(part::regional_indicator);
+  }
+  if (now.has_picture && next == part::zwj) {
+    now.followers |= bits_of(part::picture);
+  }
+  now.has_picture =
+      next == part::picture || (now.has_picture && next == part::extend);
+  return is_right;
 }
 
 constexpr binary_prop without_case(binary_prop which) {

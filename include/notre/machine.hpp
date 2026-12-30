@@ -1,6 +1,7 @@
 #ifndef NOTRE_MACHINE_HPP
 #define NOTRE_MACHINE_HPP
 
+#include "clusters.hpp"
 #include "failures.hpp"
 #include "place.hpp"
 #include "registers.hpp"
@@ -434,6 +435,8 @@ private:
       }
       ++here;
       return true;
+    case part::cluster:
+      return take_cluster(text, here, code.joins);
     case part::again:
       return this->take_again(me, regs.group(me.a));
     case part::word_edge:

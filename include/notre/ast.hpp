@@ -15,6 +15,7 @@ namespace notre::detail {
 
 /// The types of parts about which there is nothing more to say.
 struct plain_types : says<part::dot, any>,
+                     says<part::cluster, grapheme_cluster>,
                      says<part::subject_begin, assert_subject_begin>,
                      says<part::subject_end, assert_subject_end>,
                      says<part::search_begin, assert_search_begin>,
