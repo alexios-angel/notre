@@ -6,7 +6,6 @@ tools/msvc_costs.py cl /nologo /std:c++20 /O2 /EHsc"""
 import argparse
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,69 +14,41 @@ from pathlib import Path
 
 import bombs
 
-ROUNDS = 50
-HEAD = "#include <notre.hpp>\n#include <string_view>\n"
+SIZE = 4000
+HEAD = f"""#include <notre.hpp>
+#include <string_view>
+using namespace notre::detail;
+constexpr int size = {SIZE};
+constexpr char32_t letter[2]{{U'a', 0}};
+"""
 WINDOWS = os.name == "nt"
 LIMIT = ["/constexpr:steps100000000", "/Bt+"] if WINDOWS else []
-BIG = """struct big { int a[20000]; int n; constexpr void set(int i) { n = i; } constexpr int get() const { return n; } };
-struct outer { big b; int m; };
-struct arrays { int *a; int n; };
-struct node { int k, t, m, a, b, f, n; };
-struct nodes { node a[3000]; int n; };
-constexpr void set(big &b, int i) { b.n = i; }
-constexpr int get(const big &b) { return b.n; }
-constexpr big make() { big b{}; return b; }
-constexpr big take_out() { outer o{}; return o.b; }
-constexpr nodes make_nodes() { nodes b{}; return b; }
+READS = "".join(f"static_assert(c.count.nodes != -{i});\n" for i in range(1, 11))
+FLAT = """
+struct flat { int nodes[7 * (3 * size + 8)]; int units[size + 8]; int items[5 * (size + 8)]; int sets[4 * (size + 8)]; int groups[size + 8]; part_counts count; };
+struct flat_shop { flat result{}; int open[13 * (size + 8)]{}; int references[2 * (size + 8)]{}; int names[2 * (size + 8)]{}; };
+constexpr flat make() { flat_shop here; return here.result; }
 """
-
-
-def loop(before: str, step: str, result: str = "s") -> str:
-    """A function that does something in each round."""
-    return (
-        f"{BIG}constexpr int f(int n) {{ {before} int s = 0; "
-        f"for (int i = 0; i < n; ++i) {{ {step} }} return {result}; }}"
-    )
-
-
-CASES = {
-    "nothing": loop("", ""),
-    "a big object": loop("big b{};", "", "b.n"),
-    "its field is written": loop("big b{};", "b.n = i;", "b.n"),
-    "its field is read": loop("big b{};", "s += b.n;"),
-    "a member function writes": loop("big b{};", "b.set(i);", "b.n"),
-    "a member function reads": loop("big b{};", "s += b.get();"),
-    "a pointer to the field": loop("big b{}; int *p = &b.n;", "*p = i;", "b.n"),
-    "a reference to it is passed": loop("big b{};", "set(b, i);", "b.n"),
-    "a reference to const is passed": loop("big b{};", "s += get(b);"),
-    "a field of a field is written": loop("outer o{};", "o.b.n = i;", "o.b.n"),
-    "a member function of a field": loop("outer o{};", "o.b.set(i);", "o.b.n"),
-    "a pointer to its array": loop(
-        "big b{}; arrays p{b.a, 0};", "p.a[i] = i; ++p.n;", "b.n"
-    ),
-    "its array is written": loop("big b{};", "b.a[i] = i;", "b.n"),
-    "an array alone": loop("int a[20000]{};", "a[i] = i;", "a[1]"),
-    "the object is returned": loop("", "", "make().n"),
-    "a field of another one is returned": loop("", "", "take_out().n"),
-    "it is a constant": BIG
-    + "constexpr big c = make(); constexpr int f(int) { return c.n; }",
-    "3,000 nodes": loop("nodes b{};", "", "b.n"),
-    "3,000 nodes are returned": loop("", "", "make_nodes().n"),
-    "3,000 nodes are a constant": BIG
-    + "constexpr nodes c = make_nodes(); constexpr int f(int) { return c.n; }",
-}
-READ = "static_assert(notre::detail::text_reader<p>::pattern.count.nodes > 0);"
-FEWER_NODES = [("reader.hpp", "most_parts = (3 * Size) + 8;", "most_parts = Size + 8;")]
-FEWER_GROUPS = [
-    ("reader.hpp", "open_group open[Size + 8]", "open_group open[64]"),
-    ("reader.hpp", "reference references[Size + 8]", "reference references[64]"),
-    ("reader.hpp", "known_name names[Size + 8]", "known_name names[64]"),
-]
-WAYS = {
-    "as it is": [],
-    "a third of the nodes": FEWER_NODES,
-    "64 open groups and names": FEWER_GROUPS,
-    "both": FEWER_NODES + FEWER_GROUPS,
+SMALL = "struct plain { int k, t, m, a, b, f, n; };\n"
+STEPS = {
+    "nothing": "",
+    "a reading": "constexpr int f() { reading<size> all{}; return all.count.nodes; }\nstatic_assert(f() == 0);",
+    "a workshop": "constexpr int f() { workshop<size> here; return here.result.count.nodes; }\nstatic_assert(f() == 0);",
+    "its result is returned": "constexpr reading<size> make() { workshop<size> here; return here.result; }\nstatic_assert(make().count.nodes == 0);",
+    "that is a constant": "constexpr reading<size> make() { workshop<size> here; return here.result; }\nconstexpr auto c = make();\nstatic_assert(c.count.nodes == 0);",
+    "the constant is read ten times more": "constexpr reading<size> make() { workshop<size> here; return here.result; }\nconstexpr auto c = make();\n"
+    + READS,
+    "one letter is read": "static_assert(read<size>(letter, 1).count.nodes > 0);",
+    "one letter, as a constant": "constexpr auto c = read<size>(letter, 1);\nstatic_assert(c.count.nodes > 0);",
+    "all numbers are in flat arrays": FLAT + "static_assert(make().count.nodes == 0);",
+    "flat arrays, as a constant": FLAT + "constexpr auto c = make();\n" + READS,
+    "12,008 nodes": "constexpr int f() { node all[12008]{}; return all[1].a; }\nstatic_assert(f() == 0);",
+    "12,008 structs with 7 ints": SMALL
+    + "constexpr int f() { plain all[12008]{}; return all[1].a; }\nstatic_assert(f() == 0);",
+    "4,008 items": "constexpr int f() { set_item all[4008]{}; return all[1].negative; }\nstatic_assert(f() == 0);",
+    "4,008 sets": "constexpr int f() { char_set all[4008]{}; return all[1].first; }\nstatic_assert(f() == 0);",
+    "4,008 groups": "constexpr int f() { open_group all[4008]{}; return all[1].a; }\nstatic_assert(f() == 0);",
+    "4,008 names": "constexpr int f() { known_name all[4008]{}; return all[1].text; }\nstatic_assert(f() == 0);",
 }
 
 
@@ -122,41 +93,13 @@ def split_of(text: str) -> str:
     return " ".join(f"{name} {float(time):.1f} s" for name, time in halves)
 
 
-def with_changes(changes: list, to: Path) -> Path:
-    """A copy of the headers with these changes."""
-    shutil.copytree(bombs.INCLUDE, to)
-    for name, old, new in changes:
-        path = to / "notre" / name
-        text = path.read_text()
-        assert old in text, (name, old)
-        path.write_text(text.replace(old, new))
-    return to
-
-
-def declare(pattern: str) -> str:
-    return f'{HEAD}static constexpr ctll::fixed_string p = R"~({pattern})~";\n'
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     compiler = Compiler(parser.parse_args().command)
     bombs.MAX_SECONDS = 150
-    print(f"{ROUNDS} rounds with an object of 20,000 numbers")
-    end = f"\nstatic_assert(f({ROUNDS}) != -1);\n"
-    compiler.show({name: code + end for name, code in CASES.items()}, rounds=ROUNDS)
-    letters = declare("a" * 4000)
-    codes = {
-        "only the text": letters + "static_assert(p.size() > 0);",
-        "4,000 letters": letters + READ,
-        "a mix of 4,000 characters": declare("ab[c-e]x+(?:fg|h)" * 235) + READ,
-        "1,000 words": HEAD + bombs.bombs()["1,000 words"],
-    }
-    with tempfile.TemporaryDirectory() as folder:
-        for number, (name, changes) in enumerate(WAYS.items()):
-            print(name)
-            include = with_changes(changes, Path(folder, str(number)))
-            compiler.show(codes, include, rounds=4000)
+    print(f"the arrays for a pattern of {SIZE} characters")
+    compiler.show({name: HEAD + code for name, code in STEPS.items()}, rounds=SIZE)
 
 
 if __name__ == "__main__":
