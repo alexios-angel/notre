@@ -165,7 +165,6 @@ private:
     }
     if (me.kind == part::test && code.nodes[me.first].next < 0) {
       my.size = my.size | no_length;
-      my.can_fail = false;
       my.is_single = false;
     }
     return my;

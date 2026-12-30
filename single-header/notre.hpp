@@ -1932,6 +1932,7 @@ constexpr bool has_tables() {
 }
 
 /// The text between the braces of \p{...}: a name, or a property and its value.
+/// The reader takes only ASCII characters there.
 template <size_t Size> struct property_text {
   property_type type = property_type::binary;
   size_t size = 0;
@@ -1942,7 +1943,7 @@ template <size_t Size> struct property_text {
       if (units[i] == U'=' || units[i] == U':') {
         take_type();
       } else {
-        text[size++] = units[i] < 128 ? static_cast<char>(units[i]) : '?';
+        text[size++] = static_cast<char>(units[i]);
       }
     }
   }
@@ -9837,7 +9838,6 @@ private:
     }
     if (me.kind == part::test && code.nodes[me.first].next < 0) {
       my.size = my.size | no_length;
-      my.can_fail = false;
       my.is_single = false;
     }
     return my;
