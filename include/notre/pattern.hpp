@@ -164,9 +164,10 @@ struct part_counts {
   int units;
   int items;
   int sets;
-  int groups;     ///< without group 0, which is the whole pattern
-  int properties; ///< how many of the items are properties
-  unsigned kinds; ///< bit k is set when there is a part of kind k
+  int groups;             ///< without group 0, which is the whole pattern
+  int properties;         ///< how many of the items are properties
+  unsigned kinds;         ///< bit k is set when there is a part of kind k
+  bool goes_beyond_ascii; ///< whether a character or a range does
 
   constexpr bool has(part kind) const { return (kinds & bit_of(kind)) != 0; }
 };
@@ -182,12 +183,16 @@ struct parts {
 
   constexpr int add_unit(char32_t unit) {
     units[count.units] = unit;
+    count.goes_beyond_ascii = count.goes_beyond_ascii || unit > 127;
     return count.units++;
   }
 
   constexpr void add_item(set_item item) {
     items[count.items++] = item;
     count.properties += item.kind == item_kind::property ? 1 : 0;
+    count.goes_beyond_ascii =
+        count.goes_beyond_ascii ||
+        (item.kind == item_kind::range && item.high > 127);
   }
 
   /// Ends a set that has all items from the first one on.

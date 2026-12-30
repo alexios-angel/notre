@@ -72,24 +72,14 @@ template <typename RE> struct matcher {
   }
 };
 
-/// Whether a pattern can ask for the case of a letter that isn't ASCII.
-constexpr bool has_other_letters(const program &code) {
-  bool found = code.count.has(part::again);
-  for (int i = 0; i < code.count.units && !found; ++i) {
-    found = code.units[i] > 127;
-  }
-  for (int i = 0; i < code.count.items && !found; ++i) {
-    found = code.items[i].kind == item_kind::range && code.items[i].high > 127;
-  }
-  return found;
-}
-
 /// The mode of a call. Bytes may be of any alphabet, so only the letters of
-/// ASCII have two cases there.
+/// ASCII have two cases there. Else a pattern can ask for the case of another
+/// letter when it has one or when it repeats a group's text.
 template <const auto &T, typename It>
 constexpr unsigned char get_mode(flags how) {
   constexpr bool is_wide = sizeof(*std::declval<It>()) > 1;
-  constexpr bool has_all_cases = is_wide && has_other_letters(T.view());
+  constexpr bool has_all_cases =
+      is_wide && (T.count.goes_beyond_ascii || T.count.has(part::again));
   return static_cast<unsigned char>((how.case_insensitive ? folds : 0) |
                                     (how.multiline ? lines | dot_line : 0) |
                                     (has_all_cases ? all_cases : 0));
