@@ -222,5 +222,18 @@ TEST(Callouts, SendTheMatchAnotherWay) {
   EXPECT_EQ(match, "aa"sv);
 }
 
+// A search skips places where no match can begin, but not when it calls
+// somebody there.
+TEST(Callouts, AreCalledAtEveryPlace) {
+  watcher calls;
+  watching = &calls;
+  const testing::InSequence in_this_order;
+  EXPECT_CALL(calls, Call(1, 0)).WillOnce(testing::Return(true));
+  EXPECT_CALL(calls, Call(1, 1)).WillOnce(testing::Return(true));
+  EXPECT_CALL(calls, Call(1, 2)).WillOnce(testing::Return(true));
+  const auto match = notre::search<"(?C1)ab", watched>("xxab"sv);
+  EXPECT_EQ(match, "ab"sv);
+}
+
 #endif // CTLL_CALLOUT_SUPPORTED
 #endif // NOTRE_CNTTP_COMPILER_CHECK

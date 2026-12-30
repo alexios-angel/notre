@@ -145,6 +145,15 @@ CHECK(needles_of(U"-?\\w{2,11}@") == "0,1+2,11:@0");
 CHECK(needles_of(U"-?\\w{2,10}@") == "2,11:@0");
 CHECK(needles_of(U"(?:ab)*e\\d+@@") == "1,+1,:@0@1");
 
+// The machine's patterns have some, too. A call is like its group, if that is
+// known already, and a test with one branch may take nothing.
+CHECK(needles_of(U"Tom\\K \\w+") == "T0m2");
+CHECK(needles_of(U"\\((?:[^()]++|(?R))*\\)") == "(0");
+CHECK(needles_of(U"(?(DEFINE)(q[ab]))(?1)c") == "q0");
+CHECK(needles_of(U"(?1)x(ab)") == "0,:x0");
+CHECK(needles_of(U"(a)?(?(1)b)q") == "0,2:q0");
+CHECK(needles_of(U"(a)?(?(1)b|cc)q") == "1,3:q0");
+
 // Nothing is rare, or a match can be anywhere.
 CHECK(needles_of(U"\\w+") == "");
 CHECK(needles_of(U"q*") == "");

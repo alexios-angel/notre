@@ -805,13 +805,16 @@ as a date, an address or a number, on average over 20 patterns:
 
 A lexer that cuts 10 MB of code into 5.5 million tokens with `tokenize` takes 8 ms with clang and 24 ms with GCC.
 
-**Where notre is slow.** Some patterns don't become code yet. A small interpreter matches them, at 3 to 80 MB/s where it
-has to look at every place, and PCRE2's JIT gets 2 to 4 GB/s there. These are:
+**Where notre is slow.** Some patterns don't become code yet, and a small interpreter matches them:
 
 - loops whose rounds can match in several ways, when what comes next wants one of them: `(?:[a-z]+ ?)+ing`
 - calls such as `(?R)`, conditions, callouts, `\K`, and look-behinds of no fixed length
 - back-references that stand in their own group or before it, such as `(a|b\1)+`
 - patterns with more than 300 parts
+
+A search asks it only where a match can begin. So `Tom\K \w+` still gets 19 GB/s with clang and 25 with GCC. But where a
+match can begin nearly everywhere, as with `(a|b\1)+`, these patterns get 10 to 140 MB/s, and PCRE2's JIT 150 MB/s to
+2 GB/s. Callouts and patterns with more than 300 parts are tried at every place.
 
 **UTF-8 takes longer, too.** The figures above are for `char`. In a `char8_t` text notre goes from character to character
 without SIMD. There it finds `Twain` at 1.7 GB/s with clang and 0.12 GB/s with GCC, and `[0-9]+` at 1.2 and 0.9 GB/s.
@@ -820,8 +823,8 @@ without SIMD. There it finds `Twain` at 1.7 GB/s with clang and 0.12 GB/s with G
 
 Somebody may send your program a text that keeps it busy. Many regex engines try all ways to match, and with `(a+)+b` on
 a million a's they would still be busy when the sun goes out. notre sees while compiling that another way can't help
-there, and takes 0.03 ms. In `(?:[a-z]+ ?)+ing` it can, so notre remembers where the loop has failed. For a million
-letters that takes 0.1 seconds, and for two million twice as long.
+there, and a `match` takes 0.3 ms. In `(?:[a-z]+ ?)+ing` it can help, so notre remembers where the loop has failed. For a
+million letters that takes 0.1 seconds, and for two million twice as long.
 
 It can't always do that, and there is no limit of steps as in PCRE2. So take care with these:
 
@@ -829,7 +832,7 @@ It can't always do that, and there is no limit of steps as in PCRE2. So take car
 |---|---|---|---|
 | `\((?:[^()]+\|(?R))*\)`: a loop with a call, a back-reference or a condition in it, and another loop inside | `(aaa...a()`, 25 characters | 1 s, and with each character twice as long | `\((?:[^()]++\|(?R))*\)`, which gives nothing back: 6 ms for a million characters |
 | `(?:\r?\n)+$`: a `search` for a loop that repeats more than one character, and then something that is rarely there | 50,000 line ends and an x | 5.6 s, and four times as long for twice the text | `(?<![\r\n])(?:\r?\n)+$`, which begins only where the line ends begin: 0.2 ms |
-| `(a\|aa)+b`: a loop that the interpreter has to remember | a million a's | 0.5 s, and 400 MB of memory | `a+b` |
+| `(a\|aa)+b`: a `match` for a loop that the interpreter has to remember | a million a's | 0.5 s, and 400 MB of memory | `a+b` |
 
 If there is no memory left, the program ends. The simplest protection is a limit for the length of such texts.
 
@@ -967,7 +970,7 @@ flowchart LR
    which the compiler inlines into each other.
 5. The **finder** (`needles.hpp`, `finder.hpp`) knows which characters every match has to have, and which of them are
    rare in texts. For `[a-z]shing` it looks for a g four places behind an s, at 16 places at once or at 32 with
-   `-mavx2`, and the matcher only sees what is left.
+   `-mavx2`, and the matcher or the machine only sees what is left.
 6. CTRE's **types** (`ast.hpp`) are made only when somebody asks for them.
 
 Where a wrong answer would be possible, notre takes the slower way. That is why some loops go to the machine at run

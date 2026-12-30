@@ -464,9 +464,22 @@ private:
   }
 };
 
-/// Searches with the machine, or tries only the first place. Says where the
-/// whole match is, and each group.
-template <typename Callouts, typename Text>
+/// Lets the machine try all places from the first one on.
+struct everywhere {
+  template <typename Machine, typename Text>
+  static constexpr bool find(Machine &all, const Text &text) {
+    auto start = text.from;
+    bool found = all.match_at(start);
+    while (!found && start != text.end) {
+      found = all.match_at(++start);
+    }
+    return found;
+  }
+};
+
+/// Searches with the machine at some places, or tries only the first one. Says
+/// where the whole match is, and each group.
+template <typename Callouts, typename Places = everywhere, typename Text>
 constexpr bool run_machine(const program &code, const Text &text, options how,
                            bool searches,
                            group_state<typename Text::iterator> &whole,
@@ -474,11 +487,8 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
   registers<typename Text::iterator> regs(code);
   failures known(code);
   machine<Text, Callouts> all(code, text, how, regs, known);
-  auto start = text.from;
-  bool found = all.match_at(start);
-  while (!found && searches && start != text.end) {
-    found = all.match_at(++start);
-  }
+  const bool found =
+      searches ? Places::find(all, text) : all.match_at(text.from);
   if (found) {
     whole = regs.group(0);
     for (int i = 0; i < code.count.groups; ++i) {

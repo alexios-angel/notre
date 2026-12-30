@@ -29,7 +29,7 @@ struct planner {
 
   constexpr void make() {
     for (int i = 0; i < code.count.nodes; ++i) {
-      plans[i] = look_inside(code.nodes[i]);
+      plans[i] = look_inside(i);
     }
     for (int i = code.count.nodes - 1; i >= 0; --i) {
       look_behind(i);
@@ -42,7 +42,8 @@ struct planner {
 private:
   // What the parts begin with. Those inside come first.
 
-  constexpr part_plan look_inside(const node &me) const {
+  constexpr part_plan look_inside(int i) const {
+    const node &me = code.nodes[i];
     switch (me.kind) {
     case part::text:
       return text_of(me);
@@ -63,9 +64,9 @@ private:
     case part::group:
       return group_of(me);
     case part::again:
-      return {
-          anything, anything, {}, any_length, false, true, false, way::only,
-      };
+      return any_text;
+    case part::call:
+      return me.b < i ? plans[me.b] : any_text;
     case part::define:
     case part::mode:
     case part::reset:
@@ -82,6 +83,10 @@ private:
   static constexpr part_plan one_of(const next_set &all) {
     return {all, all, {}, {1, 1}, true, true, false, way::only};
   }
+
+  static constexpr part_plan any_text{
+      anything, anything, {}, any_length, false, true, false, way::only,
+  };
 
   /// It can begin with every character, and have any number of them.
   static constexpr part_plan any_cluster() {
@@ -148,7 +153,8 @@ private:
     return my;
   }
 
-  /// What the branches are together. One of them has to match.
+  /// What the branches are together. One of them has to match, but a test with
+  /// one branch may also take nothing.
   constexpr part_plan branches_of(const node &me) const {
     part_plan my = nothing_yet;
     for (int i = me.first; i >= 0; i = code.nodes[i].next) {
@@ -160,6 +166,11 @@ private:
       my.can_fail = one.can_fail && (is_first || my.can_fail);
       my.is_single = one.is_single && one.begins.others != share::some &&
                      (is_first || my.is_single);
+    }
+    if (me.kind == part::test && code.nodes[me.first].next < 0) {
+      my.size = my.size | no_length;
+      my.can_fail = false;
+      my.is_single = false;
     }
     return my;
   }

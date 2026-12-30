@@ -162,6 +162,22 @@ TEST(Searching, StartBehindTheLoop) {
   EXPECT_TRUE(is_like_machine<"d?[a-c]{2,}bd">("abcd"));
 }
 
+// The machine matches these at run time, too, but it doesn't try all places.
+TEST(Searching, WithTheMachine) {
+  EXPECT_TRUE(is_like_machine<"(ab)c(?1)c">("abc"));
+  EXPECT_TRUE(is_like_machine<"(?1)c(ab)">("abc"));
+  EXPECT_TRUE(is_like_machine<"(?(DEFINE)(a[bc]))(?1)+d">("abcd"));
+  EXPECT_TRUE(is_like_machine<"x(?:[^xy]|(?R))*y">("abxy"));
+  EXPECT_TRUE(is_like_machine<"(a)?(?(1)b)c">("abc"));
+  EXPECT_TRUE(is_like_machine<"(?(?=a)ab)cd">("abcd"));
+  EXPECT_TRUE(is_like_machine<"(?(?=a)ab|c)d?">("abcd"));
+  EXPECT_TRUE(is_like_machine<"(a|b\\1)+c">("abc"));
+  EXPECT_TRUE(is_like_machine<"a\\K[bc]+d">("abcd"));
+  EXPECT_TRUE(is_like_machine<"^a\\Kb+">("ab"));
+  EXPECT_TRUE(is_like_machine<"(?:[ab]+c?)+cd">("abcd"));
+  EXPECT_TRUE(is_like_machine<"(?<=a|bc*)dd">("abcd"));
+}
+
 TEST(Searching, NothingToLookFor) {
   EXPECT_TRUE(is_like_machine<"\\w+">("ab "));
   EXPECT_TRUE(is_like_machine<"[ab]+c*">("abcd"));

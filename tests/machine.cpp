@@ -104,6 +104,7 @@ CHECK(look_for(U"(?m)^b", "a\nb") == "2,3");
 CHECK(look_for(U"(?m)a$", "a\nb") == "0,1");
 CHECK(look_for(U"(?m)^", "\n\n") == "0,0");
 CHECK(look_for(U"a$", "a\n") == "");
+CHECK(look_for(U"a*$", "ab") == "2,2");
 CHECK(look_for(U"a\\Z", "a\n") == "0,1");
 CHECK(look_for(U"a\\Z", "a\nb") == "");
 CHECK(look_for(U"(?m)\\n^", "a\n") == "");

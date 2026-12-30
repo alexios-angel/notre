@@ -7320,9 +7320,22 @@ private:
   }
 };
 
-/// Searches with the machine, or tries only the first place. Says where the
-/// whole match is, and each group.
-template <typename Callouts, typename Text>
+/// Lets the machine try all places from the first one on.
+struct everywhere {
+  template <typename Machine, typename Text>
+  static constexpr bool find(Machine &all, const Text &text) {
+    auto start = text.from;
+    bool found = all.match_at(start);
+    while (!found && start != text.end) {
+      found = all.match_at(++start);
+    }
+    return found;
+  }
+};
+
+/// Searches with the machine at some places, or tries only the first one. Says
+/// where the whole match is, and each group.
+template <typename Callouts, typename Places = everywhere, typename Text>
 constexpr bool run_machine(const program &code, const Text &text, options how,
                            bool searches,
                            group_state<typename Text::iterator> &whole,
@@ -7330,11 +7343,8 @@ constexpr bool run_machine(const program &code, const Text &text, options how,
   registers<typename Text::iterator> regs(code);
   failures known(code);
   machine<Text, Callouts> all(code, text, how, regs, known);
-  auto start = text.from;
-  bool found = all.match_at(start);
-  while (!found && searches && start != text.end) {
-    found = all.match_at(++start);
-  }
+  const bool found =
+      searches ? Places::find(all, text) : all.match_at(text.from);
   if (found) {
     whole = regs.group(0);
     for (int i = 0; i < code.count.groups; ++i) {
@@ -9012,7 +9022,7 @@ struct planner {
 
   constexpr void make() {
     for (int i = 0; i < code.count.nodes; ++i) {
-      plans[i] = look_inside(code.nodes[i]);
+      plans[i] = look_inside(i);
     }
     for (int i = code.count.nodes - 1; i >= 0; --i) {
       look_behind(i);
@@ -9025,7 +9035,8 @@ struct planner {
 private:
   // What the parts begin with. Those inside come first.
 
-  constexpr part_plan look_inside(const node &me) const {
+  constexpr part_plan look_inside(int i) const {
+    const node &me = code.nodes[i];
     switch (me.kind) {
     case part::text:
       return text_of(me);
@@ -9046,9 +9057,9 @@ private:
     case part::group:
       return group_of(me);
     case part::again:
-      return {
-          anything, anything, {}, any_length, false, true, false, way::only,
-      };
+      return any_text;
+    case part::call:
+      return me.b < i ? plans[me.b] : any_text;
     case part::define:
     case part::mode:
     case part::reset:
@@ -9065,6 +9076,10 @@ private:
   static constexpr part_plan one_of(const next_set &all) {
     return {all, all, {}, {1, 1}, true, true, false, way::only};
   }
+
+  static constexpr part_plan any_text{
+      anything, anything, {}, any_length, false, true, false, way::only,
+  };
 
   /// It can begin with every character, and have any number of them.
   static constexpr part_plan any_cluster() {
@@ -9131,7 +9146,8 @@ private:
     return my;
   }
 
-  /// What the branches are together. One of them has to match.
+  /// What the branches are together. One of them has to match, but a test with
+  /// one branch may also take nothing.
   constexpr part_plan branches_of(const node &me) const {
     part_plan my = nothing_yet;
     for (int i = me.first; i >= 0; i = code.nodes[i].next) {
@@ -9143,6 +9159,11 @@ private:
       my.can_fail = one.can_fail && (is_first || my.can_fail);
       my.is_single = one.is_single && one.begins.others != share::some &&
                      (is_first || my.is_single);
+    }
+    if (me.kind == part::test && code.nodes[me.first].next < 0) {
+      my.size = my.size | no_length;
+      my.can_fail = false;
+      my.is_single = false;
     }
     return my;
   }
@@ -11241,11 +11262,15 @@ private:
   }
 };
 
-/// Searches for the pattern in the table T.
-template <const auto &T, unsigned char Mode, typename Text> struct searcher {
+/// Searches for the pattern in the table T. What matches it at a place is
+/// compiled code, or else a Machine.
+template <const auto &T, unsigned char Mode, typename Text,
+          typename Machine = void>
+struct searcher {
   using parts = simple_parts<T, Mode, false, Text>;
   using iterator = typename parts::iterator;
-  using spot = typename parts::spot;
+  using spot = std::conditional_t<std::is_void_v<Machine>, typename parts::spot,
+                                  Machine>;
 
   static constexpr const auto &plans = parts::plans;
   static constexpr int root = T.count.nodes - 1;
@@ -11261,9 +11286,9 @@ template <const auto &T, unsigned char Mode, typename Text> struct searcher {
   parts simple;
 
   /// Looks for the first match. It begins at start and ends where the state
-  /// is. GCC makes a copy without the last parameter, which nothing uses, and
-  /// it always puts such a copy into its only caller. So no name with the
-  /// whole pattern in it is left in the object file.
+  /// is, or the machine knows it. GCC makes a copy without the last parameter,
+  /// which nothing uses, and it always puts such a copy into its only caller.
+  /// So no name with the whole pattern in it is left in the object file.
   NOTRE_WHOLE bool search(spot &at, iterator &start, int = 0) const {
     const Text &text = simple.text;
     start = text.from;
@@ -11281,15 +11306,20 @@ private:
 
   /// Whether a match begins at start. A pattern that takes something is only
   /// tried where the first character is right.
-  NOTRE_PART bool matches(spot &at, iterator start, row known = {}) const {
+  NOTRE_PART bool matches(spot &at, iterator start,
+                          [[maybe_unused]] row known = {}) const {
     using first = typename parts::template test_of<root>;
     if (!plans.at[root].can_be_empty() &&
         !simple.template is_next<first>(start)) {
       return false;
     }
-    at = {{}, start};
-    return compiled<T, Mode, false, Text, needles.front.loop>{simple, known}
-        .match(at);
+    if constexpr (std::is_void_v<Machine>) {
+      at = {{}, start};
+      return compiled<T, Mode, false, Text, needles.front.loop>{simple, known}
+          .match(at);
+    } else {
+      return at.match_at(start);
+    }
   }
 
   NOTRE_PART bool search_everywhere(spot &at, iterator &start) const {
@@ -11488,11 +11518,14 @@ constexpr Result make_result(const group_state<It> &whole,
   }
 }
 
-/// The plan for a whole pattern. A long one is left to the machine, for else
+/// Whether a pattern has a plan. A long one is left to the machine, for else
 /// compilers would take long for it.
+template <const auto &T> inline constexpr bool has_plan = T.count.nodes <= 300;
+
+/// The plan for a whole pattern.
 template <const auto &T, unsigned char Mode, bool ToEnd>
 constexpr part_plan make_whole_plan() {
-  if constexpr (T.count.nodes <= 300) {
+  if constexpr (has_plan<T>) {
     return plans_of<T, Mode, ToEnd>.at[T.count.nodes - 1];
   } else {
     part_plan whole = nothing_yet;
@@ -11525,9 +11558,22 @@ NOTRE_FORCE_INLINE auto find_compiled(const Text &text) {
   return result();
 }
 
+/// Lets the machine try only the places where a match can begin. While
+/// compiling it tries all of them.
+template <const auto &T, unsigned char Mode> struct likely_places {
+  template <typename Machine, typename Text>
+  static constexpr bool find(Machine &all, const Text &text) {
+    if (is_constant_evaluated()) {
+      return everywhere::find(all, text);
+    }
+    auto start = text.from;
+    return searcher<T, Mode, Text, Machine>{{{text}}}.search(all, start);
+  }
+};
+
 /// Matches with the machine.
 template <goal What, typename RE, typename Modifier, typename ResultIterator,
-          typename It, typename End>
+          typename Places = everywhere, typename It, typename End>
 constexpr auto find_with_machine(const subject<It, End> &text,
                                  bool not_empty = false) {
   using pattern = matcher<RE>;
@@ -11540,8 +11586,8 @@ constexpr auto find_with_machine(const subject<It, End> &text,
       What == goal::match,
       not_empty,
   };
-  if (run_machine<caller>(pattern::table.view(), text, how,
-                          What == goal::search, whole, groups.groups)) {
+  if (run_machine<caller, Places>(pattern::table.view(), text, how,
+                                  What == goal::search, whole, groups.groups)) {
     return make_result<ResultIterator, result>(whole, groups);
   }
   return result();
@@ -11562,7 +11608,14 @@ constexpr NOTRE_FORCE_INLINE auto find(It begin, It from, End end) {
       return find_compiled<What, RE, mode, ResultIterator>(text);
     }
   }
-  return find_with_machine<What, RE, Modifier, ResultIterator>(text);
+  // Somebody may count the callouts, so nothing may skip them.
+  constexpr bool is_choosy = What == goal::search && plan.how == way::unknown &&
+                             has_plan<pattern::table> &&
+                             !pattern::table.count.has(part::callout);
+  using places =
+      std::conditional_t<is_choosy, likely_places<pattern::table, mode>,
+                         everywhere>;
+  return find_with_machine<What, RE, Modifier, ResultIterator, places>(text);
 }
 
 /// Looks for the match behind an empty one. An empty one at the same place

@@ -111,11 +111,15 @@ private:
   }
 };
 
-/// Searches for the pattern in the table T.
-template <const auto &T, unsigned char Mode, typename Text> struct searcher {
+/// Searches for the pattern in the table T. What matches it at a place is
+/// compiled code, or else a Machine.
+template <const auto &T, unsigned char Mode, typename Text,
+          typename Machine = void>
+struct searcher {
   using parts = simple_parts<T, Mode, false, Text>;
   using iterator = typename parts::iterator;
-  using spot = typename parts::spot;
+  using spot = std::conditional_t<std::is_void_v<Machine>, typename parts::spot,
+                                  Machine>;
 
   static constexpr const auto &plans = parts::plans;
   static constexpr int root = T.count.nodes - 1;
@@ -131,9 +135,9 @@ template <const auto &T, unsigned char Mode, typename Text> struct searcher {
   parts simple;
 
   /// Looks for the first match. It begins at start and ends where the state
-  /// is. GCC makes a copy without the last parameter, which nothing uses, and
-  /// it always puts such a copy into its only caller. So no name with the
-  /// whole pattern in it is left in the object file.
+  /// is, or the machine knows it. GCC makes a copy without the last parameter,
+  /// which nothing uses, and it always puts such a copy into its only caller.
+  /// So no name with the whole pattern in it is left in the object file.
   NOTRE_WHOLE bool search(spot &at, iterator &start, int = 0) const {
     const Text &text = simple.text;
     start = text.from;
@@ -151,15 +155,20 @@ private:
 
   /// Whether a match begins at start. A pattern that takes something is only
   /// tried where the first character is right.
-  NOTRE_PART bool matches(spot &at, iterator start, row known = {}) const {
+  NOTRE_PART bool matches(spot &at, iterator start,
+                          [[maybe_unused]] row known = {}) const {
     using first = typename parts::template test_of<root>;
     if (!plans.at[root].can_be_empty() &&
         !simple.template is_next<first>(start)) {
       return false;
     }
-    at = {{}, start};
-    return compiled<T, Mode, false, Text, needles.front.loop>{simple, known}
-        .match(at);
+    if constexpr (std::is_void_v<Machine>) {
+      at = {{}, start};
+      return compiled<T, Mode, false, Text, needles.front.loop>{simple, known}
+          .match(at);
+    } else {
+      return at.match_at(start);
+    }
   }
 
   NOTRE_PART bool search_everywhere(spot &at, iterator &start) const {

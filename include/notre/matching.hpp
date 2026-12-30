@@ -99,11 +99,14 @@ constexpr Result make_result(const group_state<It> &whole,
   }
 }
 
-/// The plan for a whole pattern. A long one is left to the machine, for else
+/// Whether a pattern has a plan. A long one is left to the machine, for else
 /// compilers would take long for it.
+template <const auto &T> inline constexpr bool has_plan = T.count.nodes <= 300;
+
+/// The plan for a whole pattern.
 template <const auto &T, unsigned char Mode, bool ToEnd>
 constexpr part_plan make_whole_plan() {
-  if constexpr (T.count.nodes <= 300) {
+  if constexpr (has_plan<T>) {
     return plans_of<T, Mode, ToEnd>.at[T.count.nodes - 1];
   } else {
     part_plan whole = nothing_yet;
@@ -136,9 +139,22 @@ NOTRE_FORCE_INLINE auto find_compiled(const Text &text) {
   return result();
 }
 
+/// Lets the machine try only the places where a match can begin. While
+/// compiling it tries all of them.
+template <const auto &T, unsigned char Mode> struct likely_places {
+  template <typename Machine, typename Text>
+  static constexpr bool find(Machine &all, const Text &text) {
+    if (is_constant_evaluated()) {
+      return everywhere::find(all, text);
+    }
+    auto start = text.from;
+    return searcher<T, Mode, Text, Machine>{{{text}}}.search(all, start);
+  }
+};
+
 /// Matches with the machine.
 template <goal What, typename RE, typename Modifier, typename ResultIterator,
-          typename It, typename End>
+          typename Places = everywhere, typename It, typename End>
 constexpr auto find_with_machine(const subject<It, End> &text,
                                  bool not_empty = false) {
   using pattern = matcher<RE>;
@@ -151,8 +167,8 @@ constexpr auto find_with_machine(const subject<It, End> &text,
       What == goal::match,
       not_empty,
   };
-  if (run_machine<caller>(pattern::table.view(), text, how,
-                          What == goal::search, whole, groups.groups)) {
+  if (run_machine<caller, Places>(pattern::table.view(), text, how,
+                                  What == goal::search, whole, groups.groups)) {
     return make_result<ResultIterator, result>(whole, groups);
   }
   return result();
@@ -173,7 +189,14 @@ constexpr NOTRE_FORCE_INLINE auto find(It begin, It from, End end) {
       return find_compiled<What, RE, mode, ResultIterator>(text);
     }
   }
-  return find_with_machine<What, RE, Modifier, ResultIterator>(text);
+  // Somebody may count the callouts, so nothing may skip them.
+  constexpr bool is_choosy = What == goal::search && plan.how == way::unknown &&
+                             has_plan<pattern::table> &&
+                             !pattern::table.count.has(part::callout);
+  using places =
+      std::conditional_t<is_choosy, likely_places<pattern::table, mode>,
+                         everywhere>;
+  return find_with_machine<What, RE, Modifier, ResultIterator, places>(text);
 }
 
 /// Looks for the match behind an empty one. An empty one at the same place
