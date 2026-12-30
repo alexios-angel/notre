@@ -147,6 +147,12 @@ CHECK(look_for(U"(?(?!(a))c|ab)", "ab") == "0,2 0,1");
 CHECK(look_for(U"(?(?<=x)a|b)", "xa") == "1,2");
 CHECK(look_for(U"(?<n>a)?(?(<n>)b|c)", "ab") == "0,2 0,1");
 
+// Without a second branch a condition can also be empty, and a look behind goes
+// back wherever it stands. PCRE2 10.50 forgets both in a look behind.
+CHECK(look_for(U"(?<=(?(?=q)abc))x", "x") == "0,1");
+CHECK(look_for(U"((?(1)abc))(?<=\\1)x", "x") == "0,1 0,0");
+CHECK(look_for(U"a(?1)b|(?<=x(?(DEFINE)((?<=a))))q", "ab") == "0,2 -");
+
 // calls match again, and can go another way when it is needed
 CHECK(look_for(U"(a|b)(?1)", "ab") == "0,2 0,1");
 CHECK(look_for(U"(a|ab)(?1)c", "aabc") == "0,4 0,1");
