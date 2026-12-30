@@ -12426,11 +12426,19 @@ template <typename CharT, int Size> struct new_text {
       for (const char *unit = encoded; unit != end; ++unit) {
         add_unit(static_cast<unsigned char>(*unit));
       }
-    } else if (sizeof(CharT) == 2 && c > 0xFFFF) {
-      add_unit(0xD7C0 + (c >> 10U));
-      add_unit(0xDC00 + (c & 0x3FFU));
+    } else if constexpr (sizeof(CharT) == 2) {
+      if (c > 0xFFFF) {
+        add_unit(0xD7C0 + (c >> 10U));
+        c = 0xDC00 + (c & 0x3FFU);
+      }
+      add_unit(c);
+    } else if constexpr (sizeof(CharT) == 1) {
+      // For MSVC 14.29, 0xE4 would be a char of 228 while compiling.
+      fits = fits && c <= 0xFF;
+      units[size] =
+          static_cast<CharT>(static_cast<int>(c) - (c > 0x7F ? 0x100 : 0));
+      ++size;
     } else {
-      fits = fits && (sizeof(CharT) > 1 || c <= 0xFF);
       add_unit(c);
     }
   }
