@@ -29,11 +29,14 @@ int main() {
 12:07  /cats failed with 500
 ```
 
-There is no regex engine in this program, and no pattern either. The compiler has read the pattern,
-checked it, and written the code that you would have written by hand on a very patient day.
+There is no regex engine in this program when it is finished, and no pattern either. The compiler has read the
+pattern, checked it, and written the code that you would have written by hand on a very patient day. (Only
+[a few kinds of patterns](#speed) still need an engine.)
 
-You don't have to believe that. Here is `notre::match<R"(\d\d)">(text)`, all of it, as clang
-compiles it:
+<details>
+<summary><b>You don't have to believe that.</b> Look at the machine code.</summary>
+
+This is `notre::match<R"(\d\d)">(text)`, which asks whether a text is two digits. All of it, as clang compiles it:
 
 ```asm
         cmp     rdi, 2                    ; shorter than two characters?
@@ -54,6 +57,8 @@ no:     xor     eax, eax
         ret
 ```
 
+</details>
+
 ## Why you may like it
 
 - **A typo in a pattern doesn't compile.** You see it, with the place and the reason, and your users
@@ -65,27 +70,28 @@ no:     xor     eax, eax
          ^ a ) is missing
   ```
 
-- **It is fast.** Finding every match in 16 MB of Mark Twain, with clang, on one core, on average over
+- **It is fast.** Finding every match in 20 MB of Mark Twain, with clang, on one core, on average over
   16 patterns ([all of them](#speed)):
 
   ```text
-  notre        ##################################################  9.9 GB/s
-  PCRE2 (JIT)  #######                                             1.3 GB/s
-  RE2          ####                                                0.8 GB/s
-  CTRE         ##                                                  0.3 GB/s
-  std::regex                                                       0.03 GB/s
+  notre        ##################################################  13.8 GB/s
+  PCRE2 (JIT)  #####                                                1.3 GB/s
+  RE2          ###                                                  0.8 GB/s
+  CTRE         #                                                    0.3 GB/s
+  std::regex                                                        0.03 GB/s
   ```
 
 - **It is right.** It finds what [PCRE2](https://www.pcre.org) finds, the library behind the regexes of
-  PHP and `grep -P`. More than 50,000 answers for 2,300 patterns say so ([how](#right-answers)).
-- **It is kind to your build.** Twenty patterns take 1.7 seconds. A long pattern takes longer, but it
+  PHP and `grep -P`. 60,000 answers for 2,400 patterns say so ([how](#right-answers)).
+- **It is kind to your build.** Twenty patterns take less than two seconds. A long pattern takes longer, but it
   never explodes ([figures](#what-it-costs-to-compile)).
 - **It works while compiling, too.** `static_assert(notre::match<"[a-z]+">("yes"));` is fine.
 - **It is one header.** No dependencies, nothing to set up when your program starts, and most matches
   never ask for memory.
 
 notre grew out of [CTRE](https://github.com/hanickadot/compile-time-regular-expressions) by Hana
-Dusíková, who had the idea and made it work. Programs for CTRE [run on notre unchanged](#moving-from-ctre).
+Dusíková, who had the idea and made it work. Programs for CTRE [run on notre unchanged](#moving-from-ctre), and get
+the right answer where [CTRE's is wrong](#what-differs-from-ctre).
 
 **Contents:** [Start](#start-in-a-minute) | [Patterns](#patterns-in-a-minute) | [Examples](#learn-it-by-example) |
 [Trouble](#when-something-is-wrong) | [Reference](#reference) | [Install](#install) |
@@ -93,10 +99,10 @@ Dusíková, who had the idea and made it work. Programs for CTRE [run on notre u
 
 ## Start in a minute
 
-1. Put [`notre.hpp`](single-header/notre.hpp) beside your code. That is the whole library.
+1. Put `notre.hpp` beside your code. That is the whole library.
 
    ```sh
-   curl -O https://raw.githubusercontent.com/alexios-angel/notre/main/single-header/notre.hpp
+   curl -LO https://github.com/alexios-angel/notre/releases/latest/download/notre.hpp
    ```
 
 2. Save this as `hello.cpp`:
@@ -106,8 +112,11 @@ Dusíková, who had the idea and made it work. Programs for CTRE [run on notre u
 #include <iostream>
 
 int main() {
+  // The pattern goes into < >, the text into ( ). [0-9]+ means: digits, at least one.
   if (auto found = notre::search<"[0-9]+">("Agent 47 is late")) {
     std::cout << "Found " << found << "\n"; // Found 47
+  } else {
+    std::cout << "No number in there\n";
   }
 }
 ```
@@ -119,27 +128,35 @@ int main() {
    cl /std:c++20 /EHsc hello.cpp && hello          # Visual Studio
    ```
 
-You use CMake? See [Install](#install).
+The `20` matters: without it, many compilers say that "string literals can never be used in this context".
+You can't have C++20? [C++17 works, too](#reference). You use CMake? See [Install](#install).
 
 ## Patterns in a minute
 
-A pattern describes a text. Most characters stand for themselves, and a few have a job:
+A pattern, also called regular expression or regex, describes how a text looks. Most characters in it stand for
+themselves, and a few have a job:
 
 | You write | It matches |
 |---|---|
 | `cat` | the text "cat" |
 | `.` | any character |
-| `[abc]` `[a-z]` `[^0-9]` | one of these three, one from a to z, one that is no digit |
-| `\d` `\w` `\s` | a digit, a letter or digit or `_`, a space or tab or line end |
-| `a?` `a*` `a+` | one a or none, any number of them, at least one |
+| `[abc]` `[a-z]` | a set: one of these three, one from a to z |
+| `[^0-9]` | one that is not in the set, so no digit |
+| `\d` `\w` `\s` | a digit, a letter or digit or `_`, a space or tab or new line |
+| `\n` | a new line |
+| `a?` `a*` `a+` | one a or none, any number of them or none, at least one |
 | `a{4}` `a{2,5}` | exactly four, two to five |
+| `a+?` | at least one, but no more than it takes. A `?` does that behind `*` and `}`, too |
 | `cat\|dog` | either of them |
 | `(...)` | a group. It can be repeated as a whole, and you get its text |
 | `^` `$` `\b` | the beginning, the end, the edge of a word |
 | `\.` | a dot. The backslash takes the job away from `. * + ? ( ) [ ] { } \| ^ $ \` |
 
-C++ has its own use for backslashes. Write patterns as raw strings, `R"(\d+)"`, and nobody gets confused.
-What stands between `R"(` and `)"` is the pattern.
+C++ has its own use for backslashes. As soon as there is one in a pattern, write it as a raw string, `R"(\d+)"`, and
+nobody gets confused. What stands between `R"(` and `)"` is the pattern.
+
+These are the patterns of Perl, PHP and many other places, so whatever you find about them helps you here.
+[regular-expressions.info](https://www.regular-expressions.info/quickstart.html) teaches them from the beginning.
 
 ## Learn it by example
 
@@ -153,7 +170,25 @@ std::cout << notre::starts_with<"[a-z]+">("in 2026") << "\n";  // in
 ```
 
 `match` wants the whole text to fit. `search` finds the first place that does. `starts_with` only looks
-at the beginning. What you get is true if there was a match, and you can use it like its text.
+at the beginning.
+
+What you get is true if there was a match, so it can stand in an `if`. When you print it you see its text, and you can
+compare it with one: `found == "2026"`. For a string of your own there is `found.to_string()`, for a number
+`found.to_number()`. (Don't write `int n = found;`. That is 1, for "yes, there was a match".)
+
+### One thing to remember
+
+A result points into your text and doesn't copy it. So the text has to live as long as the result does. When
+`read_line()` gives you a `std::string`, then `auto found = notre::search<"[0-9]+">(read_line());` is wrong: that string
+is gone before you look at `found`. Give it a name first:
+
+```c++
+std::string line = "room 101"; // or std::getline(std::cin, line);
+auto found = notre::search<"[0-9]+">(line);
+
+std::string number = found.to_string(); // a copy, which you can keep
+std::cout << number << "\n"; // 101
+```
 
 ### Take a text apart
 
@@ -164,6 +199,9 @@ if (auto [all, year, month, day] = notre::match<R"((\d{4})-(\d\d)-(\d\d))">("196
   std::cout << day << "." << month << "." << year << "\n"; // 20.07.1969
 }
 ```
+
+The first name always gets the whole match, and the groups come behind it. The `; all` at the end asks whether there was
+a match.
 
 Groups can have names, and texts can become numbers:
 
@@ -177,16 +215,15 @@ std::cout << url.get<3>() << "\n";                      // /cats
 
 ### Maybe it's there, maybe it isn't
 
-A group that took no part in the match is false:
+`(?:...)` holds parts together like a group, but you don't get its text. With a `?` behind it, all of it can be missing.
+A group in there is false then:
 
 ```c++
-auto url = notre::match<R"(([^:/]+)(?::(\d+))?)">("example.org");
+auto order = notre::match<R"((\w+)(?: x(\d+))?)">("tea"); // or "tea x3"
 
-int port = url.get<2>() ? url.get<2>().to_number() : 80;
-std::cout << port << "\n"; // 80
+int cups = order.get<2>() ? order.get<2>().to_number() : 1;
+std::cout << cups << "\n"; // 1
 ```
-
-`(?:...)` holds parts together like a group, but you don't get its text.
 
 ### Find them all
 
@@ -212,8 +249,10 @@ for (auto word : notre::split<R"(\s*,\s*)">("ham,  eggs , spam")) {
 [ham][eggs][spam]
 ```
 
-`tokenize` gives matches that follow each other without a gap, and stops where none begins. That makes
-a lexer:
+A piece can be empty: in `a,,b,` there are four.
+
+`tokenize` gives matches that follow each other without a gap, and stops where none begins. That makes a lexer, the part
+of a compiler that cuts a program into its words:
 
 ```c++
 for (auto [token, number, name] : notre::tokenize<R"((\d+)|([a-z]+)|[-+*/=])">("x=40+2")) {
@@ -229,14 +268,37 @@ sign +
 number 2
 ```
 
-### Upper case, lower case, line by line
+Spaces are tokens, too, if your text has any: put `|\s+` behind the others. `tokenize` doesn't complain when it stops
+early. Add up the sizes of the tokens, and if the text has more than that, you know where it went wrong.
+
+### Line by line
+
+```c++
+for (auto line : notre::multiline_search_all<".+">("name = Tom\nage=12\nwhat?\n")) {
+  if (auto [all, key, value] = notre::match<R"((\w+)\s*=\s*(.+))">(line); all) {
+    std::cout << key << " is " << value << "\n";
+  } else {
+    std::cout << "I don't understand: " << line << "\n";
+  }
+}
+```
+
+```text
+name is Tom
+age is 12
+I don't understand: what?
+```
+
+In the functions that begin with `multiline_`, `.` stays in its line, and `^` and `$` are where a line begins and ends.
+
+### Upper case, lower case
 
 ```c++
 std::cout << notre::search<"hello", notre::case_insensitive>("Say HELLO") << "\n"; // HELLO
 std::cout << notre::multiline_search<"^b.*$">("apple\nbanana\ncherry") << "\n";    // banana
 ```
 
-`(?i)hello` and `(?m)^b.*$` say the same inside of the pattern.
+`(?i)hello` and `(?m-s)^b.*$` say the same inside of the pattern.
 
 ### Let the compiler do it
 
@@ -280,29 +342,20 @@ static_assert(is_json(R"({"cats": [1, 2.5, {"name": "Tom"}], "dogs": null})"));
 static_assert(!is_json(R"({"cats": [1, 2, ]})"));
 ```
 
-Your compiler has just read JSON. It took half a second.
-
-### One thing to remember
-
-A result points into your text and doesn't copy it. So the text has to live as long as the result does.
-When you want to keep a match for longer, make a copy with `to_string()`:
-
-```c++
-std::string word;
-{
-  std::string line = "the last word";
-  word = notre::search<R"(\w+$)">(line).to_string();
-} // line is gone, word isn't
-std::cout << word << "\n"; // word
-```
+Your compiler has just read JSON. It took half a second. (For the documents of others take a library for JSON, though.
+This one wants up to 1.6 kB of memory for each character.)
 
 More to read and run is in [`examples/`](examples).
 
 ## When something is wrong
 
+**Nothing compiles**, and the compiler says that "string literals can never be used in this context", or shows a hundred
+errors. Then it isn't in C++20 mode: add `-std=c++20`, or `-std=c++2a` for GCC 9. In C++17 a pattern
+[is written in another way](#reference).
+
 **The pattern doesn't compile.** GCC 14, clang 20 and newer ones show the place and the reason, as at the
 top of this page. Older ones, and Visual Studio, only give the place, as in `problem_at_position<5>`.
-With every compiler you can ask, and the answer is no error:
+Take the line with the mistake out, and with every compiler you can ask what is wrong:
 
 ```c++
 static_assert(!notre::valid<"a(b|c">);
@@ -315,11 +368,14 @@ notre: regex syntax error at position 5 (line 1, column 6)
        ^ a ) is missing
 ```
 
+The position counts from 0, the column from 1. A place behind the last character means that something is missing at the
+end.
+
 **It compiles, but finds nothing.**
 
 - `match` wants the whole text to fit. Did you mean `search`?
 - `"\d"` in an ordinary string isn't what you mean. Write `R"(\d)"`.
-- `$` is the very end of the text, and `.` also matches a line end. For texts with lines take the
+- `$` is the very end of the text, and `.` also matches a new line. For texts with lines take the
   `multiline_` functions.
 - Letters such as é need [Unicode](#unicode).
 
@@ -340,7 +396,7 @@ sequence
         \s (a space)
       character ','
   back-reference \1
-  anchor $ (line end)
+  anchor $ (end, or of a line in multiline mode)
 ```
 
 **It finds something wrong.** Then notre has a bug, and nothing is more important than that. Please
@@ -374,6 +430,7 @@ All of them take a pattern, then options if you want, and then a text: `notre::s
 - A **text** can be a `const char *`, a `std::string`, a `std::string_view`, a `std::vector<char>`, a
   `std::deque<char>`, anything else with `begin()` and `end()`, or a pair of iterators. `char`, `wchar_t`,
   `char8_t`, `char16_t` and `char32_t` will do.
+- There is no `replace` yet. A loop over `search_all` does it.
 - They also work behind a pipe: `text | notre::search_all<"[0-9]+">`. With a range of texts,
   `lines | notre::match<"[a-z]+">` gives one result for each text that matches.
 
@@ -389,7 +446,7 @@ A result and each group in it have the same members:
 | `if (result)` | whether there is a match, or the group took part in it |
 | `to_view()` | the text, as a `std::string_view` into yours |
 | `to_string()` | a copy of the text. This one needs `#include <string>` |
-| `to_number<int>()` | the number that it says, or 0. `to_number<int>(16)` reads hexadecimal digits |
+| `to_number<int>()` | the number that it says, or 0 if it says none, or one that is too big for an `int`. A `+` in front of it isn't read. `to_number<int>(16)` reads hexadecimal digits |
 | `to_optional_view()`, `to_optional_string()`, `to_optional_number<int>()` | the same as a `std::optional`, which is empty if the group took no part |
 | `size()`, `data()`, `begin()`, `end()` | what you expect |
 | `result == "text"`, `out << result` | these work, too |
@@ -442,7 +499,8 @@ notre reads the syntax of Perl and PCRE2. What it can't read is an error, never 
 | `\x41` `\x{1F600}` `\u0041` `\o{101}` `\101` `\N{U+41}` `\cA` | by number, and Ctrl-A |
 | `\d` `\w` `\s` `\h` `\v` and `\D` `\W` `\S` `\H` `\V` | digits, words, space, space in a line, line ends, and their opposites |
 | `.` `\N` `\X` | any character, any but a line end, a character with its accents |
-| `[a-z_]` `[^a-z]` `[[:alpha:]]` `[\d\-]` | sets |
+| `[a-z_]` `[^a-z]` `[\d\-]` | sets |
+| `[[:^alpha:]_]` | sets with POSIX's names, here all but letters, and `_`. Without the `^` it is letters |
 | `\p{L}` `\p{Greek}` `\P{Lu}` | by property, see [Unicode](#unicode) |
 
 | Repeating | |
@@ -489,8 +547,7 @@ notre reads the syntax of Perl and PCRE2. What it can't read is an error, never 
 
 ### Unicode
 
-Take `notre-unicode.hpp` and `unicode-db.hpp` instead of `notre.hpp`. Then `\p{...}` works, and a
-`char8_t` text is read as UTF-8, character by character:
+A `char8_t` text is read as UTF-8, character by character. For `\p{...}` take `notre-unicode.hpp` instead of `notre.hpp`:
 
 ```c++
 std::cout << bool(notre::match<".{6}">("Zürich")) << "\n";   // 0
@@ -500,14 +557,30 @@ std::u8string_view city = notre::search<R"(\p{Greek}+)">(u8"I'd love to see Αθ
 std::cout.write(reinterpret_cast<const char *>(city.data()), city.size()) << "\n"; // Αθήνα
 ```
 
-Zürich has six characters in seven bytes, and only `u8` says that they belong together.
+Zürich has six characters in seven bytes, and only `u8` says that they belong together. The same goes for a
+`std::string`, so if yours has UTF-8 in it, say so:
+
+```c++
+std::string text = "Smörgåsbord"; // from a file, for example
+std::u8string letters(text.begin(), text.end());
+std::cout << notre::search<R"(\p{L}+)">(letters).size() << "\n"; // 13
+```
+
+`size()` counts bytes, and `to_view()` gives a `std::u8string_view`. If you don't want a copy, all compilers here also take
+`std::u8string_view(reinterpret_cast<const char8_t *>(text.data()), text.size())`.
 
 - A pattern with letters beyond ASCII has to be `u8"é"`, `u"é"`, `U"é"` or `L"é"`. In `"é"` each byte counts as a
-  character, unless you define `NOTRE_STRING_IS_UTF8` in all files of your program.
+  character, unless you define `NOTRE_STRING_IS_UTF8` in all files of your program. That is for patterns only: `"é"` then
+  matches é in a `char8_t` text, and no longer the two bytes in a `char` text.
+- A text is read as UTF-8 when it is `char8_t` in one piece: `u8"..."`, `std::u8string`, `std::u8string_view`,
+  `std::vector<char8_t>`. Two iterators, or a `std::deque`, give one byte after the other.
+- In a `char16_t` text a character beyond U+FFFF, such as an emoji, counts as two. `char32_t` has no such trouble.
+- C++17 has no `char8_t`. GCC and clang have it there with `-fchar8_t`.
 - The properties are those of Unicode 17, as in PCRE2 10.50: general categories (`L`, `Lu`), scripts (`Greek`), classes
   for bidirectional text (`bidi_class=AL`), and yes-or-no properties (`Emoji`, `Alphabetic`). Capitals, spaces, `_` and
   `-` make no difference in a name.
-- `\w`, `\d`, `\s`, `\b` and case-insensitive matching know only ASCII, as in PCRE2 without its `UCP` option.
+- `\w`, `\d`, `\s` and `\b` know only ASCII, as in PCRE2 without its `UCP` option. So does case-insensitive matching:
+  `(?i)é` doesn't match É yet.
 - Wrong UTF-8 in a text reads as U+FFFD. Nothing is read twice or skipped.
 
 </details>
@@ -524,7 +597,7 @@ notre looks for another way:
 constexpr auto at_most_two = [](const auto &here) { return here.position - here.match_start <= 2; };
 using limit = notre::with_callouts<ctll::callout<"limit", at_most_two>>;
 
-std::cout << notre::search<"[0-9]+(?C'limit')", limit>("year 2026"sv) << "\n"; // 20
+std::cout << notre::search<"[0-9]+(?C'limit')", limit>(std::string_view("year 2026")) << "\n"; // 20
 ```
 
 - The function gets a `notre::callout_data`: `number`, `name`, `subject`, `position`, `match_start`. It gives a
@@ -532,8 +605,9 @@ std::cout << notre::search<"[0-9]+(?C'limit')", limit>("year 2026"sv) << "\n"; /
 - `(?C7)` belongs to `ctll::callout<7, function>`.
 - For names that are only known at run time, give `with_callouts` a type with a static function `callouts()`
   that returns a `ctll::map`, as in [`examples/callouts.cpp`](examples/callouts.cpp).
-- They need C++20 and a text that lies in one piece, and can't be in a look-behind. Without a function they do
-  nothing.
+- They need C++20 and can't be in a look-behind. Without a function they do nothing.
+- The text has to be a `std::string`, a `std::string_view` or something else in one piece whose end is known. A plain
+  `"..."` and UTF-8 don't work with them yet.
 
 </details>
 
@@ -563,25 +637,43 @@ GCC and clang also know `"[a-z]+"_notre.match(text)`, with `using namespace notr
 
 </details>
 
+<details>
+<summary><b>Macros</b></summary>
+
+You need none of them. If you define one, define it before `#include "notre.hpp"`, and alike in all files of your
+program.
+
+| Macro | What it does |
+|---|---|
+| `NOTRE_STRING_IS_UTF8` | `"..."` as a pattern is UTF-8, and not one character for each byte |
+| `NOTRE_ENABLE_LITERALS` | lets GCC have `"..."_notre` in C++17 |
+| `NOTRE_VERBOSE_ERRORS` | shows the line and column of a mistake, too, where the compiler can't show the pattern itself |
+| `NOTRE_MAX_CONSTEXPR_STEPS` | how many steps a match may take while compiling, before notre stops the compiler |
+| `NOTRE_NO_SIMD` | no SIMD instructions: a search looks at one place after the other |
+
+</details>
+
 ## Install
 
 | You have | You do |
 |---|---|
-| nothing | copy [`single-header/notre.hpp`](single-header/notre.hpp) |
+| nothing | take `notre.hpp` from the [newest release](https://github.com/alexios-angel/notre/releases/latest), or `notre-unicode.hpp` for `\p{...}` |
 | CMake | see below |
-| `pkg-config` | after `cmake --install`: `c++ -std=c++20 $(pkg-config --cflags notre) main.cpp` |
+| Debian, Ubuntu | take the `.deb` from there and `sudo apt install ./libnotre-dev_4.0.0_all.deb`. Then `find_package` and `pkg-config` know notre |
+| `pkg-config` | `c++ -std=c++20 $(pkg-config --cflags notre) main.cpp` |
+| Conan 2 | `conan create .` in a clone, and then require `notre/4.0.0`. CMake finds it as `notre::notre` |
 | C++23 modules | see below, too. Tested with CMake 4.5, GCC 16 and clang 23, which all can `import std` |
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(notre GIT_REPOSITORY https://github.com/alexios-angel/notre GIT_TAG main)
+FetchContent_Declare(notre GIT_REPOSITORY https://github.com/alexios-angel/notre GIT_TAG v4.0.0)
 FetchContent_MakeAvailable(notre)
 target_link_libraries(your-program PRIVATE notre::notre)
 ```
 
 `add_subdirectory(notre)` does the same with a copy of your own. After `cmake --install`,
-`find_package(notre REQUIRED)` finds it. `NOTRE_CXX_STANDARD` is the oldest C++ that you want to allow, 20 if
-you say nothing.
+`find_package(notre REQUIRED)` finds it. notre asks CMake for C++20. For C++17 put
+`set(NOTRE_CXX_STANDARD 17 CACHE STRING "")` before these lines.
 
 <details>
 <summary>With <code>import notre;</code></summary>
@@ -601,47 +693,55 @@ add_subdirectory(notre)
 
 | | C++17 | C++20 and later |
 |---|---|---|
-| GCC | 9 and later | 10 and later |
+| GCC | 9 and later | 9 and later |
 | clang, with libstdc++ or libc++ | 14 and later | 14 and later |
 | Xcode | 16 and later | 16 and later |
-| Visual Studio | | 2019 16.11 and later (MSVC 14.29) |
+| Visual Studio | no | 2019 16.11 and later (MSVC 14.29) |
 
-[CI](.github/workflows/ci.yml) builds and runs all tests with them.
+[CI](.github/workflows/ci.yml) builds and runs all tests with them. Two of them are special:
+
+- GCC 9 calls C++20 `-std=c++2a`.
+- MSVC 14.29 needs `/GF` when a `constexpr` result points into a string literal, or the program may read the wrong copy of
+  it. `/O2` includes that, and with CMake notre asks for it.
 
 ## For experts
 
 ### Speed
 
 Measured on an AMD EPYC 9R14 (AWS c7a.xlarge), one core, with `-O3 -std=c++20`, against PCRE2 10.50 with its JIT,
-RE2 of December 2026 and CTRE 3.11.0. A search finds every match in 16 MB of Mark Twain's works. All
+RE2 of December 2026 and CTRE 3.11.0. A search finds every match in 20 MB of Mark Twain's works. All
 libraries were asked for the same matches.
 
 | Search, GB/s | CTRE | notre | PCRE2 | RE2 |
 |---|---:|---:|---:|---:|
-| clang 23, geometric mean of 16 patterns | 0.31 | **9.92** | 1.31 | 0.83 |
-| GCC 16 | 0.54 | **10.10** | 1.31 | 0.83 |
+| clang 23, geometric mean of 16 patterns | 0.31 | **13.84** | 1.31 | 0.83 |
+| GCC 16 | 0.54 | **15.54** | 1.31 | 0.83 |
+
+With `-mavx2`, notre looks at 32 places at once instead of 16, and gets to 23 GB/s with either compiler.
 
 <details>
 <summary>All 16 patterns</summary>
 
 | Pattern, clang 23, GB/s | CTRE | notre | PCRE2 | RE2 |
 |---|---:|---:|---:|---:|
-| `Twain` | 1.75 | 20.11 | **25.81** | 14.78 |
-| `(?i)Twain` | 1.04 | 15.05 | **21.35** | 3.17 |
-| `[a-z]shing` | 0.41 | **17.52** | 0.28 | 0.70 |
-| `Huck[a-zA-Z]+\|Saw[a-zA-Z]+` | 0.95 | **18.51** | 16.50 | 0.68 |
-| `\b\w+nn\b` | 0.12 | **16.02** | 0.30 | 0.70 |
-| `[a-q][^u-z]{13}x` | 0.19 | **17.34** | 0.19 | 0.22 |
-| `Tom\|Sawyer\|Huckleberry\|Finn` | 0.51 | **10.15** | 7.76 | 0.69 |
-| `(?i)Tom\|Sawyer\|Huckleberry\|Finn` | 0.55 | **3.96** | 0.43 | 0.68 |
-| `.{0,2}(Tom\|Sawyer\|Huckleberry\|Finn)` | 0.03 | **9.98** | 0.12 | 0.69 |
-| `.{2,4}(Tom\|Sawyer\|Huckleberry\|Finn)` | 0.03 | **10.12** | 0.13 | 0.69 |
-| `Tom.{10,25}river\|river.{10,25}Tom` | 0.74 | **14.22** | 7.06 | 0.70 |
-| `[a-zA-Z]+ing` | 0.05 | **5.10** | 0.35 | 0.51 |
-| `\s[a-zA-Z]{0,12}ing\s` | 0.11 | **2.99** | 0.25 | 0.55 |
-| `([A-Za-z]awyer\|[A-Za-z]inn)\s` | 0.32 | **2.65** | 0.28 | 0.70 |
-| `["'][^"']{0,30}[?!\.]["']` | 0.58 | **7.63** | 3.07 | 0.67 |
-| `[0-9]+` | 1.79 | 18.28 | **19.15** | 0.67 |
+| `Twain` | 1.75 | 25.20 | **25.68** | 14.69 |
+| `(?i)Twain` | 1.04 | 20.86 | **21.62** | 3.22 |
+| `[a-z]shing` | 0.41 | **21.16** | 0.28 | 0.70 |
+| `Huck[a-zA-Z]+\|Saw[a-zA-Z]+` | 0.95 | **22.30** | 16.78 | 0.70 |
+| `\b\w+nn\b` | 0.12 | **18.25** | 0.30 | 0.70 |
+| `[a-q][^u-z]{13}x` | 0.19 | **18.93** | 0.19 | 0.22 |
+| `Tom\|Sawyer\|Huckleberry\|Finn` | 0.51 | **12.13** | 7.77 | 0.69 |
+| `(?i)Tom\|Sawyer\|Huckleberry\|Finn` | 0.55 | **7.27** | 0.43 | 0.68 |
+| `.{0,2}(Tom\|Sawyer\|Huckleberry\|Finn)` | 0.03 | **12.03** | 0.12 | 0.69 |
+| `.{2,4}(Tom\|Sawyer\|Huckleberry\|Finn)` | 0.03 | **11.97** | 0.13 | 0.69 |
+| `Tom.{10,25}river\|river.{10,25}Tom` | 0.74 | **16.97** | 7.07 | 0.70 |
+| `[a-zA-Z]+ing` | 0.05 | **5.83** | 0.35 | 0.51 |
+| `\s[a-zA-Z]{0,12}ing\s` | 0.11 | **5.12** | 0.25 | 0.55 |
+| `([A-Za-z]awyer\|[A-Za-z]inn)\s` | 0.32 | **15.19** | 0.28 | 0.70 |
+| `["'][^"']{0,30}[?!\.]["']` | 0.58 | **9.20** | 3.07 | 0.67 |
+| `[0-9]+` | 1.79 | **23.54** | 19.36 | 0.67 |
+
+For the eighth one CTRE finds 61 matches fewer than the others, because its `(?i)` ends at the first `|`.
 
 </details>
 
@@ -650,14 +750,37 @@ as a date, an address or a number, on average over 20 patterns:
 
 | | CTRE | notre | PCRE2 | RE2 | `std::regex` |
 |---|---:|---:|---:|---:|---:|
-| clang 23 | 32.5 | **5.5** | 40.1 | 58.7 | 292 |
-| GCC 16 | 10.0 | **5.4** | 40.0 | 58.9 | 622 |
+| clang 23 | 32.6 | **5.5** | 40.3 | 58.6 | 292 |
+| GCC 16 | 10.1 | **5.3** | 39.9 | 59.6 | 622 |
 
-**Where notre is slow.** A loop around something that can match in several ways, such as
-`(?:[A-Z][a-z]+ ?)+`, or a group that calls itself, doesn't become code yet. An interpreter does the work, at 3 to
-80 MB/s where it has to look at every place, and PCRE2's JIT gets 2 to 4 GB/s there. In return such a loop can't bring
-your program down: `(a+)+b` on a million a's takes a tenth of a second, and on two million twice as long. An engine that
-just tries all ways would still be busy when the sun goes out.
+A lexer that cuts 10 MB of code into 5.5 million tokens with `tokenize` takes 8 ms with clang and 24 ms with GCC.
+
+**Where notre is slow.** Some patterns don't become code yet. A small interpreter matches them, at 3 to 80 MB/s where it
+has to look at every place, and PCRE2's JIT gets 2 to 4 GB/s there. These are:
+
+- loops whose rounds can match in several ways, such as `(?:[A-Z][a-z]+ ?){2,}`
+- calls such as `(?R)`, conditions, callouts, `\K`, and look-behinds of no fixed length
+- back-references that stand in their own group or before it, such as `(a|b\1)+`
+- patterns with more than 300 parts
+
+**UTF-8 takes longer, too.** The figures above are for `char`. In a `char8_t` text notre goes from character to character
+without SIMD. There it finds `Twain` at 1.7 GB/s with clang and 0.12 GB/s with GCC, and `[0-9]+` at 1.2 and 0.9 GB/s.
+
+### Texts from strangers
+
+Somebody may send your program a text that keeps it busy. Many regex engines try all ways to match, and with `(a+)+b` on
+a million a's they would still be busy when the sun goes out. notre remembers where a loop has failed, and takes a tenth
+of a second. On two million it takes twice as long.
+
+It can't always do that, and there is no limit of steps as in PCRE2. So take care with these:
+
+| Pattern | Text | Takes | Better |
+|---|---|---|---|
+| `\((?:[^()]+\|(?R))*\)`: a loop with a call, a back-reference or a condition in it, and another loop inside | `(aaa...a()`, 25 characters | 1 s, and with each character twice as long | `\((?:[^()]++\|(?R))*\)`, which gives nothing back: 6 ms for a million characters |
+| `\s+$`: a `search` for a loop, and then something that is rarely there | 100,000 spaces and an x | 2.2 s, and four times as long for twice the text | `(?<!\s)\s+$`, which begins only where the spaces begin: 0.1 ms |
+| `(a\|aa)+b`: a loop that the interpreter has to remember | a million a's | 0.5 s, and 400 MB of memory | `a+b` |
+
+If there is no memory left, the program ends. The simplest protection is a limit for the length of such texts.
 
 ### What it costs to compile
 
@@ -665,11 +788,11 @@ Seconds and megabytes for one file, with `-O2` on the same machine:
 
 | | clang, CTRE | clang, notre | GCC 16, CTRE | GCC 16, notre |
 |---|---:|---:|---:|---:|
-| only the header | 0.4 s, 110 MB | 0.4 s, 106 MB | 0.4 s, 91 MB | 0.4 s, 89 MB |
-| a pattern for e-mail addresses | 0.7 s, 147 MB | 0.5 s, 125 MB | 0.7 s, 140 MB | 0.5 s, 113 MB |
-| 20 patterns | 10.2 s, 585 MB | **1.7 s, 156 MB** | 7.6 s, 509 MB | **2.0 s, 209 MB** |
-| `word\|word\|...`, 150 words | 41 s, 3,560 MB | **0.7 s, 127 MB** | 47 s, 2,335 MB | **1.0 s, 130 MB** |
-| one pattern of 500 characters | gave up after 4 GB | **0.9 s, 137 MB** | gave up after 4 GB | **0.9 s, 153 MB** |
+| only the header | 0.4 s, 113 MB | 0.3 s, 101 MB | 0.4 s, 91 MB | 0.3 s, 74 MB |
+| a pattern for e-mail addresses | 0.7 s, 150 MB | 0.4 s, 121 MB | 0.7 s, 141 MB | 0.4 s, 99 MB |
+| 20 patterns | 10.2 s, 587 MB | **1.7 s, 156 MB** | 7.6 s, 509 MB | **1.9 s, 197 MB** |
+| `word\|word\|...`, 150 words | 41 s, 3,561 MB | **0.6 s, 123 MB** | 47 s, 2,335 MB | **0.9 s, 117 MB** |
+| one pattern of 500 characters | gave up at 4 GB | **0.9 s, 136 MB** | not done after 2 minutes | **0.9 s, 140 MB** |
 
 The work grows with the length of a pattern, never with a power of it.
 
@@ -682,7 +805,7 @@ time.
 | | 1,500 random patterns | 1,237 patterns of PCRE2's own tests |
 |---|---|---|
 | CTRE 3.11.0 | reads 1,480, 1,823 wrong answers | reads 648, 401 wrong answers |
-| notre | reads 1,500, no wrong answer in 45,879 | reads 877, no wrong answer in 6,300 |
+| notre | reads 1,500, no wrong answer in 53,569 | reads 916, no wrong answer in 6,590 |
 
 What notre doesn't read is an error while compiling, because the pattern uses
 [syntax that notre doesn't have](#what-differs-from-pcre2). Fuzzers with sanitizers go on where these tests end.
@@ -691,27 +814,37 @@ What notre doesn't read is an error while compiling, because the pattern uses
 
 - The compiler has to know the pattern. If your users type it in, take PCRE2 or RE2.
 - Each pattern becomes code, one or two kB of it on average.
-- While compiling, a match may take 50,000 steps, or 15,000 with clang and MSVC, whose own limits are lower. That
-  is enough for texts of some hundred to some thousand characters. Define `NOTRE_MAX_CONSTEXPR_STEPS` if you need
-  more, and tell your compiler, too (`-fconstexpr-steps`, `-fconstexpr-ops-limit`, `/constexpr:steps`).
-- Most patterns need no memory from the heap. Loops whose rounds have to be remembered do, once a match gets long.
-  If there is none left, the program ends.
-- Some matches take longer than linear time, as in every library that has back-references: with back-references,
-  conditions, calls or callouts in a loop, with rows such as `a*a*a*b`, and with texts that have no index, such as
-  a `std::list`.
+- While compiling, a match may take 15,000 steps with clang and MSVC and 50,000 with GCC, because the compilers have
+  limits, too. A simple loop takes about six for each character, so that is enough for 2,000 characters with clang and
+  5,000 with GCC. For more, define `NOTRE_MAX_CONSTEXPR_STEPS`, and raise the compiler's limit: `-fconstexpr-steps=...` for
+  clang, `-fconstexpr-ops-limit=...` and `-fconstexpr-loop-limit=...` for GCC, `/constexpr:steps...` for MSVC.
+- Most patterns need no memory from the heap, and take time that grows with the text. [Not all](#texts-from-strangers): the
+  exceptions there, rows such as `a*a*a*b`, and texts that have no index, such as a `std::list`, can take longer.
+- Any number of threads can use a pattern at once, because notre keeps nothing between two calls. It works without
+  exceptions and RTTI.
+- One file can't include CTRE and notre, as both have a namespace `ctll`. Two files of one program can, as tests with GCC
+  and clang show, although the C++ standard doesn't promise it.
 - A result points into your text. Keep the text, and don't change it, for as long as you use the result.
 - `\b`, look-behinds and, in texts with lines, `^` look at the character before a place. A text that can only be
   read forwards, such as a `std::forward_list`, can't show them that, and the compiler says so.
-- Define notre's macros alike in all files of a program, and compile all files with the same `-m` flags.
+- Define notre's macros alike in all files of a program. The files may have different standards and, if you let the
+  compiler optimize, different `-m` flags.
 
 ### What differs from PCRE2
 
 notre starts with the two options `DOTALL` and `DOLLAR_ENDONLY`, so `.` matches a line end and `$` only the very end.
 In multiline mode both are off, and `MULTILINE` is on. A line ends with `\n`, and with nothing else.
 
-**What notre doesn't read:** `(?i:...)`, `(?x)`, two groups with one name after `(?J)`, verbs such as `(*SKIP)`,
-`\Q...\E`, `\R`, `\C`, `[[:<:]]`, callouts with other quotes than `'` and `"`, and letters beyond ASCII in the names of
-groups. Each of them is an error that says so.
+**What notre doesn't read yet:**
+
+- `(?x)`, and options for one group only, such as `(?i:...)`. Write `(?:(?i)...)` for that.
+- `\Q...\E`, `\R` and `[[:<:]]`
+- everything that begins with `(*`: verbs such as `(*SKIP)`, and long names such as `(*positive_lookahead:...)`
+- sets that are calculated from others, `(?[...])`
+- `\C`, two groups with one name after `(?J)`, callouts with other quotes than `'` and `"`, and letters beyond ASCII in the
+  names of groups
+
+Each of them is an error that says so.
 
 **What it does otherwise:**
 
@@ -738,17 +871,19 @@ groups. Each of them is an error that says so.
 | `b\Z` | `ab\n` | `\Z` matches before the last line end |
 | `(?ms)^B` | `a\nB` | two options at once |
 | `[^]b]` | `a]b` | a bracket that comes first is a character |
+| `.` | `std::u8string(u8"é")` | a `std::u8string` is UTF-8, as its view is |
 
 And `a?` gives CTRE's `search_all` the same empty match for ever, where it doesn't begin with a match.
 
-**Fewer surprises.** `[z-a]`, `[^]`, `a{2,1}`, `a{1,0}`, `^*`, `[:digit:]` outside of a set, and two groups with one name
+**Fewer surprises.** `[z-a]`, `[^]`, `a{2,1}`, `a{1,0}`, `^*`, `[:^digit:]` outside of a set, and two groups with one name
 are errors. CTRE takes them all, and then they match nothing, or something odd.
 
 **More syntax:** calls `(?1)` and `(?R)`, conditions `(?(1)a|b)`, `(?(DEFINE)...)`, `(?|...)`, `\K`, `\G`, comments,
 callouts, `(?P<name>...)`, `(?'name'...)`, `\k<name>`, `\o{101}`, `\cA`, `{,3}`, `\X`, and characters that need no
 backslash because there is no doubt, as in `[a-]` or `a{`.
 
-**More help:** messages with the place of a mistake, `valid`, `error_message`, `error_info` and `dump_ast`.
+**More help:** messages with the place of a mistake, `valid`, `error_message`, `error_info` and `dump_ast`. And grammars of
+your own for `ctll::parser` work in C++17, too, when a rule begins with the character that comes next.
 
 **A lighter header.** `notre.hpp` doesn't bring `<string>` and `<tuple>` with it, which take compilers a quarter of the
 time for the whole library. Include them yourself where you use them, `to_string()` too. `compat/ctre.hpp` still has them.
@@ -764,7 +899,7 @@ flowchart LR
   table --> types["types<br>of CTRE"]
 ```
 
-1. The **reader** (`reader.hpp`, `set_reader.hpp`, `cursor.hpp`) is an ordinary `constexpr` function. It goes through the text
+1. The **reader** (`reader.hpp`, `group_reader.hpp`, `set_reader.hpp`) is an ordinary `constexpr` function. It goes through the text
    once and writes nodes into arrays. CTRE makes types and instantiates templates for each character, and that is
    where its compile time goes.
 2. While compiling, the **machine** (`machine.hpp`) walks over this table and matches. It keeps its own stack, so the
@@ -785,13 +920,17 @@ time, too.
 
 ### How to extend it
 
+<details>
+<summary>New syntax, and new parts of a pattern</summary>
+
 Most new syntax is a new way to write something that the table can already hold. Then the reader is the only place
 to change. This is all of `\X`, which stands for `(?>\P{M}\p{M}*)`:
 
 ```cpp
-// reader.hpp, in read_escape()
+// reader.hpp, in add_place()
 case U'X':
-  return add_grapheme();
+  add_grapheme();
+  return;
 
 constexpr void add_grapheme() {
   const int name = out.add_unit(U'M');
@@ -810,6 +949,8 @@ in `plan.hpp` where `choose()` says `way::unknown`. That sends the pattern to th
 is right first, and gets fast later, when `compiled.hpp` learns it. Put its tests beside the others in
 [`tests/`](tests): a `CHECK(...)` has to hold while compiling, and once more when it runs.
 
+</details>
+
 ## Moving from CTRE
 
 Change nothing but the include path, and your program runs on notre:
@@ -821,7 +962,9 @@ target_link_libraries(your-program PRIVATE notre::ctre)   # instead of ctre::ctr
 [`compat/`](compat) has `<ctre.hpp>` and `<ctre-unicode.hpp>` with the namespace `ctre`, the macros `CTRE_...` and the
 literals. All 25 files of CTRE's own tests pass with it, in C++17 and C++20. It also takes the wrong patterns that CTRE
 takes, such as `[z-a]`, so that no program stops compiling. When you are ready, include `<notre.hpp>` and say `notre::`.
-Then they are errors.
+Then they are errors. Some results change, too: those where [CTRE is wrong](#what-differs-from-ctre).
+
+`compat/` comes with a clone, with CMake and with the packages, but not with the single header.
 
 ## Contributing
 
@@ -832,6 +975,11 @@ Then they are errors.
 cmake -B build -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_STANDARD=17 -DNOTRE_CXX_STANDARD=17
 cmake --build build && ctest --test-dir build
 ```
+
+The version numbers go on from CTRE's. What works with one 4.x works with every later 4.x, unless it was a wrong answer that
+worked. One person maintains notre, so there is no promise of support, but
+[issues](https://github.com/alexios-angel/notre/issues) are read: questions, wrong matches, and texts that crash a program or
+keep it busy.
 
 The headers in `include/` are the source. `tools/single_header.py` makes the others. [AGENTS.md](AGENTS.md) has the
 rules for changes, for people as well as for their machines.
