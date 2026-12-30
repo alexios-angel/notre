@@ -101,15 +101,26 @@ constexpr bool keeps_number() {
 
 CHECK(keeps_number());
 
-int add_first_digits(const std::vector<std::string> &texts) {
+template <typename Texts> int add_first_digits(Texts texts) {
   int sum = 0;
   for (const auto &match : texts | notre::match<pattern>) {
-    sum += match.get<1>().to_number();
+    sum += match.template get<1>().to_number();
   }
   return sum;
 }
 
-CHECK_RUNNING(add_first_digits({"12", "x", "345"}) == 4);
+using open_texts = std::vector<std::string>;
+CHECK_RUNNING(add_first_digits<open_texts>({"12", "x", "345"}) == 4);
+CHECK_RUNNING(add_first_digits<const open_texts>({"12", "x", "345"}) == 4);
+
+// Only a range that holds its subjects itself can start without any.
+template <typename Texts>
+inline constexpr bool can_be_empty =
+    std::is_default_constructible_v<decltype(std::declval<Texts>() |
+                                             notre::match<pattern>)>;
+static_assert(can_be_empty<all_lines>);
+static_assert(!can_be_empty<open_texts &>);
+static_assert(!can_be_empty<const open_texts &>);
 
 #if NOTRE_CNTTP_COMPILER_CHECK
 

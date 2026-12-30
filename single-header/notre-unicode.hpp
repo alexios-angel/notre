@@ -11563,9 +11563,12 @@ template <typename Range, typename RE> struct multi_subject_range {
     constexpr bool is_at_end() const noexcept { return first == last; }
   };
 
-  Range range{};
+  Range range;
 
-  constexpr multi_subject_range() noexcept = default;
+  /// Holds no subjects. A reference to a container always needs one.
+  template <typename R = Range,
+            typename = std::enable_if_t<!std::is_reference_v<R>>>
+  constexpr multi_subject_range() noexcept : range{} {}
   constexpr multi_subject_range(Range r) noexcept : range{r} {}
 
   constexpr NOTRE_FORCE_INLINE auto begin() const noexcept {
