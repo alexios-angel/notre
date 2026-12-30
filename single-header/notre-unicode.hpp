@@ -536,10 +536,14 @@ constexpr bool is_constant_evaluated() noexcept {
 // Functions that are parts of a whole. GCC would work on each part again
 // wherever it puts it, so it has to put all of them together at once. Other
 // compilers put the whole into its caller, too, so that no name with the whole
-// pattern in it is left in the object file.
+// pattern in it is left in the object file. MSVC has to choose by itself, for
+// else a pattern of 400 characters takes it a minute instead of four seconds.
 #if defined(__GNUC__) && !defined(__clang__)
 #define NOTRE_PART inline
 #define NOTRE_WHOLE NOTRE_FLATTEN
+#elif defined(_MSC_VER) && !defined(__clang__)
+#define NOTRE_PART inline
+#define NOTRE_WHOLE
 #else
 #define NOTRE_PART NOTRE_FORCE_INLINE
 #define NOTRE_WHOLE NOTRE_FORCE_INLINE
