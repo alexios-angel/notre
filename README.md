@@ -241,6 +241,17 @@ To know only how many there are, count them:
 std::cout << notre::count<"an">("banana") << "\n"; // 2
 ```
 
+### Put something else in its place
+
+```c++
+std::cout << notre::replace_all<R"((\d+)/(\d+)/(\d+))", "$3-$1-$2">("due 12/29/2026") << "\n"; // due 2026-12-29
+```
+
+`$1` is what the first group has matched, `$name` is the group with that name, `$0` the whole match, and `$$` a dollar.
+The new text is read by the compiler, as the pattern is. With `$4` this wouldn't compile, because there is no such group.
+
+You get a new `std::string`, so include `<string>` for it.
+
 ### Cut a text into pieces
 
 `split` gives you what is between the matches:
@@ -422,6 +433,7 @@ All of them take a pattern, then options if you want, and then a text: `notre::s
 | `starts_with` | a match at the beginning |
 | `search_all` | a range of all matches |
 | `count` | how many matches there are |
+| `replace_all<pattern, new text>` | a `std::string` with the new text in the place of each match |
 | `split` | a range of the pieces between the matches |
 | `tokenize` | a range of matches that follow each other without a gap |
 | `iterator` | an iterator over all matches. Its end is `notre::sentinel` |
@@ -430,14 +442,16 @@ All of them take a pattern, then options if you want, and then a text: `notre::s
 | `error_info<pattern>()` | the same in parts: `kind`, `position`, `line`, `column`, `reason` |
 | `debug::dump_ast<pattern>()` | how notre has read it |
 
-- `match`, `search`, `starts_with`, `search_all`, `count`, `split`, `tokenize` and `iterator` have a twin for texts
-  with lines, such as `multiline_search`.
+- `match`, `search`, `starts_with`, `search_all`, `count`, `replace_all`, `split`, `tokenize` and `iterator` have a twin
+  for texts with lines, such as `multiline_search`.
 - They are objects, so you can give them names and pass them around:
   `constexpr auto is_word = notre::match<"[a-z]+">;`
 - A **text** can be a `const char *`, a `std::string`, a `std::string_view`, a `std::vector<char>`, a
   `std::deque<char>`, anything else with `begin()` and `end()`, or a pair of iterators. `char`, `wchar_t`,
   `char8_t`, `char16_t` and `char32_t` will do.
-- There is no `replace` yet. A loop over `search_all` does it.
+- In the new text of `replace_all`, `$1` and `${1}` are a group, and so are `$name`, `${name}` and `$<name>`. `$0` and
+  `$&` are the whole match, and `$$` is a dollar. All else stands for itself, a backslash too. A group that isn't part of
+  the match gives nothing.
 - They also work behind a pipe: `text | notre::search_all<"[0-9]+">`. With a range of texts,
   `lines | notre::match<"[a-z]+">` gives one result for each text that matches.
 
@@ -879,6 +893,7 @@ In multiline mode both are off, and `MULTILINE` is on. A line ends with `\n`, an
 - looks that can be tried again in another way, `(?*...)` and `(?<*...)`
 - callouts with other quotes than `'` and `"`, or in front of a condition's look, as in `(?(?C1)(?=a)b|c)`
 - `\C`, two groups with one name after `(?J)`, and letters beyond ASCII in the names of groups
+- `` $` ``, `$'`, `$_`, `$+` and `$*MARK` in the new text of `replace_all`
 
 Each of them is an error that says so.
 
@@ -889,6 +904,7 @@ Each of them is an error that says so.
 - Letters beyond ASCII have no upper and lower case.
 - A group that calls itself at the place where it began doesn't match. PCRE2 sometimes goes on, and sometimes gives an error.
 - Wrong UTF-8 is read as U+FFFD. PCRE2 gives an error.
+- When a new text has a group that isn't part of the match, PCRE2 gives an error, unless you ask it not to.
 - A look-behind can't have callouts.
 - `\p{Bidi_Mirrored}` has the 554 characters that Unicode gives it. PCRE2 10.50 has 126 fewer.
 

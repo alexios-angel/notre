@@ -4,6 +4,7 @@
 #include "flags_and_modes.hpp"
 #include "regex_builder.hpp"
 #include "regular_expression.hpp"
+#include "replacing.hpp"
 
 // What users call. Every function takes a pattern and, behind it, options such
 // as case_insensitive. The subject can be a string or string_view of any kind
@@ -16,6 +17,11 @@ template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input, typename Method,
           typename... Modifiers>
 using regex_for = regular_expression<typename regex_builder<input>::type,
                                      Method, ctll::list<Modifiers...>>;
+
+template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input,
+          NOTRE_REGEX_TEMPLATE_COPY_TYPE text, typename... Modifiers>
+using replacer_for = replacer<typename regex_builder<input>::type, text,
+                              ctll::list<Modifiers...>>;
 
 } // namespace detail
 
@@ -59,6 +65,13 @@ constexpr auto split =
 NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
 constexpr auto tokenize =
     detail::regex_for<input, tokenize_method, singleline, Modifiers...>();
+
+/// Gives a std::string with a new text in the place of each match. The new text
+/// can have groups: replace_all<"(.)(.)", "$2$1">("abcd") is "badc".
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input,
+                       NOTRE_REGEX_INPUT_TYPE text, typename... Modifiers>
+constexpr auto replace_all =
+    detail::replacer_for<input, text, singleline, Modifiers...>();
 
 /// Gives an iterator that goes from match to match, until it is equal to
 /// sentinel.
@@ -112,6 +125,12 @@ NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
 constexpr auto multiline_tokenize =
     detail::regex_for<input, tokenize_method, multiline, Modifiers...>();
 
+/// Puts a new text in the place of each match in a subject with lines.
+NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input,
+                       NOTRE_REGEX_INPUT_TYPE text, typename... Modifiers>
+constexpr auto multiline_replace_all =
+    detail::replacer_for<input, text, multiline, Modifiers...>();
+
 /// Gives an iterator over the matches in a subject with lines.
 NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename... Modifiers>
 constexpr auto multiline_iterator =
@@ -120,8 +139,8 @@ constexpr auto multiline_iterator =
 /// The same as sentinel.
 NOTRE_EXPORT inline constexpr auto multiline_sentinel = regex_end_iterator();
 
-/// Gives a pattern as an object, which has all functions as members:
-/// re<"[a-z]+">().match("abc").
+/// Gives a pattern as an object, which has all functions that need nothing but
+/// a pattern as members: re<"[a-z]+">().match("abc").
 NOTRE_EXPORT template <NOTRE_REGEX_INPUT_TYPE input, typename Method = void>
 constexpr auto re() noexcept {
   return regular_expression<typename regex_builder<input>::type, Method>();
