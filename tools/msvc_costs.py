@@ -15,40 +15,29 @@ from pathlib import Path
 import bombs
 
 SIZE = 4000
-HEAD = f"""#include <notre.hpp>
-#include <string_view>
-using namespace notre::detail;
+TOP = "#include <notre.hpp>\n#include <string_view>\n"
+HEAD = f"""{TOP}using namespace notre::detail;
 constexpr int size = {SIZE};
 constexpr char32_t letter[2]{{U'a', 0}};
 """
 WINDOWS = os.name == "nt"
 LIMIT = ["/constexpr:steps100000000", "/Bt+"] if WINDOWS else []
-READS = "".join(f"static_assert(c.count.nodes != -{i});\n" for i in range(1, 11))
-FLAT = """
-struct flat { int nodes[7 * (3 * size + 8)]; int units[size + 8]; int items[5 * (size + 8)]; int sets[4 * (size + 8)]; int groups[size + 8]; part_counts count; };
-struct flat_shop { flat result{}; int open[13 * (size + 8)]{}; int references[2 * (size + 8)]{}; int names[2 * (size + 8)]{}; };
-constexpr flat make() { flat_shop here; return here.result; }
-"""
-SMALL = "struct plain { int k, t, m, a, b, f, n; };\n"
 STEPS = {
     "nothing": "",
-    "a reading": "constexpr int f() { reading<size> all{}; return all.count.nodes; }\nstatic_assert(f() == 0);",
-    "a workshop": "constexpr int f() { workshop<size> here; return here.result.count.nodes; }\nstatic_assert(f() == 0);",
-    "its result is returned": "constexpr reading<size> make() { workshop<size> here; return here.result; }\nstatic_assert(make().count.nodes == 0);",
-    "that is a constant": "constexpr reading<size> make() { workshop<size> here; return here.result; }\nconstexpr auto c = make();\nstatic_assert(c.count.nodes == 0);",
-    "the constant is read ten times more": "constexpr reading<size> make() { workshop<size> here; return here.result; }\nconstexpr auto c = make();\n"
-    + READS,
+    "a workshop": "constexpr int f() { workshop<size> here{}; return here.result.count.nodes; }\nstatic_assert(f() == 0);",
+    "a small workshop": "constexpr int f() { workshop<size, 1000, 100> here{}; return here.result.count.nodes; }\nstatic_assert(f() == 0);",
     "one letter is read": "static_assert(read<size>(letter, 1).count.nodes > 0);",
-    "one letter, as a constant": "constexpr auto c = read<size>(letter, 1);\nstatic_assert(c.count.nodes > 0);",
-    "all numbers are in flat arrays": FLAT + "static_assert(make().count.nodes == 0);",
-    "flat arrays, as a constant": FLAT + "constexpr auto c = make();\n" + READS,
-    "12,008 nodes": "constexpr int f() { node all[12008]{}; return all[1].a; }\nstatic_assert(f() == 0);",
-    "12,008 structs with 7 ints": SMALL
-    + "constexpr int f() { plain all[12008]{}; return all[1].a; }\nstatic_assert(f() == 0);",
-    "4,008 items": "constexpr int f() { set_item all[4008]{}; return all[1].negative; }\nstatic_assert(f() == 0);",
-    "4,008 sets": "constexpr int f() { char_set all[4008]{}; return all[1].first; }\nstatic_assert(f() == 0);",
-    "4,008 groups": "constexpr int f() { open_group all[4008]{}; return all[1].a; }\nstatic_assert(f() == 0);",
-    "4,008 names": "constexpr int f() { known_name all[4008]{}; return all[1].text; }\nstatic_assert(f() == 0);",
+    "one letter, with little room": "static_assert(read<size, 1000, 100>(letter, 1).count.nodes > 0);",
+    "the same as a constant": "constexpr auto c = read<size, 1000, 100>(letter, 1);\nstatic_assert(c.count.nodes > 0);",
+}
+D = "notre::detail::"
+RE = "notre::regex_builder<p>::type"
+TABLE = f"{D}pattern_of<{RE}>::table"
+STAGES = {
+    "the text": "static_assert(p.size() > 0);",
+    "read": f"static_assert({D}text_reader<p>::pattern.count.nodes > 0);",
+    "its table": f"static_assert({TABLE}.count.nodes > 0);",
+    "search": "bool f(std::string_view s) { return bool(notre::search<p>(s)); }",
 }
 
 
@@ -100,6 +89,12 @@ def main() -> None:
     bombs.MAX_SECONDS = 150
     print(f"the arrays for a pattern of {SIZE} characters")
     compiler.show({name: HEAD + code for name, code in STEPS.items()}, rounds=SIZE)
+    for name in ("a mix of 4,000 characters", "1,000 words"):
+        pattern = re.search(r'R"~\((.*)\)~"', bombs.bombs()[name], re.DOTALL)[1]
+        print(f"{name}, {len(pattern)} characters")
+        text = f'{TOP}static constexpr ctll::fixed_string p = R"~({pattern})~";\n'
+        codes = {stage: text + code for stage, code in STAGES.items()}
+        compiler.show(codes, rounds=len(pattern))
 
 
 if __name__ == "__main__":
