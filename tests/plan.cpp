@@ -67,7 +67,7 @@ CHECK(way_of(U"(a(?1)?b)") == way::unknown);
 /// A pattern with the plan for a search.
 template <int Size> struct planned {
   reading<Size> code;
-  part_plan plans[2 * Size + 8];
+  part_plan plans[most_parts<Size>];
 
   constexpr int whole() const { return code.count.nodes - 1; }
   constexpr int first() const { return code.nodes[whole()].first; }

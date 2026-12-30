@@ -226,6 +226,21 @@ MATCHES("[a-\\Q\\E]+", "a-"sv);
 CHECK(mistake_in(U"[\\Qa]") == 5);
 CHECK(mistake_in(U"[\\Qb\\E-a]") == 7);
 
+// \R is a line end of any kind, and \r\n is a single one
+MATCHES("\\R", "\r\n"sv);
+DIFFERS("\\R", "\n\r"sv);
+DIFFERS("\\R\\n", "\r\n"sv);
+MATCHES("\\R\\R", "\n\r"sv);
+MATCHES("\\R{5}", "\r\n\v\f\r\x85"sv);
+DIFFERS("\\R", "\t"sv);
+MATCHES("a\\R?b\\R*+", "ab\n\r\n"sv);
+MATCHES("(\\R)\\1", "\r\n\r\n"sv);
+MATCHES(U"\\R+", U"\u2028\u2029\u0085"sv);
+CHECK(mistake_in(U"[\\R]") == 2);
+CHECK(mistake_in(U"\\R\\R\\R\\R\\R\\R\\R\\R\\R\\R") == notre::detail::none);
+CHECK(mistake_in(U"(?<=\\R|\\R|\\R|\\R|\\R|\\R|\\R|\\R)") ==
+      notre::detail::none);
+
 // only a group or a look can be a condition, and no other condition
 CHECK(mistake_in(U"(?(?=a)b|c)(?(?<!a)b)(?(?!a)|c)") == notre::detail::none);
 CHECK(mistake_in(U"(?(?:a)b|c)") == 5);

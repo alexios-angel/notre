@@ -4248,17 +4248,16 @@ private:
     }
     switch (letter) {
     case U'K':
-      if (out.looks > 0) {
-        in.fail("\\K can't be inside of a look", 1);
-      } else {
-        out.add(part::reset);
-      }
+      read_reset();
       return;
     case U'N':
       read_n();
       return;
     case U'Q':
       read_quotes();
+      return;
+    case U'R':
+      add_line_break();
       return;
     case U'X':
       add_grapheme();
@@ -4276,6 +4275,14 @@ private:
     default:
       read_plain_escape(letter);
       return;
+    }
+  }
+
+  constexpr void read_reset() {
+    if (out.looks > 0) {
+      in.fail("\\K can't be inside of a look", 1);
+    } else {
+      out.add(part::reset);
     }
   }
 
@@ -4321,6 +4328,21 @@ private:
     out.add_text(read_code(in, letter));
   }
 
+  /// Adds \R: a line end of any kind. \r\n is one, and never only its \r.
+  constexpr void add_line_break() {
+    out.begin(part::atomic);
+    out.add_text(U'\r');
+    out.add_text(U'\n');
+    out.next_branch();
+    out.add_bare_set({
+        item_kind::escape,
+        false,
+        static_cast<char32_t>(char_class::vertical),
+        0,
+    });
+    out.end();
+  }
+
   /// Adds \X: a character that is no mark, and all marks behind it.
   constexpr void add_grapheme() {
     const int name = out.add_unit(U'M');
@@ -4339,10 +4361,14 @@ private:
   }
 };
 
+/// How many parts a pattern of this size can have: \R makes six of two
+/// characters, and nothing makes more.
+template <int Size> inline constexpr int most_parts = (3 * Size) + 8;
+
 /// A pattern that was read, in arrays that are large enough for every pattern
 /// up to this size.
 template <int Size> struct reading {
-  node nodes[(2 * Size) + 8];
+  node nodes[most_parts<Size>];
   char32_t units[Size + 8];
   set_item items[Size + 8];
   char_set sets[Size + 8];
@@ -4377,7 +4403,7 @@ template <int Size> struct workshop {
   constexpr void end(const builder &out) {
     result.count = out.count;
     if (result.problem == none && out.goes_back) {
-      measure_ways_back<(2 * Size) + 8>(out);
+      measure_ways_back<most_parts<Size>>(out);
     }
   }
 };
