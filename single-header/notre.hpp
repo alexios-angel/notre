@@ -10513,6 +10513,27 @@ NOTRE_FORCE_INLINE int first_of(std::uint32_t bits) {
 NOTRE_FORCE_INLINE int zeros_after(std::uint32_t bits) {
   return __builtin_clz(bits);
 }
+
+#if defined(__AVX512BW__) && defined(__AVX512VL__)
+#define NOTRE_HAS_MASKS
+
+/// A bit for each place that is 0.
+NOTRE_FORCE_INLINE std::uint32_t zeros_of(block<32> here) {
+  using chars = block_type<32, char>::type;
+  return __builtin_ia32_cmpb256_mask(reinterpret_cast<chars>(here), chars{}, 0,
+                                     ~0U);
+}
+
+/// Adds the bits in which two blocks differ, all in one step.
+NOTRE_FORCE_INLINE block<32> add_difference(block<32> to, block<32> one,
+                                            block<32> other) {
+  using ints = block_type<32, int>::type;
+  constexpr int how = 0xF0 | (0xCC ^ 0xAA); // to | (one ^ other)
+  return reinterpret_cast<block<32>>(__builtin_ia32_pternlogd256_mask(
+      reinterpret_cast<ints>(to), reinterpret_cast<ints>(one),
+      reinterpret_cast<ints>(other), how, static_cast<unsigned char>(0xFF)));
+}
+#endif
 #else
 inline constexpr int widest_block = 1;
 
@@ -10535,6 +10556,13 @@ template <int> NOTRE_FORCE_INLINE std::uint32_t bits_of(int found) {
 NOTRE_FORCE_INLINE int first_of(std::uint32_t) { return 0; }
 NOTRE_FORCE_INLINE int zeros_after(std::uint32_t) { return 0; }
 #endif
+
+/// The least of the bytes that some blocks have at each place.
+template <int Width, typename... Blocks>
+NOTRE_FORCE_INLINE block<Width> least(block<Width> one, Blocks... others) {
+  ((one = one < others ? one : others), ...);
+  return one;
+}
 
 /// Says for each place of a block whether its byte is in a range.
 template <int Width>
@@ -11112,9 +11140,17 @@ private:
     return none;
   }
 
-  /// A bit for each place of a block where a needle is.
+  /// A bit for each place of a block where a needle is. Comparisons that give
+  /// masks are slow, so many tests share one.
   NOTRE_FORCE_INLINE std::uint32_t look_at(const unsigned char *from) const {
-    return bits_of<Width>(find_in(from, each_needle(), each_test()));
+#ifdef NOTRE_HAS_MASKS
+    if constexpr (Width == 32 && needles::tests > 3) {
+      return collect(from, each_needle(), each_test());
+    } else
+#endif
+    {
+      return bits_of<Width>(find_in(from, each_needle(), each_test()));
+    }
   }
 
   template <int... Needles, int... Tests>
@@ -11140,20 +11176,58 @@ private:
   NOTRE_FORCE_INLINE places<Width>
   has_needle(const block<Width> *here, int i,
              std::integer_sequence<int, Tests...>) const {
-    return (passes(here[Tests], i + Tests) & ...);
+    return (passes(prepare(here[Tests], i + Tests)) & ...);
   }
 
-  NOTRE_FORCE_INLINE places<Width> passes(block<Width> here, int i) const {
+  /// What a test compares: a place is right where both blocks are the same.
+  struct sides {
+    block<Width> here;
+    block<Width> right;
+  };
+
+  NOTRE_FORCE_INLINE static places<Width> passes(const sides &test) {
+    return test.here == test.right;
+  }
+
+  NOTRE_FORCE_INLINE sides prepare(block<Width> here, int i) const {
     if constexpr (Kind == test_kind::letters) {
       here |= bytes[2 * needles::tests + i];
     }
     if constexpr (needles::bytes_of_test > 1) {
-      return static_cast<block<Width>>(here - bytes[i]) <=
-             bytes[needles::tests + i];
+      here = static_cast<block<Width>>(here - bytes[i]);
+      return {here, least<Width>(here, bytes[needles::tests + i])};
     } else {
-      return here == bytes[i];
+      return {here, bytes[i]};
     }
   }
+
+#ifdef NOTRE_HAS_MASKS
+  /// The same as look_at(). It collects what is wrong at each place, and
+  /// compares that with 0 at the end.
+  template <int... Needles, int... Tests>
+  NOTRE_FORCE_INLINE std::uint32_t
+  collect(const unsigned char *from, std::integer_sequence<int, Needles...>,
+          std::integer_sequence<int, Tests...> tests) const {
+    const block<Width> here[]{load_for_test(from + offsets[Tests])...};
+    return zeros_of(
+        least<Width>(what_is_wrong(here, Needles * Size, tests)...));
+  }
+
+  template <int First, int... Tests>
+  NOTRE_FORCE_INLINE block<Width>
+  what_is_wrong(const block<Width> *here, int i,
+                std::integer_sequence<int, First, Tests...>) const {
+    const sides first = prepare(here[First], i + First);
+    block<Width> wrong = first.here ^ first.right;
+    ((wrong = add_test(wrong, prepare(here[Tests], i + Tests))), ...);
+    return wrong;
+  }
+
+  NOTRE_FORCE_INLINE static block<Width> add_test(block<Width> wrong,
+                                                  const sides &test) {
+    return add_difference(wrong, test.here, test.right);
+  }
+#endif
 };
 
 /// Finds the first place where a needle is, or the end of the text. Patterns

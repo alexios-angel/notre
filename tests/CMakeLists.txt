@@ -81,6 +81,7 @@ function(add_tests_for set)
 endfunction()
 if(NOT MSVC)
   add_tests_for(avx2 -mavx2)
+  add_tests_for(avx512bw -mavx512bw -mavx512vl)
 endif()
 
 # One program with files of both standards.

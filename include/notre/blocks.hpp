@@ -79,6 +79,27 @@ NOTRE_FORCE_INLINE int first_of(std::uint32_t bits) {
 NOTRE_FORCE_INLINE int zeros_after(std::uint32_t bits) {
   return __builtin_clz(bits);
 }
+
+#if defined(__AVX512BW__) && defined(__AVX512VL__)
+#define NOTRE_HAS_MASKS
+
+/// A bit for each place that is 0.
+NOTRE_FORCE_INLINE std::uint32_t zeros_of(block<32> here) {
+  using chars = block_type<32, char>::type;
+  return __builtin_ia32_cmpb256_mask(reinterpret_cast<chars>(here), chars{}, 0,
+                                     ~0U);
+}
+
+/// Adds the bits in which two blocks differ, all in one step.
+NOTRE_FORCE_INLINE block<32> add_difference(block<32> to, block<32> one,
+                                            block<32> other) {
+  using ints = block_type<32, int>::type;
+  constexpr int how = 0xF0 | (0xCC ^ 0xAA); // to | (one ^ other)
+  return reinterpret_cast<block<32>>(__builtin_ia32_pternlogd256_mask(
+      reinterpret_cast<ints>(to), reinterpret_cast<ints>(one),
+      reinterpret_cast<ints>(other), how, static_cast<unsigned char>(0xFF)));
+}
+#endif
 #else
 inline constexpr int widest_block = 1;
 
@@ -101,6 +122,13 @@ template <int> NOTRE_FORCE_INLINE std::uint32_t bits_of(int found) {
 NOTRE_FORCE_INLINE int first_of(std::uint32_t) { return 0; }
 NOTRE_FORCE_INLINE int zeros_after(std::uint32_t) { return 0; }
 #endif
+
+/// The least of the bytes that some blocks have at each place.
+template <int Width, typename... Blocks>
+NOTRE_FORCE_INLINE block<Width> least(block<Width> one, Blocks... others) {
+  ((one = one < others ? one : others), ...);
+  return one;
+}
 
 /// Says for each place of a block whether its byte is in a range.
 template <int Width>
