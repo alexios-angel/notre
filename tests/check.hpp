@@ -1,6 +1,8 @@
 #ifndef NOTRE_TESTS_CHECK_HPP
 #define NOTRE_TESTS_CHECK_HPP
 
+#include <string_view>
+
 /// What a CHECK(...) states has to be true twice: while the test compiles, and
 /// again when it runs, because notre goes other ways then.
 namespace check {
@@ -11,6 +13,16 @@ namespace check {
 struct statement {
   statement(const char *file, int line, const char *text, bool (*holds)());
 };
+
+/// As ==, which MSVC 14.29 works out wrongly for bytes from 0x80 on while it
+/// compiles.
+constexpr bool is_same_text(std::string_view one, std::string_view other) {
+  while (!one.empty() && !other.empty() && one[0] == other[0]) {
+    one.remove_prefix(1);
+    other.remove_prefix(1);
+  }
+  return one.empty() && other.empty();
+}
 
 } // namespace check
 

@@ -66,11 +66,9 @@ REPLACES(U"\U0001F600", u"\u00E4\U0001F601", U"-\U0001F600-"sv,
          U"-\u00E4\U0001F601-"sv);
 REPLACES("a", u"\u00E4\U0001F601", u"-a-"sv, u"-\u00E4\U0001F601-"sv);
 REPLACES("a", L"\u00E4", L"-a-", L"-\u00E4-");
-// Not the whole text: for MSVC 14.29, one with such a char isn't equal to
-// itself while compiling.
-static constexpr ctll::fixed_string letter_a = "a";
 static constexpr ctll::fixed_string umlaut = "\xE4";
-CHECK_TEXT(notre::replace_all<letter_a, umlaut>("-a-")[1] == '\xE4');
+CHECK_TEXT(check::is_same_text(notre::replace_all<letter, umlaut>("-a-"),
+                               "-\xE4-"));
 #if __cpp_char8_t
 REPLACES(u8"\u00E4", u8"ae", u8"K\u00E4se"sv, u8"Kaese"sv);
 REPLACES("a(.)", u8"\u00E4$1\u20AC\U0001F600", u8"Ka\u00DFe"sv,

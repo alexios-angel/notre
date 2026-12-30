@@ -51,7 +51,7 @@ struct needle_text {
 
   friend constexpr bool operator==(const needle_text &one,
                                    std::string_view other) {
-    return std::string_view(one.text, one.size) == other;
+    return check::is_same_text({one.text, one.size}, other);
   }
 };
 
