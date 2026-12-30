@@ -12,6 +12,8 @@
   with the length of a pattern, never with a power of it.
 - `\p{...}` knows the version of Unicode that PCRE2 has. `tools/unicode_data.py 17.0.0` makes the
   tables from Unicode's files.
+- Tests run with GoogleTest. A `CHECK(...)` has to hold while compiling, and once more when it runs.
+  What can only run is a `TEST` like any other.
 - Break new code on purpose, and see that a test notices.
 - Change the README when what a user sees changes. `tools/readme_code.py` runs all of its code.
 

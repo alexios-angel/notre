@@ -1,9 +1,24 @@
-# Each .cpp file is a test. main.cpp makes a program of it.
+cmake_minimum_required(VERSION 3.25...4.3)
 if(NOT NOTRE_MODULE)
   set(CMAKE_CXX_SCAN_FOR_MODULES OFF) # which takes as long as building the small tests
 endif()
+
+# GoogleTest and GoogleMock are built here and not taken from the system, so
+# that they have the compiler, the flags and the C++ library of the tests.
+include(FetchContent)
+set(INSTALL_GTEST OFF)
+FetchContent_Declare(
+  googletest
+  URL https://github.com/google/googletest/releases/download/v1.18.0/googletest-1.18.0.tar.gz
+  URL_HASH SHA256=6e3191c1455468b3fc35a417fb565c1c5071aee1b7e7f85e30cf48a98d37d8b5
+  SYSTEM)
+FetchContent_MakeAvailable(googletest)
+# As C++20, clang 14 can't read the <chrono> of a newer libstdc++.
+set_target_properties(gtest gmock PROPERTIES CXX_STANDARD 17)
+
+# Each .cpp file is a test. main.cpp makes a program of it.
 add_library(notre-test-main STATIC main.cpp)
-target_compile_features(notre-test-main PUBLIC cxx_std_17)
+target_link_libraries(notre-test-main PUBLIC GTest::gmock)
 
 # set_warnings(TARGET): what the code of a test may not cause.
 function(set_warnings name)
@@ -23,7 +38,7 @@ function(add_program name source)
   add_executable(${name} ${source})
   target_link_libraries(${name} PRIVATE notre ${ARGN})
   set_warnings(${name})
-  add_test(NAME ${name} COMMAND ${name} --verbose)
+  add_test(NAME ${name} COMMAND ${name})
   set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 77)
 endfunction()
 
@@ -55,7 +70,7 @@ if(NOTRE_RUNS_AVX2)
   add_library(names-avx2 OBJECT flags/names.cpp)
   target_link_libraries(names-avx2 PRIVATE notre)
   target_compile_options(names-avx2 PRIVATE -mavx2)
-  add_program(test-names flags/names.cpp $<TARGET_OBJECTS:names-avx2>)
+  add_program(test-names flags/names.cpp $<TARGET_OBJECTS:names-avx2> notre-test-main)
   target_compile_options(test-names PRIVATE -mno-avx2) # if all files have it
 endif()
 

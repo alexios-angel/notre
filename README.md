@@ -968,8 +968,9 @@ Then they are errors. Some results change, too: those where [CTRE is wrong](#wha
 
 ## Contributing
 
-`./check` does what CI does: format, single headers, all tests with sanitizers. It wants clang, CMake, Ninja and
-[uv](https://docs.astral.sh/uv/). For another compiler or C++17:
+`./check` does what CI does: format, single headers, all tests with sanitizers. It wants clang, CMake 3.25 or newer, Ninja
+and [uv](https://docs.astral.sh/uv/). The tests run with [GoogleTest](https://github.com/google/googletest), which CMake
+downloads. For another compiler or C++17:
 
 ```sh
 cmake -B build -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_STANDARD=17 -DNOTRE_CXX_STANDARD=17

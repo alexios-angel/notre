@@ -1,20 +1,15 @@
 #ifndef NOTRE_TESTS_CHECK_HPP
 #define NOTRE_TESTS_CHECK_HPP
 
-/// What a test states has to be true twice: while the test compiles, and again
-/// when it runs, because notre goes other ways then. A test is a file full of
-/// CHECK(...); main.cpp runs what they state.
+/// What a CHECK(...) states has to be true twice: while the test compiles, and
+/// again when it runs, because notre goes other ways then.
 namespace check {
 
+/// Hands a statement to GoogleTest, as a test that is named after its file and
+/// line. What only runs is better written as a TEST. This header doesn't
+/// include GoogleTest, which takes longer to read than most tests to compile.
 struct statement {
-  const char *file;
-  int line;
-  const char *text;
-  bool (*holds)();
-  statement *next;
-
-  statement(const char *in_file, int in_line, const char *as_text,
-            bool (*test)());
+  statement(const char *file, int line, const char *text, bool (*holds)());
 };
 
 } // namespace check
@@ -22,7 +17,7 @@ struct statement {
 #define CHECK_JOIN(a, b) a##b
 #define CHECK_NAME(line) CHECK_JOIN(statement_, line)
 
-/// Only when the test runs: for what the compiler can't work out.
+/// Only when the test runs, for a file that can't include GoogleTest.
 #define CHECK_RUNNING(...)                                                     \
   static const check::statement CHECK_NAME(__LINE__) {                         \
     __FILE__, __LINE__, #__VA_ARGS__,                                          \
