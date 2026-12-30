@@ -310,37 +310,28 @@ private:
   /// Writes a part that names a group.
   constexpr void put_reference(const node &me) {
     const bool is_named = (me.traits & by_name) != 0;
-    const int name = is_named ? code.nodes[me.b].b : none;
-    if (me.kind == part::again) {
-      if (is_named) {
-        put_name("back-reference \\k<", name, ">");
-      } else {
-        out.put_all("back-reference \\", me.a);
-      }
-      return;
+    if (me.kind == part::test) {
+      put_condition(me, is_named);
+    } else if (me.kind == part::again && is_named) {
+      put_name("back-reference \\k<", code.nodes[me.b].b, ">");
+    } else if (me.kind == part::again) {
+      out.put_all("back-reference \\", me.a);
+    } else if (is_named) {
+      put_name("subroutine (?&", code.nodes[me.b].b, ")");
+    } else {
+      out.put_all("subroutine (?", me.a, ")");
     }
-    if (me.kind == part::call) {
-      if (is_named) {
-        put_name("subroutine (?&", name, ")");
-      } else {
-        out.put_all("subroutine (?", me.a, ")");
-      }
-      return;
-    }
+  }
+
+  constexpr void put_condition(const node &me, bool is_named) {
     if (me.a == none) {
       out.put("conditional on a look");
-      return;
-    }
-    if ((me.traits & in_call) != 0) {
-      if (me.a == 0) {
-        out.put("conditional on a call");
-      } else {
-        out.put_all("conditional on a call of #", me.a);
-      }
-      return;
-    }
-    if (is_named) {
-      put_name("conditional on capture <", name, ">");
+    } else if ((me.traits & in_call) != 0 && me.a == 0) {
+      out.put("conditional on a call");
+    } else if ((me.traits & in_call) != 0) {
+      out.put_all("conditional on a call of #", me.a);
+    } else if (is_named) {
+      put_name("conditional on capture <", code.nodes[me.b].b, ">");
     } else {
       out.put_all("conditional on capture #", me.a);
     }
