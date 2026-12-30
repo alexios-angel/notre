@@ -343,6 +343,7 @@ private:
 struct room {
   int parts;
   int groups; ///< open ones as well, and what refers to them
+  int items;  ///< of all sets, and so many sets
 };
 
 /// The most parts that a character can add, or none for one that can go on
@@ -373,9 +374,10 @@ constexpr int most_parts_of(char32_t c) {
 /// Looks through a text for how much room its parts can need, which is less
 /// work than to read it.
 constexpr room find_room(const char32_t *text, int size) {
-  room all{8, 8};
+  room all{8, 8, 8};
   bool goes_on = false;     // with the text before
   bool has_options = false; // of which each letter can be a part
+  bool has_sets = false;    // of which each letter can be an item
   for (int i = 0; i < size; ++i) {
     const char32_t c = text[i];
     if (goes_on && is_word(c)) {
@@ -390,9 +392,12 @@ constexpr room find_room(const char32_t *text, int size) {
     }
     all.parts += most;
     all.groups += c == U'(' || c == U'\\' ? 1 : 0;
+    all.items += c == U'{' || c == U'\\' ? 1 : 0;
     goes_on = false;
     has_options = c == U'?' || c == U'^';
+    has_sets = has_sets || c == U'[';
   }
+  all.items = has_sets ? size + 8 : all.items;
   return all;
 }
 
@@ -402,12 +407,13 @@ template <int Size> inline constexpr int most_parts = (3 * Size) + 8;
 
 /// A pattern that was read, in arrays that are large enough for every pattern
 /// up to this size that needs no more room.
-template <int Size, int Parts = most_parts<Size>, int Groups = Size + 8>
+template <int Size, int Parts = most_parts<Size>, int Groups = Size + 8,
+          int Items = Size + 8>
 struct reading {
   node nodes[Parts];
   char32_t units[Size + 8];
-  set_item items[Size + 8];
-  char_set sets[Size + 8];
+  set_item items[Items];
+  char_set sets[Items];
   int groups[Groups];
   part_counts count;
   int size;           ///< how long the text is
@@ -419,9 +425,10 @@ struct reading {
 };
 
 /// Everything that is needed to make a pattern up to this size.
-template <int Size, int Parts = most_parts<Size>, int Groups = Size + 8>
+template <int Size, int Parts = most_parts<Size>, int Groups = Size + 8,
+          int Items = Size + 8>
 struct workshop {
-  reading<Size, Parts, Groups> result;
+  reading<Size, Parts, Groups, Items> result;
   open_group open[Groups];
   reference references[Groups];
   known_name names[Size + 8]; ///< so many that most stay empty
@@ -447,10 +454,11 @@ struct workshop {
 
 /// Reads a pattern up to this size. When it isn't whole, a character that
 /// can't be decoded comes behind it.
-template <int Size, int Parts = most_parts<Size>, int Groups = Size + 8>
+template <int Size, int Parts = most_parts<Size>, int Groups = Size + 8,
+          int Items = Size + 8>
 constexpr auto read(const char32_t *text, int size = Size,
                     bool is_whole = true) {
-  workshop<Size, Parts, Groups> here{};
+  workshop<Size, Parts, Groups, Items> here{};
   reader all{{{text, size, 0, none, nullptr}, here.begin(false), 0}};
   all.read();
   if (!is_whole) {

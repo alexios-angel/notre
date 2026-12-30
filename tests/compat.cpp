@@ -30,8 +30,9 @@ constexpr bool has_room_for_counts() {
                             U"ab{3,2}ab{3,2}ab{3,2}ab{3,2}ab{3,2}"};
   constexpr int size = static_cast<int>(std::size(text)) - 1;
   const auto made = notre::detail::read<size>(text);
+  const auto most = notre::detail::find_room(text, size);
   return made.problem == notre::detail::none &&
-         made.count.nodes <= notre::detail::find_room(text, size).parts;
+         made.count.nodes <= most.parts && made.count.items <= most.items;
 }
 CHECK(has_room_for_counts());
 

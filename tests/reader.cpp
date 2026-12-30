@@ -167,7 +167,8 @@ template <size_t N> constexpr bool has_room_for(const char32_t (&piece)[N]) {
   const auto made = notre::detail::read<size>(text);
   const auto most = notre::detail::find_room(text, size);
   return made.problem == notre::detail::none &&
-         made.count.nodes <= most.parts && made.count.groups < most.groups;
+         made.count.nodes <= most.parts && made.count.groups < most.groups &&
+         made.count.items <= most.items;
 }
 
 CHECK(has_room_for(U"a|") && has_room_for(U"(a|b)") && has_room_for(U"(|)"));
@@ -184,7 +185,8 @@ CHECK(has_room_for(U"(?^cccccccccc)") && has_room_for(U"(?^ims:a|b)"));
 template <const auto &Text> constexpr int mistake_with_room() {
   constexpr int size = static_cast<int>(std::size(Text)) - 1;
   constexpr auto most = notre::detail::find_room(Text, size);
-  return notre::detail::read<size, most.parts, most.groups>(Text).problem;
+  return notre::detail::read<size, most.parts, most.groups, most.items>(Text)
+      .problem;
 }
 
 #define TEN_TIMES(TEXT) TEXT TEXT TEXT TEXT TEXT TEXT TEXT TEXT TEXT TEXT
@@ -192,7 +194,11 @@ static constexpr char32_t many_references[] =
     U"(a)" TEN_TIMES(TEN_TIMES(U"\\1(?1)"));
 static constexpr char32_t many_open_groups[] =
     TEN_TIMES(TEN_TIMES(U"(?>")) U"\\R" TEN_TIMES(TEN_TIMES(U")"));
+static constexpr char32_t many_sets[] = TEN_TIMES(U"\\d\\Dx\\R");
+static constexpr char32_t many_items[] = TEN_TIMES(U"[abc^[]");
 CHECK(mistake_with_room<many_references>() == notre::detail::none);
+CHECK(mistake_with_room<many_sets>() == notre::detail::none);
+CHECK(mistake_with_room<many_items>() == notre::detail::none);
 CHECK(mistake_with_room<many_open_groups>() == notre::detail::none);
 
 // what looks like these mistakes, but is right

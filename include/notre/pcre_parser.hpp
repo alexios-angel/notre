@@ -104,7 +104,7 @@ template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> constexpr room find_room() {
     const auto text = input;
     return find_room(text.begin(), size);
   } else {
-    return {most_parts<size>, size + 8};
+    return {most_parts<size>, size + 8, size + 8};
   }
 }
 
@@ -113,8 +113,8 @@ template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> constexpr auto read_text() {
   const auto text = input;
   constexpr auto size = static_cast<int>(input.size());
   constexpr room needed = find_room<input>();
-  return read<size, needed.parts, needed.groups>(text.begin(), size,
-                                                 text.correct());
+  return read<size, needed.parts, needed.groups, needed.items>(
+      text.begin(), size, text.correct());
 }
 
 template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct text_reader {
