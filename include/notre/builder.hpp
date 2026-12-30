@@ -189,7 +189,8 @@ struct builder : parts {
   /// a text can only take in the newest part.
   constexpr void add(part kind, int a = none, int b = none, int traits = 0) {
     settle();
-    add(make(kind, a, b, traits));
+    const int me = make(kind, a, b, traits);
+    top().last = {me, me};
     ends_with_place = is_about_place(kind);
   }
 
@@ -347,7 +348,7 @@ struct builder : parts {
   /// The last part is complete, because no quantifier has come.
   constexpr void settle() {
     open_group &here = top();
-    if (!merge(here.done.last, here.last.first)) {
+    if (here.last.first != none && !merge(here.done.last, here.last.first)) {
       here.done = join(here.done, here.last);
     }
     here.last = nothing;

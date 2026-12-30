@@ -1795,7 +1795,8 @@ struct builder : parts {
   /// a text can only take in the newest part.
   constexpr void add(part kind, int a = none, int b = none, int traits = 0) {
     settle();
-    add(make(kind, a, b, traits));
+    const int me = make(kind, a, b, traits);
+    top().last = {me, me};
     ends_with_place = is_about_place(kind);
   }
 
@@ -1953,7 +1954,7 @@ struct builder : parts {
   /// The last part is complete, because no quantifier has come.
   constexpr void settle() {
     open_group &here = top();
-    if (!merge(here.done.last, here.last.first)) {
+    if (here.last.first != none && !merge(here.done.last, here.last.first)) {
       here.done = join(here.done, here.last);
     }
     here.last = nothing;
@@ -4173,9 +4174,16 @@ private:
   /// Goes behind what stands for nothing. It may come between a part and its
   /// quantifier, too.
   constexpr void skip_nothing() {
-    do {
+    bool found = true;
+    while (found && may_be_nothing(in.peek())) {
       skip_ends(in);
-    } while (in.take_word("\\Q\\E") || skip_comment() || skip_space());
+      found = in.take_word("\\Q\\E") || skip_comment() || skip_space();
+    }
+  }
+
+  /// Most characters aren't, and to know that soon saves much of the work.
+  constexpr bool may_be_nothing(char32_t c) const {
+    return c == U'\\' || c == U'(' || (out.mode & spaced) != 0;
   }
 
   /// What Unicode calls Pattern_White_Space.
@@ -4214,6 +4222,10 @@ private:
 
   /// Reads what a character begins.
   constexpr void step(char32_t c) {
+    if (is_word(c)) {
+      out.add_text(c);
+      return;
+    }
     switch (c) {
     case U'(':
       read_parenthesis();

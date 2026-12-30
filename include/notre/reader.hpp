@@ -41,9 +41,16 @@ private:
   /// Goes behind what stands for nothing. It may come between a part and its
   /// quantifier, too.
   constexpr void skip_nothing() {
-    do {
+    bool found = true;
+    while (found && may_be_nothing(in.peek())) {
       skip_ends(in);
-    } while (in.take_word("\\Q\\E") || skip_comment() || skip_space());
+      found = in.take_word("\\Q\\E") || skip_comment() || skip_space();
+    }
+  }
+
+  /// Most characters aren't, and to know that soon saves much of the work.
+  constexpr bool may_be_nothing(char32_t c) const {
+    return c == U'\\' || c == U'(' || (out.mode & spaced) != 0;
   }
 
   /// What Unicode calls Pattern_White_Space.
@@ -82,6 +89,10 @@ private:
 
   /// Reads what a character begins.
   constexpr void step(char32_t c) {
+    if (is_word(c)) {
+      out.add_text(c);
+      return;
+    }
     switch (c) {
     case U'(':
       read_parenthesis();
