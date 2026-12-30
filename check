@@ -7,4 +7,5 @@ tools/unicode_data.py
 tools/single_header.py --check
 $CXX -std=c++20 -fsyntax-only -I single-header tests/_unicode.cpp
 tools/readme_code.py
+tools/bombs.py $CXX -std=c++20 -O2
 cmake --workflow --preset debug

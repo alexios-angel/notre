@@ -9,7 +9,8 @@
   `tests/ctre/` its own tests. Never change those.
 - The credit to CTRE and its author stays in `NOTICE`, in the README and in `conanfile.py`.
 - No pattern may take all of a computer's time or memory while it compiles. The work has to grow
-  with the length of a pattern, never with a power of it.
+  with the length of a pattern, never with a power of it. `tools/bombs.py COMPILER` tries the worst
+  ones.
 - `\p{...}` knows the version of Unicode that PCRE2 has. `tools/unicode_data.py 17.0.0` makes the
   tables from Unicode's files.
 - Tests run with GoogleTest. A `CHECK(...)` has to hold while compiling, and once more when it runs.

@@ -64,6 +64,7 @@ jobs:
             cmake --build build/$standard
             ctest --test-dir build/$standard --output-on-failure --timeout 300
           done
+          python3 tools/bombs.py ${CXX:-c++} -std=c++2a -O2
 
   newest:
     strategy:
@@ -132,4 +133,6 @@ jobs:
           persist-credentials: false
       - run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=${{ matrix.toolset }}
-          cmake -B build %NOTRE_OPTIONS% -DNOTRE_CXX_STANDARD=20 -DCMAKE_CXX_STANDARD=20 -DCMAKE_CXX_COMPILER=cl && cmake --build build -- -k 0 && ctest --test-dir build --output-on-failure --timeout 300
+          python tools\bombs.py cl /nologo /std:c++20 /O2 /EHsc || set failed=1
+          cmake -B build %NOTRE_OPTIONS% -DNOTRE_CXX_STANDARD=20 -DCMAKE_CXX_STANDARD=20 -DCMAKE_CXX_COMPILER=cl && cmake --build build -- -k 0 && ctest --test-dir build --output-on-failure --timeout 300 || set failed=1
+          if defined failed exit /b 1
