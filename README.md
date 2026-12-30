@@ -482,10 +482,22 @@ std::cout << time.get<3>().to_optional_number().value_or(-1) << "\n";           
 | `notre::with_callouts<...>` | | see [Callouts](#callouts) |
 | | `(?n)` | `(...)` is like `(?:...)`. Only groups with a name count |
 | | `(?U)` | `a+` takes few, and `a+?` many |
-| | `(?^)` | puts off `i`, `m`, `s` and `n` |
+| | `(?x)` | space and line ends in the pattern mean nothing, and `#` begins a comment. `\ ` and `[ ]` are a space |
+| | `(?^)` | puts off `i`, `m`, `s`, `n` and `x` |
 
 An option in the pattern counts from there to the end of its group. `(?im-s)` puts two on and one off, and in
 `(?i:hello) world` only the first word can have other cases.
+
+`(?x)` is for patterns that somebody else has to read, or you in a year:
+
+```c++
+constexpr auto date = notre::match<R"((?x)
+  (?<year>  \d{4} ) -
+  (?<month> \d{2} ) -   # 01 to 12, but notre doesn't check that
+  (?<day>   \d{2} )
+)">;
+std::cout << date("2026-12-29").get<"month">().to_view() << "\n"; // 12
+```
 
 </details>
 
@@ -540,7 +552,7 @@ notre reads the syntax of Perl and PCRE2. What it can't read is an error, never 
 
 | Other things | |
 |---|---|
-| `(?i)` `(?m)` `(?s)` `(?n)` `(?U)` `(?-i)` `(?im-s)` `(?^)` | options |
+| `(?i)` `(?m)` `(?s)` `(?n)` `(?U)` `(?x)` `(?-i)` `(?im-s)` `(?^)` | options |
 | `(?i:...)` `(?s-i:...)` | options for this group only |
 | `(?#...)` | a comment |
 | `(?C1)` `(?C'name')` | a callout |
@@ -853,12 +865,13 @@ In multiline mode both are off, and `MULTILINE` is on. A line ends with `\n`, an
 
 **What notre doesn't read yet:**
 
-- `(?x)`
+- sets behind `(?xx)`, where blanks in them would mean nothing, either
 - `[[:<:]]` and `[[:>:]]`
 - everything that begins with `(*`: verbs such as `(*SKIP)`, and long names such as `(*positive_lookahead:...)`
 - sets that are calculated from others, `(?[...])`
-- `\C`, two groups with one name after `(?J)`, callouts with other quotes than `'` and `"`, and letters beyond ASCII in the
-  names of groups
+- looks that can be tried again in another way, `(?*...)` and `(?<*...)`
+- callouts with other quotes than `'` and `"`, or in front of a condition's look, as in `(?(?C1)(?=a)b|c)`
+- `\C`, two groups with one name after `(?J)`, and letters beyond ASCII in the names of groups
 
 Each of them is an error that says so.
 

@@ -266,6 +266,7 @@ MATCHES("(?-s)a.(?s).", "ab\n"sv);
 DIFFERS("(?-s)a.(?s).", "a\n\n"sv);
 MATCHES("(?n)(a)(?<b>b)\\1", "abb"sv);
 MATCHES("(?U)(?>(a+))a++b\\1", "aaba"sv);
+MATCHES("(?U)(?^)(?>(a+))a++b\\1", "aaba"sv);
 MATCHES("(?im)a", "A"sv);
 
 // options for a group only
@@ -288,4 +289,22 @@ MATCHES("(?-s:.)(?s-i:.)", "a\n"sv);
 DIFFERS("(?-s:.)(?s-i:.)", "\na"sv);
 MATCHES("(?n:(a))(b)\\1", "abb"sv);
 MATCHES("(?U:(?>(a+)))(?>(a+))b\\1-\\2", "aaaba-aa"sv);
+
+// (?x) lets a pattern have space and comments for its readers
+MATCHES("(?x) a b\\ c # what is here [(*\n d # and here", "ab cd"sv);
+MATCHES("(?x)\t\n\v\f\r a", "a"sv);
+MATCHES(U"(?x)a\u0085\u200E\u200F\u2028\u2029b", U"ab"sv);
+MATCHES(U"(?x)a\u00A0b", U"a\u00A0b"sv);
+MATCHES("(?x)[ #]{2} \\# \\Q #\\E", " ## #"sv);
+MATCHES("(?x) a {2} # twice\n ? b", "aab"sv);
+DIFFERS("(?x) a + + a", "aa"sv);
+MATCHES("(?x: a b ) c", "ab c"sv);
+MATCHES("(?x) a (?-x) b", "a b"sv);
+MATCHES("(?x) a (?^) b", "a b"sv);
+MATCHES("(?x) a (?# b\n c ) d | e", "ad"sv);
+CHECK(mistake_in(U"(?x) +") == 5);
+CHECK(mistake_in(U"(?x) a + *") == 9);
+CHECK(mistake_in(U"(?x)( ?:a)") == 6);
+CHECK(mistake_in(U"(?x)(a # b)") == 11);
+CHECK(mistake_in(U"(?xx) a [ ]") == 8);
 MATCHES("(?<n>a)\\k{ n }\\g{ 1 }", "aaa"sv);

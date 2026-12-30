@@ -43,7 +43,29 @@ private:
   constexpr void skip_nothing() {
     do {
       skip_ends(in);
-    } while (in.take_word("\\Q\\E") || skip_comment());
+    } while (in.take_word("\\Q\\E") || skip_comment() || skip_space());
+  }
+
+  /// What Unicode calls Pattern_White_Space.
+  static constexpr bool is_space(char32_t c) {
+    return c == U' ' || (c >= U'\t' && c <= U'\r') || c == 0x85 ||
+           c == 0x200E || c == 0x200F || c == 0x2028 || c == 0x2029;
+  }
+
+  /// With (?x), goes behind a space, or behind a # and the rest of its line.
+  constexpr bool skip_space() {
+    if ((out.mode & spaced) == 0) {
+      return false;
+    }
+    if (in.take(U'#')) {
+      while (!in.ended() && !in.take(U'\n')) {
+        ++in.at;
+      }
+      return true;
+    }
+    const bool found = is_space(in.peek());
+    in.at += found ? 1 : 0;
+    return found;
   }
 
   /// Goes behind a comment, if there is one.
@@ -71,6 +93,9 @@ private:
       read_bar();
       return;
     case U'[':
+      if ((out.mode & spaced_sets) != 0) {
+        in.fail("notre can't read a set behind (?xx) yet", 1);
+      }
       out.add(part::one_of, read_set(in, out));
       return;
     case U'\\':

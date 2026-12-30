@@ -33,6 +33,8 @@ constexpr bool is_same_name(const char32_t *one, const char32_t *other) {
 enum reader_mode : unsigned short {
   plain_groups = 0x100, ///< (...) has no number, as if it were (?:...)
   takes_few = 0x200,    ///< a+ is lazy, and a+? isn't
+  spaced = 0x400,       ///< white space stands for nothing, and # for a comment
+  spaced_sets = 0x800,  ///< a set may have blanks that stand for nothing, too
 };
 
 /// An option: what it switches on, and what that switches off. Behind a - it is
@@ -52,6 +54,8 @@ inline constexpr mode_word mode_words[]{
     {"s", dot_all, dot_line},
     {"n", plain_groups, 0},
     {"U", takes_few, 0},
+    {"xx", spaced | spaced_sets, 0},
+    {"x", spaced, 0},
     {"aD", 0, 0},
     {"aP", 0, 0},
     {"aS", 0, 0},
