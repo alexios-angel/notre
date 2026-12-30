@@ -141,6 +141,7 @@ struct builder : parts {
   /// Makes a part and gives its number.
   constexpr int make(part kind, int a = none, int b = none, int traits = 0) {
     const int me = count.nodes++;
+    count.kinds |= 1U << static_cast<unsigned>(kind);
     nodes[me] = {
         kind,
         static_cast<unsigned char>(traits),

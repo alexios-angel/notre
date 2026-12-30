@@ -209,9 +209,8 @@ struct caller_for<T, ctll::list<with_callouts<Handlers...>, Others...>>
     : caller_for<T, with_callouts<Handlers...>> {};
 
 template <const auto &T, typename Modifier>
-using callout_caller_for =
-    typename caller_for<T, std::conditional_t<has_part(T.view(), part::callout),
-                                              Modifier, void>>::type;
+using callout_caller_for = typename caller_for<
+    T, std::conditional_t<T.count.has(part::callout), Modifier, void>>::type;
 
 } // namespace detail
 } // namespace notre

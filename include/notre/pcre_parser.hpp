@@ -69,8 +69,7 @@ template <const auto &P> struct parsed_types {
 template <const auto &P, bool HasActions> constexpr int find_problem() {
   if constexpr (!HasActions && P.grammatical) {
     return none;
-  } else if constexpr (P.problem == none &&
-                       has_property(P.items, P.count.items)) {
+  } else if constexpr (P.problem == none && P.count.properties > 0) {
     return find_unknown_property<P>(
         std::make_integer_sequence<int, P.count.items>());
   } else {

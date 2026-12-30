@@ -124,15 +124,6 @@ struct set_item {
   bool (*has)(char32_t c, bool folds) = nullptr;
 };
 
-constexpr bool has_property(const set_item *items, int count) {
-  for (int i = 0; i < count; ++i) {
-    if (items[i].kind == item_kind::property) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /// A set of characters.
 struct char_set {
   int first;     ///< its first item
@@ -147,7 +138,13 @@ struct part_counts {
   int units;
   int items;
   int sets;
-  int groups; ///< without group 0, which is the whole pattern
+  int groups;     ///< without group 0, which is the whole pattern
+  int properties; ///< how many of the items are properties
+  unsigned kinds; ///< bit k is set when there is a part of kind k
+
+  constexpr bool has(part kind) const {
+    return (kinds >> static_cast<unsigned>(kind) & 1U) != 0;
+  }
 };
 
 /// The arrays that hold a pattern while it is read.
@@ -164,7 +161,10 @@ struct parts {
     return count.units++;
   }
 
-  constexpr void add_item(set_item item) { items[count.items++] = item; }
+  constexpr void add_item(set_item item) {
+    items[count.items++] = item;
+    count.properties += item.kind == item_kind::property ? 1 : 0;
+  }
 
   /// Ends a set that has all items from the first one on.
   constexpr int add_set(int first, bool negative, bool bare) {

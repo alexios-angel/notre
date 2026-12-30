@@ -971,15 +971,6 @@ struct set_item {
   bool (*has)(char32_t c, bool folds) = nullptr;
 };
 
-constexpr bool has_property(const set_item *items, int count) {
-  for (int i = 0; i < count; ++i) {
-    if (items[i].kind == item_kind::property) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /// A set of characters.
 struct char_set {
   int first;     ///< its first item
@@ -994,7 +985,13 @@ struct part_counts {
   int units;
   int items;
   int sets;
-  int groups; ///< without group 0, which is the whole pattern
+  int groups;     ///< without group 0, which is the whole pattern
+  int properties; ///< how many of the items are properties
+  unsigned kinds; ///< bit k is set when there is a part of kind k
+
+  constexpr bool has(part kind) const {
+    return (kinds >> static_cast<unsigned>(kind) & 1U) != 0;
+  }
 };
 
 /// The arrays that hold a pattern while it is read.
@@ -1011,7 +1008,10 @@ struct parts {
     return count.units++;
   }
 
-  constexpr void add_item(set_item item) { items[count.items++] = item; }
+  constexpr void add_item(set_item item) {
+    items[count.items++] = item;
+    count.properties += item.kind == item_kind::property ? 1 : 0;
+  }
 
   /// Ends a set that has all items from the first one on.
   constexpr int add_set(int first, bool negative, bool bare) {
@@ -1744,6 +1744,7 @@ struct builder : parts {
   /// Makes a part and gives its number.
   constexpr int make(part kind, int a = none, int b = none, int traits = 0) {
     const int me = count.nodes++;
+    count.kinds |= 1U << static_cast<unsigned>(kind);
     nodes[me] = {
         kind,
         static_cast<unsigned char>(traits),
@@ -5077,8 +5078,7 @@ template <const auto &P> struct parsed_types {
 template <const auto &P, bool HasActions> constexpr int find_problem() {
   if constexpr (!HasActions && P.grammatical) {
     return none;
-  } else if constexpr (P.problem == none &&
-                       has_property(P.items, P.count.items)) {
+  } else if constexpr (P.problem == none && P.count.properties > 0) {
     return find_unknown_property<P>(
         std::make_integer_sequence<int, P.count.items>());
   } else {
@@ -7985,18 +7985,9 @@ constexpr void set_has(set_item *items, std::integer_sequence<int, Is...>) {
   ((items[Is].has = find_has<P, Is>()), ...);
 }
 
-constexpr bool has_part(const program &code, part kind) {
-  for (int i = 0; i < code.count.nodes; ++i) {
-    if (code.nodes[i].kind == kind) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /// Finds the function that knows the clusters, if the pattern needs it.
 template <const auto &P> constexpr cluster_rule *find_joins() {
-  if constexpr (has_part(P.view(), part::cluster)) {
+  if constexpr (P.count.has(part::cluster)) {
     if constexpr (has_tables<P>()) {
       return uni::detail::joins;
     }
@@ -8013,7 +8004,7 @@ template <const auto &P> constexpr auto cut_to_size() {
   copy(P.sets, result.sets, count.sets);
   result.count = count;
   result.joins = find_joins<P>();
-  if constexpr (has_property(P.items, count.items)) {
+  if constexpr (count.properties > 0) {
     set_has<P>(result.items, std::make_integer_sequence<int, count.items>());
   }
   return result;
@@ -8334,9 +8325,8 @@ struct caller_for<T, ctll::list<with_callouts<Handlers...>, Others...>>
     : caller_for<T, with_callouts<Handlers...>> {};
 
 template <const auto &T, typename Modifier>
-using callout_caller_for =
-    typename caller_for<T, std::conditional_t<has_part(T.view(), part::callout),
-                                              Modifier, void>>::type;
+using callout_caller_for = typename caller_for<
+    T, std::conditional_t<T.count.has(part::callout), Modifier, void>>::type;
 
 } // namespace detail
 } // namespace notre
@@ -11314,10 +11304,10 @@ template <typename RE> struct matcher {
   /// Says what a pattern needs that the subject can't do.
   template <typename It, unsigned char Mode>
   static constexpr void check_iterator() {
-    static_assert(goes_back<It> || !has_part(table.view(), part::word_edge),
+    static_assert(goes_back<It> || !table.count.has(part::word_edge),
                   "To use boundary in regex you need to provide bidirectional "
                   "iterator or range.");
-    static_assert(goes_back<It> || !has_part(table.view(), part::back),
+    static_assert(goes_back<It> || !table.count.has(part::back),
                   "to use lookbehind you must provide bi-directional iterator");
     static_assert(
         goes_back<It> || !has_line_begin(table.view(), Mode),

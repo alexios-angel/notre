@@ -118,7 +118,7 @@ CHECK(!begins_with_run(U"a"));
 /// Whether a pattern has a part of this kind.
 template <std::size_t N>
 constexpr bool has_part_in(const char32_t (&what)[N], part kind) {
-  return has_part(read<static_cast<int>(N) - 1>(what).view(), kind);
+  return read<static_cast<int>(N) - 1>(what).count.has(kind);
 }
 
 CHECK(has_part_in(U"(a\\b)", part::word_edge));

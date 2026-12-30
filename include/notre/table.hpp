@@ -43,18 +43,9 @@ constexpr void set_has(set_item *items, std::integer_sequence<int, Is...>) {
   ((items[Is].has = find_has<P, Is>()), ...);
 }
 
-constexpr bool has_part(const program &code, part kind) {
-  for (int i = 0; i < code.count.nodes; ++i) {
-    if (code.nodes[i].kind == kind) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /// Finds the function that knows the clusters, if the pattern needs it.
 template <const auto &P> constexpr cluster_rule *find_joins() {
-  if constexpr (has_part(P.view(), part::cluster)) {
+  if constexpr (P.count.has(part::cluster)) {
     if constexpr (has_tables<P>()) {
       return uni::detail::joins;
     }
@@ -71,7 +62,7 @@ template <const auto &P> constexpr auto cut_to_size() {
   copy(P.sets, result.sets, count.sets);
   result.count = count;
   result.joins = find_joins<P>();
-  if constexpr (has_property(P.items, count.items)) {
+  if constexpr (count.properties > 0) {
     set_has<P>(result.items, std::make_integer_sequence<int, count.items>());
   }
   return result;

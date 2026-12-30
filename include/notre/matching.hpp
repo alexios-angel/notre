@@ -55,10 +55,10 @@ template <typename RE> struct matcher {
   /// Says what a pattern needs that the subject can't do.
   template <typename It, unsigned char Mode>
   static constexpr void check_iterator() {
-    static_assert(goes_back<It> || !has_part(table.view(), part::word_edge),
+    static_assert(goes_back<It> || !table.count.has(part::word_edge),
                   "To use boundary in regex you need to provide bidirectional "
                   "iterator or range.");
-    static_assert(goes_back<It> || !has_part(table.view(), part::back),
+    static_assert(goes_back<It> || !table.count.has(part::back),
                   "to use lookbehind you must provide bi-directional iterator");
     static_assert(
         goes_back<It> || !has_line_begin(table.view(), Mode),
