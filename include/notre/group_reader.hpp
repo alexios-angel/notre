@@ -241,10 +241,12 @@ protected:
       }
     }
     bool on = true;
+    unsigned chosen = 0;
     while (!in.ended() && in.peek() != U')' && in.peek() != U':') {
       if (on && !starts_anew && in.take(U'-')) {
         on = false;
-      } else if (!read_option(on)) {
+        chosen = 0;
+      } else if (!read_option(on, chosen)) {
         in.fail("there is no such group or option");
         return;
       }
@@ -255,17 +257,22 @@ protected:
     }
   }
 
-  /// Reads an option. To CTRE, (?c) is what (?-i) is to PCRE2.
-  constexpr bool read_option(bool on) {
+  /// Reads an option. To CTRE, (?c) is what (?-i) is to PCRE2. One that these
+  /// options have chosen already changes nothing, such as the last x of (?xxx).
+  constexpr bool read_option(bool on, unsigned &chosen) {
     if (on && in.take(U'c')) {
       out.switch_mode('i', false);
       return true;
     }
     for (const mode_word &one : mode_words) {
-      if (in.take_word(one.word)) {
-        out.switch_mode(one, on);
-        return true;
+      if (!in.take_word(one.word)) {
+        continue;
       }
+      if ((chosen & one.on) != one.on) {
+        out.switch_mode(one, on);
+      }
+      chosen |= one.on;
+      return true;
     }
     return false;
   }

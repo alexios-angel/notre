@@ -1,6 +1,7 @@
 #ifndef NOTRE_SET_READER_HPP
 #define NOTRE_SET_READER_HPP
 
+#include "builder.hpp"
 #include "cursor.hpp"
 
 // Reads sets of characters: [a-z], and the escapes that stand for a set.
@@ -110,9 +111,12 @@ constexpr set_item read_posix_class(cursor &in) {
 }
 
 /// Goes behind every \Q and \E in a set. Characters between the two are quoted:
-/// they only stand for themselves.
-constexpr void skip_quotes(cursor &in, bool &quoted) {
-  while (in.take_word("\\E") || (!quoted && in.take_word("\\Q"))) {
+/// they only stand for themselves. With (?xx), goes behind other blanks, too.
+constexpr void skip_nothing(cursor &in, const builder &out, bool &quoted) {
+  const bool spaced = (out.mode & spaced_sets) != 0;
+  while (in.take_word("\\E") ||
+         (!quoted && (in.take_word("\\Q") ||
+                      (spaced && (in.take(U' ') || in.take(U'\t')))))) {
     quoted = in.text[in.at - 1] == U'Q';
   }
 }
@@ -164,14 +168,14 @@ constexpr bool ends_at_once(const cursor &in) {
 }
 
 /// Reads an item, or two characters with a hyphen between them.
-constexpr set_item read_set_range(cursor &in, parts &out, bool &quoted) {
+constexpr set_item read_set_range(cursor &in, builder &out, bool &quoted) {
   set_item item = read_set_item(in, out, quoted);
-  skip_quotes(in, quoted);
+  skip_nothing(in, out, quoted);
   const int hyphen = in.at;
   if (quoted || !in.take(U'-')) {
     return item;
   }
-  skip_quotes(in, quoted);
+  skip_nothing(in, out, quoted);
   if (in.ended() || (!quoted && in.peek() == U']')) {
     in.at = hyphen;
     return item;
@@ -188,15 +192,15 @@ constexpr set_item read_set_range(cursor &in, parts &out, bool &quoted) {
 }
 
 /// Reads a set and gives its number. The bracket that opens it has been read.
-constexpr int read_set(cursor &in, parts &out) {
+constexpr int read_set(cursor &in, builder &out) {
   const int first = out.count.items;
   if (has_posix_end(in)) {
     in.object("a class such as [:digit:] can only be in a set", 1);
   }
   bool quoted = false;
-  skip_quotes(in, quoted);
+  skip_nothing(in, out, quoted);
   const bool negative = !quoted && in.take(U'^');
-  skip_quotes(in, quoted);
+  skip_nothing(in, out, quoted);
   if (!quoted && ends_at_once(in)) {
     const char *const why = "this set has no ]";
     negative ? in.object(why) : in.fail(why);
@@ -205,7 +209,7 @@ constexpr int read_set(cursor &in, parts &out) {
   }
   do {
     out.add_item(read_set_range(in, out, quoted));
-    skip_quotes(in, quoted);
+    skip_nothing(in, out, quoted);
   } while (!in.ended() && (quoted || in.peek() != U']'));
   in.need(U']', "the ] of a set is missing");
   return out.add_set(first, negative, false);

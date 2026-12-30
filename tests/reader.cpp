@@ -306,5 +306,22 @@ CHECK(mistake_in(U"(?x) +") == 5);
 CHECK(mistake_in(U"(?x) a + *") == 9);
 CHECK(mistake_in(U"(?x)( ?:a)") == 6);
 CHECK(mistake_in(U"(?x)(a # b)") == 11);
-CHECK(mistake_in(U"(?xx) a [ ]") == 8);
+
+// Behind (?xx), blanks in sets mean nothing, either
+MATCHES("(?xx) [ a - c ] [ ^ a ] [ b - ]", "b -"sv);
+MATCHES("(?xx) [ ] a ] [ ^ ] a ] [\\ta]", "]b\t"sv);
+MATCHES("(?xx) [a\\ b] [\\Q \\E\ta] [#\n]", "  \n"sv);
+DIFFERS("(?xx)[ \t a - c ]", " "sv);
+DIFFERS("(?xx)[\ta]", "\t"sv);
+DIFFERS("(?xx)[ ^ \t a]", "a"sv);
+MATCHES("(?xx)[ [:digit:] ][[ :digit: ] ]", "1:]"sv);
+MATCHES("(?xx)(?x)[ a](?xx-x)[ a](?xx)(?-x)[ a](?xix)[ a]", "    "sv);
+DIFFERS("(?x)(?xx)[ a]", " "sv);
+DIFFERS("(?xxix)[ a]", " "sv);
+DIFFERS("(?xx)(?-i)[ a]", " "sv);
+MATCHES("(?xx:[ a])[ a](?xx)(?^)[ a]", "a  "sv);
+CHECK(mistake_in(U"(?xx)[ ]") == 7);
+CHECK(mistake_in(U"(?xx)[ ^ ]") == 9);
+CHECK(mistake_in(U"(?xx)[a - \\d]") == 12);
+
 MATCHES("(?<n>a)\\k{ n }\\g{ 1 }", "aaa"sv);

@@ -483,6 +483,7 @@ std::cout << time.get<3>().to_optional_number().value_or(-1) << "\n";           
 | | `(?n)` | `(...)` is like `(?:...)`. Only groups with a name count |
 | | `(?U)` | `a+` takes few, and `a+?` many |
 | | `(?x)` | space and line ends in the pattern mean nothing, and `#` begins a comment. `\ ` and `[ ]` are a space |
+| | `(?xx)` | the same, and blanks in sets mean nothing, either |
 | | `(?^)` | puts off `i`, `m`, `s`, `n` and `x` |
 
 An option in the pattern counts from there to the end of its group. `(?im-s)` puts two on and one off, and in
@@ -552,7 +553,7 @@ notre reads the syntax of Perl and PCRE2. What it can't read is an error, never 
 
 | Other things | |
 |---|---|
-| `(?i)` `(?m)` `(?s)` `(?n)` `(?U)` `(?x)` `(?-i)` `(?im-s)` `(?^)` | options |
+| `(?i)` `(?m)` `(?s)` `(?n)` `(?U)` `(?x)` `(?xx)` `(?-i)` `(?im-s)` `(?^)` | options |
 | `(?i:...)` `(?s-i:...)` | options for this group only |
 | `(?#...)` | a comment |
 | `(?C1)` `(?C'name')` | a callout |
@@ -865,7 +866,6 @@ In multiline mode both are off, and `MULTILINE` is on. A line ends with `\n`, an
 
 **What notre doesn't read yet:**
 
-- sets behind `(?xx)`, where blanks in them would mean nothing, either
 - `[[:<:]]` and `[[:>:]]`
 - everything that begins with `(*`: verbs such as `(*SKIP)`, and long names such as `(*positive_lookahead:...)`
 - sets that are calculated from others, `(?[...])`

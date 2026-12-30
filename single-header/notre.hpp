@@ -1637,7 +1637,7 @@ enum reader_mode : unsigned short {
   plain_groups = 0x100, ///< (...) has no number, as if it were (?:...)
   takes_few = 0x200,    ///< a+ is lazy, and a+? isn't
   spaced = 0x400,       ///< white space stands for nothing, and # for a comment
-  spaced_sets = 0x800,  ///< a set may have blanks that stand for nothing, too
+  spaced_sets = 0x800,  ///< blanks in sets stand for nothing, too
 };
 
 /// An option: what it switches on, and what that switches off. Behind a - it is
@@ -1658,7 +1658,7 @@ inline constexpr mode_word mode_words[]{
     {"n", plain_groups, 0},
     {"U", takes_few, 0},
     {"xx", spaced | spaced_sets, 0},
-    {"x", spaced, 0},
+    {"x", spaced, spaced_sets},
     {"aD", 0, 0},
     {"aP", 0, 0},
     {"aS", 0, 0},
@@ -1812,12 +1812,14 @@ struct builder : parts {
     add(part::one_of, add_set(count.items - 1, negative, true));
   }
 
-  /// Switches an option on or off for what comes next.
+  /// Switches an option on or off for what comes next. The options of mode_bit
+  /// have a bit for being off, too, and the next parts have to know about them.
   constexpr void switch_mode(const mode_word &one, bool on) {
+    const unsigned for_parts = 0xFF;
     const unsigned both = one.on | one.off;
-    const unsigned chosen = on ? one.on : one.off;
+    const unsigned chosen = on ? one.on : one.off & for_parts;
     mode = static_cast<unsigned short>((mode & ~both) | chosen);
-    if (one.off != 0) { // The parts that come next have to know it, too.
+    if ((both & for_parts) != 0) {
       add_fixed(part::mode, on ? one.word[0] : -one.word[0], none);
     }
   }
@@ -3669,10 +3671,12 @@ protected:
       }
     }
     bool on = true;
+    unsigned chosen = 0;
     while (!in.ended() && in.peek() != U')' && in.peek() != U':') {
       if (on && !starts_anew && in.take(U'-')) {
         on = false;
-      } else if (!read_option(on)) {
+        chosen = 0;
+      } else if (!read_option(on, chosen)) {
         in.fail("there is no such group or option");
         return;
       }
@@ -3683,17 +3687,22 @@ protected:
     }
   }
 
-  /// Reads an option. To CTRE, (?c) is what (?-i) is to PCRE2.
-  constexpr bool read_option(bool on) {
+  /// Reads an option. To CTRE, (?c) is what (?-i) is to PCRE2. One that these
+  /// options have chosen already changes nothing, such as the last x of (?xxx).
+  constexpr bool read_option(bool on, unsigned &chosen) {
     if (on && in.take(U'c')) {
       out.switch_mode('i', false);
       return true;
     }
     for (const mode_word &one : mode_words) {
-      if (in.take_word(one.word)) {
-        out.switch_mode(one, on);
-        return true;
+      if (!in.take_word(one.word)) {
+        continue;
       }
+      if ((chosen & one.on) != one.on) {
+        out.switch_mode(one, on);
+      }
+      chosen |= one.on;
+      return true;
     }
     return false;
   }
@@ -4017,9 +4026,12 @@ constexpr set_item read_posix_class(cursor &in) {
 }
 
 /// Goes behind every \Q and \E in a set. Characters between the two are quoted:
-/// they only stand for themselves.
-constexpr void skip_quotes(cursor &in, bool &quoted) {
-  while (in.take_word("\\E") || (!quoted && in.take_word("\\Q"))) {
+/// they only stand for themselves. With (?xx), goes behind other blanks, too.
+constexpr void skip_nothing(cursor &in, const builder &out, bool &quoted) {
+  const bool spaced = (out.mode & spaced_sets) != 0;
+  while (in.take_word("\\E") ||
+         (!quoted && (in.take_word("\\Q") ||
+                      (spaced && (in.take(U' ') || in.take(U'\t')))))) {
     quoted = in.text[in.at - 1] == U'Q';
   }
 }
@@ -4071,14 +4083,14 @@ constexpr bool ends_at_once(const cursor &in) {
 }
 
 /// Reads an item, or two characters with a hyphen between them.
-constexpr set_item read_set_range(cursor &in, parts &out, bool &quoted) {
+constexpr set_item read_set_range(cursor &in, builder &out, bool &quoted) {
   set_item item = read_set_item(in, out, quoted);
-  skip_quotes(in, quoted);
+  skip_nothing(in, out, quoted);
   const int hyphen = in.at;
   if (quoted || !in.take(U'-')) {
     return item;
   }
-  skip_quotes(in, quoted);
+  skip_nothing(in, out, quoted);
   if (in.ended() || (!quoted && in.peek() == U']')) {
     in.at = hyphen;
     return item;
@@ -4095,15 +4107,15 @@ constexpr set_item read_set_range(cursor &in, parts &out, bool &quoted) {
 }
 
 /// Reads a set and gives its number. The bracket that opens it has been read.
-constexpr int read_set(cursor &in, parts &out) {
+constexpr int read_set(cursor &in, builder &out) {
   const int first = out.count.items;
   if (has_posix_end(in)) {
     in.object("a class such as [:digit:] can only be in a set", 1);
   }
   bool quoted = false;
-  skip_quotes(in, quoted);
+  skip_nothing(in, out, quoted);
   const bool negative = !quoted && in.take(U'^');
-  skip_quotes(in, quoted);
+  skip_nothing(in, out, quoted);
   if (!quoted && ends_at_once(in)) {
     const char *const why = "this set has no ]";
     negative ? in.object(why) : in.fail(why);
@@ -4112,7 +4124,7 @@ constexpr int read_set(cursor &in, parts &out) {
   }
   do {
     out.add_item(read_set_range(in, out, quoted));
-    skip_quotes(in, quoted);
+    skip_nothing(in, out, quoted);
   } while (!in.ended() && (quoted || in.peek() != U']'));
   in.need(U']', "the ] of a set is missing");
   return out.add_set(first, negative, false);
@@ -4210,9 +4222,6 @@ private:
       read_bar();
       return;
     case U'[':
-      if ((out.mode & spaced_sets) != 0) {
-        in.fail("notre can't read a set behind (?xx) yet", 1);
-      }
       out.add(part::one_of, read_set(in, out));
       return;
     case U'\\':

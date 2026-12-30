@@ -34,7 +34,7 @@ enum reader_mode : unsigned short {
   plain_groups = 0x100, ///< (...) has no number, as if it were (?:...)
   takes_few = 0x200,    ///< a+ is lazy, and a+? isn't
   spaced = 0x400,       ///< white space stands for nothing, and # for a comment
-  spaced_sets = 0x800,  ///< a set may have blanks that stand for nothing, too
+  spaced_sets = 0x800,  ///< blanks in sets stand for nothing, too
 };
 
 /// An option: what it switches on, and what that switches off. Behind a - it is
@@ -55,7 +55,7 @@ inline constexpr mode_word mode_words[]{
     {"n", plain_groups, 0},
     {"U", takes_few, 0},
     {"xx", spaced | spaced_sets, 0},
-    {"x", spaced, 0},
+    {"x", spaced, spaced_sets},
     {"aD", 0, 0},
     {"aP", 0, 0},
     {"aS", 0, 0},
@@ -209,12 +209,14 @@ struct builder : parts {
     add(part::one_of, add_set(count.items - 1, negative, true));
   }
 
-  /// Switches an option on or off for what comes next.
+  /// Switches an option on or off for what comes next. The options of mode_bit
+  /// have a bit for being off, too, and the next parts have to know about them.
   constexpr void switch_mode(const mode_word &one, bool on) {
+    const unsigned for_parts = 0xFF;
     const unsigned both = one.on | one.off;
-    const unsigned chosen = on ? one.on : one.off;
+    const unsigned chosen = on ? one.on : one.off & for_parts;
     mode = static_cast<unsigned short>((mode & ~both) | chosen);
-    if (one.off != 0) { // The parts that come next have to know it, too.
+    if ((both & for_parts) != 0) {
       add_fixed(part::mode, on ? one.word[0] : -one.word[0], none);
     }
   }

@@ -93,9 +93,6 @@ private:
       read_bar();
       return;
     case U'[':
-      if ((out.mode & spaced_sets) != 0) {
-        in.fail("notre can't read a set behind (?xx) yet", 1);
-      }
       out.add(part::one_of, read_set(in, out));
       return;
     case U'\\':
