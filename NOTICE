@@ -28,11 +28,11 @@ otherwise.
 
 Unicode
 -------
-include/unicode-db/unicode_data.hpp is made from the data files of Unicode,
-copyright (c) 1991-2026 Unicode, Inc., under the UNICODE LICENSE V3, which is
-in that file. The interface of the tables is that of ext-unicode-db by
-Corentin Jabot (https://github.com/cor3ntin/ext-unicode-db, Apache License
-2.0 with LLVM Exceptions), which CTRE brings with it.
+unicode_data.hpp and letter_cases.hpp in include/unicode-db/ are made from the
+data files of Unicode, copyright (c) 1991-2026 Unicode, Inc., under the UNICODE
+LICENSE V3, which is in both. The interface of the tables for \p{...} is that
+of ext-unicode-db by Corentin Jabot (Apache License 2.0 with LLVM Exceptions,
+https://github.com/cor3ntin/ext-unicode-db), which CTRE brings with it.
 
 Upstream project
 -----------------

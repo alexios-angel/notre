@@ -27,7 +27,7 @@ repos:
         name: tables of Unicode as their program makes them
         entry: tools/unicode_data.py
         language: system
-        files: unicode_data
+        files: unicode_data|letter_cases
         pass_filenames: false
       - id: single-header
         name: single headers up to date

@@ -1,8 +1,9 @@
 #!/usr/bin/env -S uv run --no-project
-"""Writes include/unicode-db/unicode_data.hpp, the tables behind \\p{...}, from the files that Unicode publishes.
+"""Writes the tables in include/unicode-db/ from the files that Unicode publishes: unicode_data.hpp for \\p{...}, and
+letter_cases.hpp for upper and lower case.
 
 Take the version that the newest PCRE2 has, so that both give the same answers. Without a version it downloads
-nothing, and only checks that nobody has changed the header by hand, or this program without running it again."""
+nothing, and only checks that nobody has changed a header by hand, or this program without running it again."""
 
 import argparse
 import hashlib
@@ -18,7 +19,7 @@ from itertools import chain
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-HEADER = ROOT / "include/unicode-db/unicode_data.hpp"
+HEADERS = ROOT / "include/unicode-db"
 CHARACTERS = 0x110000
 
 LICENSE = """\
@@ -361,6 +362,38 @@ def header(data: Unicode, version: str) -> str:
     return "\n".join(parts) + "\n"
 
 
+def same_letters(data: Unicode) -> Iterator[list[int]]:
+    """The letters that are the same but for their case. Those of ASCII are left out."""
+    same: dict[int, set[int]] = {}
+    for where, (status, folded, *_) in data.ranges("CaseFolding.txt"):
+        if status in "CS":
+            same.setdefault(int(folded, 16), {int(folded, 16)}).update(where)
+    for letters in same.values():
+        yield sorted(letters - set(range(128)))
+
+
+def letter_cases(data: Unicode, version: str) -> str:
+    """The header with the way from each letter to the next one that is the same but for its case."""
+    steps = [0] * CHARACTERS
+    for ring in same_letters(data):
+        for letter, following in zip(ring, ring[1:] + ring[:1], strict=True):
+            steps[letter] = following - letter
+    kinds = sorted(set(steps), key=lambda step: (abs(step), step))
+    parts = [
+        "#ifndef NOTRE_LETTER_CASES_HPP\n#define NOTRE_LETTER_CASES_HPP\n",
+        '#include "unicode_tables.hpp"\n',
+        f"// Upper and lower case beyond ASCII, as in Unicode {version}.\n",
+        "namespace uni::detail {\n",
+        "/// How far it is from a letter to the next one that is the same but for its\n/// case, and from the last of them back to the first.",
+        "inline constexpr int case_steps[]{",
+        *(f"    {', '.join(map(str, kinds[i : i + 10]))}," for i in range(0, len(kinds), 10)),
+        "};\n",
+        number_table("case_kinds", [kinds.index(step) for step in steps]),
+        "} // namespace uni::detail\n\n#endif",
+    ]
+    return "\n".join(parts) + "\n"
+
+
 def signed(text: str) -> str:
     """Puts in front of the header what --check wants to see."""
     program = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
@@ -373,13 +406,16 @@ def main() -> None:
     parser.add_argument("version", nargs="?", help="such as 17.0.0")
     parser.add_argument("--zip", type=Path, help="a copy of UCD.zip, instead of a download")
     args = parser.parse_args()
+    makers = {"unicode_data.hpp": header, "letter_cases.hpp": letter_cases}
     if args.version:
         url = f"https://www.unicode.org/Public/{args.version}/ucd/UCD.zip"
-        archive = args.zip.read_bytes() if args.zip else urllib.request.urlopen(url).read()
-        HEADER.write_text(signed(header(Unicode(archive), args.version)), encoding="utf-8")
-    text = HEADER.read_text(encoding="utf-8")
-    if signed(text.partition("*/\n")[2]) != text:
-        sys.exit(f"{HEADER.name} is out of date: run tools/unicode_data.py with the version of Unicode")
+        data = Unicode(args.zip.read_bytes() if args.zip else urllib.request.urlopen(url).read())
+        for name, make in makers.items():
+            (HEADERS / name).write_text(signed(make(data, args.version)), encoding="utf-8")
+    for name in makers:
+        text = (HEADERS / name).read_text(encoding="utf-8")
+        if signed(text.partition("*/\n")[2]) != text:
+            sys.exit(f"{name} is out of date: run tools/unicode_data.py with the version of Unicode")
 
 
 if __name__ == "__main__":

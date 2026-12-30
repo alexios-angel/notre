@@ -1,4 +1,4 @@
 # Settings of kernel-style-hooks, which .pre-commit-config.yaml runs on each commit.
 
 # What others wrote or a program makes is not ours to format.
-exclude = ["include/unicode-db/unicode_data.hpp", "single-header/*", "tests/ctre/*"]
+exclude = ["include/unicode-db/letter_cases.hpp", "include/unicode-db/unicode_data.hpp", "single-header/*", "tests/ctre/*"]
