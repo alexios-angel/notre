@@ -1974,32 +1974,13 @@ private:
 #ifndef NOTRE_BUILDER_HPP
 #define NOTRE_BUILDER_HPP
 
+#ifndef NOTRE_MODE_WORDS_HPP
+#define NOTRE_MODE_WORDS_HPP
 
-#ifndef NOTRE_IN_A_MODULE
-#include <climits>
-#endif
 
-// Puts the parts of a pattern together. The parts come from left to right,
-// and groups begin and end around them. A stack of open groups takes the
-// place of recursion, so no pattern can nest too deeply.
+// The options that a pattern can switch on and off, as in (?i) and (?i:...).
 
 namespace notre::detail {
-
-/// Some parts in a row: the numbers of the first and the last one.
-struct row {
-  int first;
-  int last;
-};
-
-inline constexpr row empty_row{none, none};
-
-constexpr bool is_same_name(const char32_t *one, const char32_t *other) {
-  while (*one == *other && *one != U'\0') {
-    ++one;
-    ++other;
-  }
-  return *one == *other;
-}
 
 /// What options change beyond the bits of mode_bit. No part has to know it.
 enum reader_mode : unsigned short {
@@ -2037,6 +2018,36 @@ inline constexpr mode_word mode_words[]{
     {"r", 0, 0},
     {"J", 0, 0},
 };
+
+} // namespace notre::detail
+
+#endif
+
+#ifndef NOTRE_IN_A_MODULE
+#include <climits>
+#endif
+
+// Puts the parts of a pattern together. The parts come from left to right,
+// and groups begin and end around them. A stack of open groups takes the
+// place of recursion, so no pattern can nest too deeply.
+
+namespace notre::detail {
+
+/// Some parts in a row: the numbers of the first and the last one.
+struct row {
+  int first;
+  int last;
+};
+
+inline constexpr row empty_row{none, none};
+
+constexpr bool is_same_name(const char32_t *one, const char32_t *other) {
+  while (*one == *other && *one != U'\0') {
+    ++one;
+    ++other;
+  }
+  return *one == *other;
+}
 
 /// A part that names a group, which may come later.
 struct reference {
