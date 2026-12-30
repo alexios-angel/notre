@@ -1,5 +1,6 @@
 #include <notre.hpp>
 
+#include <array>
 #include <iterator>
 #include <list>
 #include <optional>
@@ -8,6 +9,7 @@
 #include <string_view>
 #include <tuple>
 #include <type_traits>
+#include <vector>
 
 #include "check.hpp"
 
@@ -232,7 +234,7 @@ constexpr bool counts_units(std::u8string_view text) {
   const notre::utf8_range range(text);
   const auto match = notre::search<U"\u010D+">(range.begin(), range.end());
   return match.size() == 2 && match.unit_size() == 4 &&
-         match.to_view() == u8"\u010D\u010D";
+         match.to_view() == u8"\u010D\u010D" && notre::match<"..">(match);
 }
 
 CHECK(counts_units(u8"a\u010D\u010Db"));
@@ -251,4 +253,22 @@ static bool copies_units() {
 }
 
 CHECK_RUNNING(copies_units());
+
+// Whatever has UTF-8 in one piece is read as such, and a match in it, too.
+template <typename Text> constexpr bool has_one_letter(const Text &text) {
+  int matches = 0;
+  for (const auto match : notre::search_all<".">(text)) {
+    matches += match.unit_size() == 2 ? 1 : 0;
+  }
+  const auto match = notre::match<"(.)">(text);
+  return matches == 1 && match && notre::match<".">(match) &&
+         notre::match<".">(match.template get<1>());
+}
+
+constexpr std::array<char8_t, 2> letter{0xC4, 0x8D};
+CHECK(has_one_letter(letter));
+CHECK(has_one_letter(std::u8string_view(letter.data(), letter.size())));
+CHECK_RUNNING(has_one_letter(std::u8string(letter.begin(), letter.end())));
+CHECK_RUNNING(has_one_letter(std::vector<char8_t>(letter.begin(),
+                                                  letter.end())));
 #endif

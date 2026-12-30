@@ -11624,6 +11624,20 @@ inline constexpr bool has_begin_and_end<
     T, std::void_t<decltype(std::declval<const T &>().begin()),
                    decltype(std::declval<const T &>().end())>> = true;
 
+#ifdef NOTRE_ENABLE_UTF8_RANGE
+/// Whether a range has UTF-8 in one piece of memory, as a std::u8string does.
+/// Iterators that give whole characters have read it already.
+template <typename Range, typename = void>
+inline constexpr bool has_utf8 = false;
+template <typename Range>
+inline constexpr bool has_utf8<Range,
+                               std::void_t<decltype(std::u8string_view(
+                                   std::data(std::declval<Range &>()),
+                                   std::size(std::declval<Range &>())))>> =
+    std::is_same_v<std::decay_t<decltype(*std::begin(std::declval<Range &>()))>,
+                   char8_t>;
+#endif
+
 /// The iterator of a result: the one that was asked for, or that of the
 /// subject.
 template <typename Asked, typename It>
@@ -11737,7 +11751,15 @@ struct regular_expression {
             typename = std::enable_if_t<
                 detail::has_begin_and_end<std::remove_reference_t<Range>>>>
   static constexpr NOTRE_FORCE_INLINE auto exec(Range &&range) noexcept {
+#ifdef NOTRE_ENABLE_UTF8_RANGE
+    if constexpr (detail::has_utf8<Range>) {
+      return exec(std::u8string_view(std::data(range), std::size(range)));
+    } else {
+      return exec(std::begin(range), std::end(range));
+    }
+#else
     return exec(std::begin(range), std::end(range));
+#endif
   }
 
   /// The same as exec().
