@@ -42,6 +42,15 @@ struct next_set {
            (others != share::nothing && other.others != share::nothing);
   }
 
+  /// Whether both surely have the same characters.
+  constexpr bool equals(const next_set &other) const {
+    bool same = others == other.others && others != share::some;
+    for (int i = 0; i < 4; ++i) {
+      same = same && bytes.words[i] == other.bytes.words[i];
+    }
+    return same;
+  }
+
   /// Adds the other case of every letter.
   constexpr void fold() {
     constexpr std::uint64_t upper = 0x07FFFFFE;

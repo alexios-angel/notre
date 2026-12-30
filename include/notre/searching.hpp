@@ -40,29 +40,68 @@ struct start_finder {
     return found;
   }
 
-  /// The part that a pattern can repeat without limit where a match begins.
-  /// When the rest of the pattern isn't right behind these characters, then
-  /// it is no use to begin at a later one of them.
+  /// The part that a pattern can repeat without limit where a match begins, or
+  /// behind something optional that begins with other characters. When the
+  /// rest of the pattern isn't right behind these characters, then it is no
+  /// use to begin at a later one of them.
   constexpr int leading_run() const {
-    int i = code.nodes[code.count.nodes - 1].first;
-    while (i >= 0 && (code.nodes[i].kind == part::mode ||
-                      code.nodes[i].kind == part::group)) {
-      i = code.nodes[i].kind == part::mode ? code.nodes[i].next
-                                           : code.nodes[i].first;
-    }
-    for (int k = 0; k < code.count.nodes; ++k) {
-      i = code.nodes[k].kind == part::again ? none : i;
-    }
-    if (i < 0 || code.nodes[i].kind != part::loop || code.nodes[i].b != none) {
-      return none;
-    }
-    const int inside = code.nodes[i].first;
-    return inside >= 0 && plans[inside].is_single && code.nodes[inside].next < 0
-               ? inside
-               : none;
+    return code.count.has(part::again)
+               ? none
+               : find_run(code.nodes[code.count.nodes - 1].first);
   }
 
 private:
+  constexpr int find_run(int first) const {
+    int i = first;
+    next_set before{};
+    for (; is_optional(i) && !is_run(i); i = code.nodes[i].next) {
+      before.add(plans[i].begins);
+    }
+    const int run = i < 0 ? none : find_run_in(i);
+    return run != none && before.meets(plans[run].begins) ? none : run;
+  }
+
+  constexpr bool is_optional(int i) const {
+    return i >= 0 &&
+           (code.nodes[i].kind == part::mode ||
+            (code.nodes[i].kind == part::loop && code.nodes[i].a == 0));
+  }
+
+  constexpr bool is_run(int i) const {
+    return code.nodes[i].b == none &&
+           is_over_single(code.nodes[i], code.nodes, plans);
+  }
+
+  constexpr int find_run_in(int i) const {
+    const node &me = code.nodes[i];
+    if (me.kind == part::group) {
+      return find_run(me.first);
+    }
+    if (me.kind == part::either) {
+      return find_run_of_each(me.first);
+    }
+    return is_run(i) ? me.first : none;
+  }
+
+  /// The run with which all branches begin. One that matches only where the
+  /// subject begins never matches at a later character.
+  constexpr int find_run_of_each(int branch) const {
+    int found = none;
+    for (; branch >= 0; branch = code.nodes[branch].next) {
+      const int first = code.nodes[branch].first;
+      if (is_at_begin(first)) {
+        continue;
+      }
+      const int run = find_run(first);
+      if (run == none ||
+          (found != none && !plans[run].begins.equals(plans[found].begins))) {
+        return none;
+      }
+      found = run;
+    }
+    return found;
+  }
+
   constexpr bool is_each_at_begin(int branch) const {
     bool all = true;
     for (; branch >= 0; branch = code.nodes[branch].next) {
@@ -128,9 +167,22 @@ private:
       if (start == simple.text.end) {
         return false;
       }
-      ++start;
+      go_on(start);
     }
     return true;
+  }
+
+  /// Goes from a character where no match begins to the next one where that is
+  /// possible.
+  NOTRE_PART void go_on(iterator &start) const {
+    if constexpr (run != none) {
+      using test = typename parts::template test_of<run>;
+      if (simple.template is_next<test>(start)) {
+        simple.template take<test, 1, none>(start);
+        return;
+      }
+    }
+    ++start;
   }
 
   NOTRE_PART bool search_from_needles(spot &at, iterator &start) const {
@@ -203,13 +255,7 @@ private:
       if (matches(at, start, known)) {
         return true;
       }
-      if constexpr (run != none) {
-        simple.template take<typename parts::template test_of<run>, 0, none>(
-            start);
-      }
-      if (start != simple.text.end) {
-        ++start;
-      }
+      go_on(start);
     }
     return false;
   }

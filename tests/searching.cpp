@@ -166,6 +166,22 @@ TEST(Searching, NothingToLookFor) {
   EXPECT_TRUE(is_like_machine<"\\w+">("ab "));
   EXPECT_TRUE(is_like_machine<"[ab]+c*">("abcd"));
   EXPECT_TRUE(is_like_machine<"(?m)^ab">("ab\n"));
+  EXPECT_TRUE(is_like_machine<"[ab]+$">("abc"));
+  EXPECT_TRUE(is_like_machine<"c?(?:cc|dc)*?[ab]+$">("abcd"));
+  EXPECT_TRUE(is_like_machine<"(?:ac)?[ab]+$">("abc"));
+  EXPECT_TRUE(is_like_machine<"[ab]{3,}\\b">("abc "));
+  EXPECT_TRUE(is_like_machine<"^[ab]+|([ab]+?)$">("abc"));
+  EXPECT_TRUE(is_like_machine<"(?m)^[a\\s]+b|[a\\s]+$">("aab\n"));
+  EXPECT_TRUE(is_like_machine<"(?:[ab]+|\\Gc|[ab]*b)(?<=ab|c)\\b">("abc "));
+}
+
+// Where the pattern has failed behind a run of spaces, it isn't tried at each
+// of them. That would take minutes here.
+TEST(Searching, LongRunWithoutMatch) {
+  const std::string spaces(2000000, ' ');
+  const std::string text = 'x' + spaces + "x ";
+  EXPECT_FALSE(notre::search<",?\\s+$">(spaces + 'x'));
+  EXPECT_EQ(first_match<"^\\s+|\\s+$">(text), " ");
 }
 
 TEST(Searching, OnlyWhereTheTextBegins) {

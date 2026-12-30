@@ -114,6 +114,20 @@ CHECK(!begins_with_run(U"[a-z]{2,8}x"));
 CHECK(!begins_with_run(U"(?:ab)+c"));
 CHECK(!begins_with_run(U"(\\w+)=\\1"));
 CHECK(!begins_with_run(U"a"));
+CHECK(!begins_with_run(U""));
+CHECK(begins_with_run(U"x?(?:,;)*(\\s+)$"));
+CHECK(!begins_with_run(U"(?: x)?\\s+$"));
+CHECK(!begins_with_run(U"x\\s+$"));
+CHECK(!begins_with_run(U"(?<=\\s)\\s+$"));
+CHECK(!begins_with_run(U"(?:(?<=\\s))+\\s+$"));
+CHECK(!begins_with_run(U"x?"));
+CHECK(begins_with_run(U"^\\s+|\\s+$"));
+CHECK(!begins_with_run(U"(?:[0-9]+a|x|\\Gy|\\d*b)c"));
+CHECK(begins_with_run(U"(?:[0-9]+a|\\Gy|\\d*b)c"));
+CHECK(!begins_with_run(U"(?m)^\\s+|\\s+$"));
+CHECK(!begins_with_run(U"\\d+a|\\w+b"));
+CHECK(!begins_with_run(U"[\\x00-\\xFF]+a|[\\s\\S]+b"));
+CHECK(!begins_with_run(U"[\\x{100}b]+a|[\\x{101}b]+c"));
 
 /// Whether a pattern has a part of this kind.
 template <std::size_t N>

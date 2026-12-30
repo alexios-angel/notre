@@ -827,7 +827,7 @@ It can't always do that, and there is no limit of steps as in PCRE2. So take car
 | Pattern | Text | Takes | Better |
 |---|---|---|---|
 | `\((?:[^()]+\|(?R))*\)`: a loop with a call, a back-reference or a condition in it, and another loop inside | `(aaa...a()`, 25 characters | 1 s, and with each character twice as long | `\((?:[^()]++\|(?R))*\)`, which gives nothing back: 6 ms for a million characters |
-| `\s+$`: a `search` for a loop, and then something that is rarely there | 100,000 spaces and an x | 2.2 s, and four times as long for twice the text | `(?<!\s)\s+$`, which begins only where the spaces begin: 0.1 ms |
+| `(?:\r?\n)+$`: a `search` for a loop that repeats more than one character, and then something that is rarely there | 50,000 line ends and an x | 5.6 s, and four times as long for twice the text | `(?<![\r\n])(?:\r?\n)+$`, which begins only where the line ends begin: 0.2 ms |
 | `(a\|aa)+b`: a loop that the interpreter has to remember | a million a's | 0.5 s, and 400 MB of memory | `a+b` |
 
 If there is no memory left, the program ends. The simplest protection is a limit for the length of such texts.
