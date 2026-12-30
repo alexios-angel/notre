@@ -11229,7 +11229,7 @@ NOTRE_FORCE_INLINE void copy_ends(unsigned char *to, const unsigned char *from,
 }
 
 /// Copies 1 to 31 bytes. A call of memcpy would take longer than the search.
-NOTRE_NEVER_INLINE NOTRE_PER_PROCESSOR inline void
+NOTRE_PART NOTRE_PER_PROCESSOR void
 copy_few(unsigned char *to, const unsigned char *from, std::ptrdiff_t size) {
   if (size >= 16) {
     copy_ends<16>(to, from, size);
