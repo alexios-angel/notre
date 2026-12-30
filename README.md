@@ -549,7 +549,8 @@ notre reads the syntax of Perl and PCRE2. What it can't read is an error, never 
 
 ### Unicode
 
-A `char8_t` text is read as UTF-8, character by character. For `\p{...}` take `notre-unicode.hpp` instead of `notre.hpp`:
+A `char8_t` text is read as UTF-8, character by character. For `\p{...}` take `notre-unicode.hpp` instead of `notre.hpp`.
+If you forget it, the compiler reminds you.
 
 ```c++
 std::cout << bool(notre::match<".{6}">("Zürich")) << "\n";   // 0

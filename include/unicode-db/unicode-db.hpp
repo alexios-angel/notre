@@ -15,6 +15,8 @@
 namespace uni {
 namespace detail {
 
+struct tables {};
+
 template <typename Enum> constexpr int number_of(Enum value) {
   return static_cast<int>(value);
 }

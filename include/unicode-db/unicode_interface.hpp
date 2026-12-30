@@ -21,6 +21,9 @@ constexpr version cp_age(char32_t c);
 
 namespace detail {
 
+/// This type is complete where the tables are.
+struct tables;
+
 /// Everything that a character is or isn't.
 enum class binary_prop;
 

@@ -1416,6 +1416,9 @@ constexpr version cp_age(char32_t c);
 
 namespace detail {
 
+/// This type is complete where the tables are.
+struct tables;
+
 /// Everything that a character is or isn't.
 enum class binary_prop;
 
@@ -1520,6 +1523,21 @@ template <uni::block Block> struct binary_property<uni::block, Block> {
 };
 
 namespace detail {
+
+template <typename T, typename = void>
+inline constexpr bool is_complete = false;
+template <typename T>
+inline constexpr bool is_complete<T, std::void_t<decltype(sizeof(T))>> = true;
+
+/// Whether the tables of Unicode are there. If they aren't, the pattern P gives
+/// an error that says how to get them.
+template <const auto &P, typename Tables = uni::detail::tables>
+constexpr bool has_tables() {
+  static_assert(is_complete<Tables>,
+                "notre: this pattern needs the tables of Unicode. Include "
+                "notre-unicode.hpp instead of notre.hpp");
+  return is_complete<Tables>;
+}
 
 /// The text between the braces of \p{...}: a name, or a property and its value.
 template <size_t Size> struct property_text {
@@ -2499,7 +2517,7 @@ struct class_types : says<char_class::digit, digit_chars>,
                      says<char_class::xdigit, xdigit_chars> {};
 
 /// The type of a property, or reject when there is none with this name.
-template <const auto &P, int First> constexpr auto make_property_type() {
+template <const auto &P, int First> constexpr auto find_property_type() {
   constexpr int size = length_of(P.units + First);
   constexpr property_text<size> text(P.units + First);
   constexpr property_type type = text.type;
@@ -2525,6 +2543,13 @@ template <const auto &P, int First> constexpr auto make_property_type() {
                              make_binary_property<found>>{};
   } else {
     return reject{};
+  }
+}
+template <const auto &P, int First> constexpr auto make_property_type() {
+  if constexpr (has_tables<P>()) {
+    return find_property_type<P, First>();
+  } else {
+    return set<>{};
   }
 }
 

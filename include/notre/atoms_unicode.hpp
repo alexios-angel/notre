@@ -92,6 +92,21 @@ template <uni::block Block> struct binary_property<uni::block, Block> {
 
 namespace detail {
 
+template <typename T, typename = void>
+inline constexpr bool is_complete = false;
+template <typename T>
+inline constexpr bool is_complete<T, std::void_t<decltype(sizeof(T))>> = true;
+
+/// Whether the tables of Unicode are there. If they aren't, the pattern P gives
+/// an error that says how to get them.
+template <const auto &P, typename Tables = uni::detail::tables>
+constexpr bool has_tables() {
+  static_assert(is_complete<Tables>,
+                "notre: this pattern needs the tables of Unicode. Include "
+                "notre-unicode.hpp instead of notre.hpp");
+  return is_complete<Tables>;
+}
+
 /// The text between the braces of \p{...}: a name, or a property and its value.
 template <size_t Size> struct property_text {
   property_type type = property_type::binary;

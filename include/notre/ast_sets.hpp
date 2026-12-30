@@ -89,7 +89,7 @@ struct class_types : says<char_class::digit, digit_chars>,
                      says<char_class::xdigit, xdigit_chars> {};
 
 /// The type of a property, or reject when there is none with this name.
-template <const auto &P, int First> constexpr auto make_property_type() {
+template <const auto &P, int First> constexpr auto find_property_type() {
   constexpr int size = length_of(P.units + First);
   constexpr property_text<size> text(P.units + First);
   constexpr property_type type = text.type;
@@ -115,6 +115,13 @@ template <const auto &P, int First> constexpr auto make_property_type() {
                              make_binary_property<found>>{};
   } else {
     return reject{};
+  }
+}
+template <const auto &P, int First> constexpr auto make_property_type() {
+  if constexpr (has_tables<P>()) {
+    return find_property_type<P, First>();
+  } else {
+    return set<>{};
   }
 }
 
