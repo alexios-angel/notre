@@ -223,13 +223,14 @@ protected:
       }
     }
     const bool starts_anew = in.take(U'^');
-    if (starts_anew) {
-      for (const char32_t *letter = U"imsn"; *letter != U'\0'; ++letter) {
-        out.switch_mode(*letter, false);
+    for (const mode_word &one : mode_words) {
+      if (starts_anew && one.on != takes_few) {
+        out.switch_mode(one, false);
       }
     }
-    for (bool on = true; !in.ended() && in.peek() != U')'; ++in.at) {
-      if (in.peek() == U'-' && on && !starts_anew) {
+    bool on = true;
+    while (!in.ended() && in.peek() != U')') {
+      if (on && !starts_anew && in.take(U'-')) {
         on = false;
       } else if (!read_option(on)) {
         in.fail("there is no such group or option");
@@ -240,16 +241,19 @@ protected:
     out.settle(); // so that no quantifier can come
   }
 
-  /// Reads the letter of an option. To CTRE, (?c) is what (?-i) is to PCRE2.
+  /// Reads an option. To CTRE, (?c) is what (?-i) is to PCRE2.
   constexpr bool read_option(bool on) {
-    const char32_t letter = in.peek();
-    const char32_t next = in.peek(1);
-    if (letter == U'a' && (next == U'D' || next == U'P' || next == U'S' ||
-                           next == U'T' || next == U'W')) {
-      ++in.at;
+    if (on && in.take(U'c')) {
+      out.switch_mode('i', false);
+      return true;
     }
-    return letter == U'c' && on ? out.switch_mode(U'i', false)
-                                : out.switch_mode(letter, on);
+    for (const mode_word &one : mode_words) {
+      if (in.take_word(one.word)) {
+        out.switch_mode(one, on);
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Reads the rest of (?C), (?C7) or (?C'name').

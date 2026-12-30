@@ -468,7 +468,7 @@ template <typename Mode>
 constexpr void add_type(builder &out, mode_switch<Mode>) {
   constexpr int letter = find_value<Mode>(mode_types());
   constexpr bool on = letter > 0;
-  out.switch_mode(static_cast<char32_t>(on ? letter : -letter), on);
+  out.switch_mode(static_cast<char>(on ? letter : -letter), on);
 }
 
 /// What is left are the plain types, and those that match one character.

@@ -1638,25 +1638,31 @@ enum reader_mode : unsigned short {
   takes_few = 0x200,    ///< a+ is lazy, and a+? isn't
 };
 
-/// The letter of an option: what it switches on, and what that switches off.
-/// Behind a - it is the other way round.
-struct mode_letter {
-  char32_t letter;
+/// An option: what it switches on, and what that switches off. Behind a - it is
+/// the other way round.
+struct mode_word {
+  const char *word;
   unsigned short on;
   unsigned short off;
 };
 
-/// The last three change nothing here: classes such as \d know only ASCII, and
-/// so does (?i), and no two groups can have the same name.
-inline constexpr mode_letter mode_letters[]{
-    {U'i', folds, keeps_case},
-    {U'm', lines, no_lines},
-    {U's', dot_all, dot_line},
-    {U'n', plain_groups, 0},
-    {U'U', takes_few, 0},
-    {U'a', 0, 0},
-    {U'r', 0, 0},
-    {U'J', 0, 0},
+/// A longer word has to come before one that it begins with. Those from aD on
+/// change nothing here: classes such as \d know only ASCII, and so does (?i),
+/// and no two groups can have the same name.
+inline constexpr mode_word mode_words[]{
+    {"i", folds, keeps_case},
+    {"m", lines, no_lines},
+    {"s", dot_all, dot_line},
+    {"n", plain_groups, 0},
+    {"U", takes_few, 0},
+    {"aD", 0, 0},
+    {"aP", 0, 0},
+    {"aS", 0, 0},
+    {"aT", 0, 0},
+    {"aW", 0, 0},
+    {"a", 0, 0},
+    {"r", 0, 0},
+    {"J", 0, 0},
 };
 
 /// A part that names a group, which may come later.
@@ -1802,16 +1808,23 @@ struct builder : parts {
     add(part::one_of, add_set(count.items - 1, negative, true));
   }
 
-  /// Switches an option on or off for what comes next. Gives false when there
-  /// is no such letter.
-  constexpr bool switch_mode(char32_t letter, bool on) {
-    for (const mode_letter &one : mode_letters) {
-      if (one.letter == letter) {
+  /// Switches an option on or off for what comes next.
+  constexpr void switch_mode(const mode_word &one, bool on) {
+    const unsigned both = one.on | one.off;
+    const unsigned chosen = on ? one.on : one.off;
+    mode = static_cast<unsigned short>((mode & ~both) | chosen);
+    if (one.off != 0) { // The parts that come next have to know it, too.
+      add_fixed(part::mode, on ? one.word[0] : -one.word[0], none);
+    }
+  }
+
+  /// The same for the option that has only this letter.
+  constexpr void switch_mode(char letter, bool on) {
+    for (const mode_word &one : mode_words) {
+      if (one.word[0] == letter && one.word[1] == '\0') {
         switch_mode(one, on);
-        return true;
       }
     }
-    return false;
   }
 
   /// Adds a part that names a group by its number, or by a name.
@@ -1976,16 +1989,6 @@ private:
   static constexpr bool is_character(const node &one) {
     return one.kind == part::dot || one.kind == part::one_of ||
            (one.kind == part::text && one.b == 1);
-  }
-
-  constexpr void switch_mode(const mode_letter &one, bool on) {
-    const unsigned both = one.on | one.off;
-    const unsigned chosen = on ? one.on : one.off;
-    mode = static_cast<unsigned short>((mode & ~both) | chosen);
-    if (one.off != 0) { // The parts that come next have to know it, too.
-      const int letter = static_cast<int>(one.letter);
-      add_fixed(part::mode, on ? letter : -letter, none);
-    }
   }
 
   /// Finds the number of the group that a part names. (?(R1)...) asks for a
@@ -3644,13 +3647,14 @@ protected:
       }
     }
     const bool starts_anew = in.take(U'^');
-    if (starts_anew) {
-      for (const char32_t *letter = U"imsn"; *letter != U'\0'; ++letter) {
-        out.switch_mode(*letter, false);
+    for (const mode_word &one : mode_words) {
+      if (starts_anew && one.on != takes_few) {
+        out.switch_mode(one, false);
       }
     }
-    for (bool on = true; !in.ended() && in.peek() != U')'; ++in.at) {
-      if (in.peek() == U'-' && on && !starts_anew) {
+    bool on = true;
+    while (!in.ended() && in.peek() != U')') {
+      if (on && !starts_anew && in.take(U'-')) {
         on = false;
       } else if (!read_option(on)) {
         in.fail("there is no such group or option");
@@ -3661,16 +3665,19 @@ protected:
     out.settle(); // so that no quantifier can come
   }
 
-  /// Reads the letter of an option. To CTRE, (?c) is what (?-i) is to PCRE2.
+  /// Reads an option. To CTRE, (?c) is what (?-i) is to PCRE2.
   constexpr bool read_option(bool on) {
-    const char32_t letter = in.peek();
-    const char32_t next = in.peek(1);
-    if (letter == U'a' && (next == U'D' || next == U'P' || next == U'S' ||
-                           next == U'T' || next == U'W')) {
-      ++in.at;
+    if (on && in.take(U'c')) {
+      out.switch_mode('i', false);
+      return true;
     }
-    return letter == U'c' && on ? out.switch_mode(U'i', false)
-                                : out.switch_mode(letter, on);
+    for (const mode_word &one : mode_words) {
+      if (in.take_word(one.word)) {
+        out.switch_mode(one, on);
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Reads the rest of (?C), (?C7) or (?C'name').
@@ -4924,7 +4931,7 @@ template <typename Mode>
 constexpr void add_type(builder &out, mode_switch<Mode>) {
   constexpr int letter = find_value<Mode>(mode_types());
   constexpr bool on = letter > 0;
-  out.switch_mode(static_cast<char32_t>(on ? letter : -letter), on);
+  out.switch_mode(static_cast<char>(on ? letter : -letter), on);
 }
 
 /// What is left are the plain types, and those that match one character.
