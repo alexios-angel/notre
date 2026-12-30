@@ -1,6 +1,7 @@
 #ifndef NOTRE_NEEDLES_HPP
 #define NOTRE_NEEDLES_HPP
 
+#include "../ctll/fixed_string.hpp"
 #include "byte_test.hpp"
 #include "plan.hpp"
 
@@ -163,16 +164,42 @@ private:
   }
 
   /// Follows a text. One with a character that isn't a byte matches nowhere in
-  /// bytes, so it doesn't matter what is looked for. In UTF-8 it goes on up to
-  /// that character.
+  /// bytes, so it doesn't matter what is looked for.
   constexpr void follow_text(const node &me) {
-    const bool any_case = has_mode(me, mode, folds, keeps_case);
+    const unsigned char cases = cases_of(me, mode);
     for (int i = me.a; i < me.a + me.b; ++i) {
       const char32_t c = code.units[i];
-      is_open = is_open && !(in_utf8 && c > 127);
-      const unsigned char bits = any_case && other_case(c) != c ? case_bit : 0;
-      const auto byte = static_cast<unsigned char>(c | bits);
-      add(byte_range{bits, byte, byte});
+      if (in_utf8 && c > 127) {
+        add_encoded(c, cases);
+      } else {
+        const bool has_two = cases != 0 && other_case(c) != c;
+        const unsigned char bits = has_two ? case_bit : 0;
+        const auto byte = static_cast<unsigned char>(c | bits);
+        add(byte_range{bits, byte, byte});
+      }
+    }
+  }
+
+  /// Adds the units that a character beyond ASCII has in UTF-8. What comes
+  /// behind it has its place only if its other cases have as many. And U+FFFD
+  /// is also what broken units are read as.
+  constexpr void add_encoded(char32_t c, unsigned char cases) {
+    byte_set all[4]{};
+    char units[4]{};
+    const auto size = ctll::detail::encode_utf8(c, units) - units;
+    is_open = is_open && c != 0xFFFD;
+    char32_t same = c;
+    do {
+      is_open =
+          is_open && ctll::detail::encode_utf8(same, units) - units == size;
+      for (int i = 0; i < size; ++i) {
+        const auto unit = static_cast<unsigned char>(units[i]);
+        all[i].add(code_range{unit, unit});
+      }
+      same = (cases & all_cases) != 0 ? next_case(same) : c;
+    } while (same != c);
+    for (int i = 0; i < size; ++i) {
+      add(cover(all[i]), i == 0 ? 400000 : 30000);
     }
   }
 
@@ -209,9 +236,13 @@ private:
   }
 
   constexpr void add(const byte_range &range) {
+    add(range, frequency_table.chance_of(range));
+  }
+
+  constexpr void add(const byte_range &range, int chance) {
     if (is_open) {
       at[length] = range;
-      chances[length] = frequency_table.chance_of(range);
+      chances[length] = chance;
       ++length;
       is_open = length < 16;
     }

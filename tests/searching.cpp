@@ -99,6 +99,7 @@ TEST(Searching, OneNeedle) {
   EXPECT_TRUE(is_like_machine<"a\\x00">({"ab\0", 3}));
   EXPECT_TRUE(is_like_machine<"\\x00">({"ab\0", 3}));
   EXPECT_TRUE(is_like_machine<"[\\x80-\\xFF]a">("a\x80\xFF-"));
+  EXPECT_TRUE(is_like_machine<"a\\xE9">("ab\xE9\xC3\xA9"));
   EXPECT_TRUE(is_like_machine<U"[\u0100-\u0200]a|bab">("ab"));
 }
 
@@ -241,6 +242,30 @@ TEST(Searching, Utf8) {
   EXPECT_TRUE((is_like_machine<"[\\x00a]*b", char8_t>("ab\xF0\x80")));
   EXPECT_TRUE((is_like_machine<"ab.|b.a", char8_t>("ab\xC3\xA9")));
   EXPECT_TRUE((is_like_machine<"(?:ab.)+", char8_t>("ab\xC3\xA9")));
+}
+
+TEST(Searching, LettersBeyondAscii) {
+  EXPECT_TRUE((is_like_machine<"\\xE9", char8_t>("a\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"\\xE9\\xC9", char8_t>("\xC3\xA9\x89")));
+  EXPECT_TRUE((is_like_machine<"a\\xE9b", char8_t>("ab\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"[ab]+\\xE9", char8_t>("abc\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"\\xE9+a", char8_t>("a\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"\\xE9a|b\\xE9", char8_t>("ab\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"(?<!a)\\xE9", char8_t>("a\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"\\x{20AC}", char8_t>("\xE2\x82\xAC")));
+  EXPECT_TRUE((is_like_machine<"\\x{1F600}", char8_t>("\xF0\x9F\x98\x80")));
+  EXPECT_TRUE((is_like_machine<"\\x{FFFD}a", char8_t>("a\xEF\xBF\xBD")));
+}
+
+TEST(Searching, OtherCasesBeyondAscii) {
+  EXPECT_TRUE((is_like_machine<"(?i)\\xE9a", char8_t>("aA\xC3\xA9\x89")));
+  EXPECT_TRUE(
+      (is_like_machine<"(?i)\\xE9(?-i)\\xC9", char8_t>("\xC3\xA9\x89")));
+  EXPECT_TRUE((is_like_machine<"(?i)\\x{440}", char8_t>("\xD0\xD1\x80\xA0")));
+  EXPECT_TRUE(
+      (is_like_machine<"(?i)\\x{3C3}", char8_t>("\xCF\xCE\x82\x83\xA3")));
+  EXPECT_TRUE((
+      is_like_machine<"(?i)a\\xDF|\\xDFb", char8_t>("ab\xC3\x9F\xE1\xBA\x9E")));
 }
 #endif
 

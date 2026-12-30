@@ -57,12 +57,13 @@ struct needle_text {
 
 template <std::size_t N>
 constexpr needle_text needles_of(const char32_t (&what)[N],
-                                 bool in_utf8 = false) {
+                                 bool in_utf8 = false, unsigned char mode = 0) {
   const auto pattern = read<static_cast<int>(N) - 1>(what);
   const program code = pattern.view();
   part_plan plans[4 * N + 8]{};
-  planner{code, plans, 0, false}.make();
-  const needle_plan needles = needle_chooser{code, plans, 0, in_utf8}.choose();
+  planner{code, plans, mode, false}.make();
+  const needle_plan needles =
+      needle_chooser{code, plans, mode, in_utf8}.choose();
   needle_text all;
   const int loop = needles.front.loop;
   if (needles.front.size.most != 0 || loop != none) {
@@ -140,11 +141,11 @@ CHECK(needles_of(U"\\s[a-z]{0,12}j") == "1,1+0,12:j0");
 CHECK(needles_of(U"\\w+@\\w+") == "0,0+1,:@0");
 CHECK(needles_of(U"(?i)\\w+@@") == "0,0+1,:@0@1");
 
-// In UTF-8, only characters of one byte have their place.
+// In UTF-8, what comes behind a character of a set has its place only if that
+// is ASCII.
 CHECK(needles_of(U"Twain", true) == "T0w1");
 CHECK(needles_of(U"[a-z]+ing", true) == "0,0+1,:g2i0");
 CHECK(needles_of(U"w.jj", true) == "w0");
-CHECK(needles_of(U"w\xE4jj", true) == "w0");
 CHECK(needles_of(U"w[a\xA0]jj", true) == "w0");
 CHECK(needles_of(U"w[a\xE4]jj", true) == "w0");
 CHECK(needles_of(U"w[a\u0100]jj", true) == "w0");
@@ -153,6 +154,35 @@ CHECK(needles_of(U"j[^a]*|(?:q.)+", true) == "j0|q0");
 CHECK(needles_of(U".j", true) == "");
 CHECK(needles_of(U"-*[^-]*j", true) == "");
 CHECK(needles_of(U"w\xE4").text[1] == '1');
+
+// A letter beyond ASCII has two to four units there. The first one says little,
+// as all letters of an alphabet have it.
+CHECK(needles_of(U"w\xE4jj", true) == "j3");
+CHECK(needles_of(U"\u043F\u0440\u0438", true) == "\xBF"
+                                                 "1\x80"
+                                                 "3\xB8"
+                                                 "5");
+CHECK(needles_of(U"\u20AC", true) == "\x82"
+                                     "1\xAC"
+                                     "2");
+CHECK(needles_of(U"\U0001F600w", true) == "w4\x9F"
+                                          "1");
+CHECK(needles_of(U"\xE4y|xy", true) == "\xA4"
+                                       "1\xC3"
+                                       "0|y1x0");
+
+// Its other case may need no more than a test for both, or a longer row of
+// units. And U+FFFD stands for all kinds of wrong units.
+constexpr unsigned char any_case = folds | all_cases;
+CHECK(needles_of(U"\u0440\u0438", true, any_case) == "~\xA0"
+                                                     "1~\xB8"
+                                                     "3");
+CHECK(needles_of(U"\u0440", true, any_case) == "~\xA0"
+                                               "1\xD0-\xD1"
+                                               "0");
+CHECK(needles_of(U"w\u00DFj", true) == "j3");
+CHECK(needles_of(U"w\u00DFj", true, any_case) == "~w0");
+CHECK(needles_of(U"w\uFFFDj", true) == "w0");
 
 // Only a loop that can be long, and is right before them, is something special.
 CHECK(needles_of(U"\\w{3,}[+-]?@") == "3,:@0");

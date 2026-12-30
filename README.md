@@ -824,10 +824,10 @@ A search asks it only where a match can begin. So `Tom\K \w+` still gets 19 GB/s
 match can begin nearly everywhere, as with `(a|b\1)+`, these patterns get 10 to 140 MB/s, and PCRE2's JIT 150 MB/s to
 2 GB/s. Callouts and patterns with more than 300 parts are tried at every place.
 
-**UTF-8 is as fast, as long as a search can look for ASCII.** The figures above are for `char`. In a `char8_t` text notre
-finds `Twain` at 25 GB/s with clang and 32 with GCC, and `[0-9]+` at 22 and 25. Where other characters can come before the
-first rare one, it goes from character to character: `[^,]*,` at 1.5 GB/s, and `.{0,2}(Tom|Sawyer|Huckleberry|Finn)`
-at 0.1 to 0.2. So it does with words in other alphabets: `привет` at 0.3 to 0.5.
+**UTF-8 is as fast, as long as a search knows a letter to look for.** The figures above are for `char`. In a `char8_t` text
+notre finds `Twain` at 25 GB/s with clang and 32 with GCC, `[0-9]+` at 22 and 25, and `привет` at 26 and 27. Where others
+than ASCII can come before the first rare letter, as with `.` or `[а-я]`, it goes from character to character: `[^,]*,` at
+1.5 GB/s, `[а-я]+вет` at 0.2 to 0.3, and `.{0,2}(Tom|Sawyer|Huckleberry|Finn)` at 0.1 to 0.2.
 
 ### Texts from strangers
 
@@ -1047,8 +1047,9 @@ Then they are errors. Some results change, too: those where [CTRE is wrong](#wha
 
 ## Contributing
 
-`./check` does what CI does: format, single headers, all tests with sanitizers. It wants clang, CMake 3.25 or newer, Ninja
-and [uv](https://docs.astral.sh/uv/). The tests run with [GoogleTest](https://github.com/google/googletest), which CMake
+`./check` does what CI does. It looks at the format, the generated files and the code in this README, tries patterns that
+are made to keep a compiler busy, and runs all tests with sanitizers. It wants clang, CMake 3.25 or newer, Ninja and
+[uv](https://docs.astral.sh/uv/). The tests run with [GoogleTest](https://github.com/google/googletest), which CMake
 downloads. For another compiler or C++17:
 
 ```sh
