@@ -3942,10 +3942,21 @@ constexpr set_item read_posix_class(cursor &in) {
   return {};
 }
 
+/// Goes behind every \Q and \E in a set. Characters between the two are quoted:
+/// they only stand for themselves.
+constexpr void skip_quotes(cursor &in, bool &quoted) {
+  while (in.take_word("\\E") || (!quoted && in.take_word("\\Q"))) {
+    quoted = in.text[in.at - 1] == U'Q';
+  }
+}
+
 /// Reads a character or a class inside of brackets.
-constexpr set_item read_set_item(cursor &in, parts &out) {
+constexpr set_item read_set_item(cursor &in, parts &out, bool quoted) {
   char32_t c = in.peek();
   ++in.at;
+  if (quoted) {
+    return {item_kind::range, false, c, c};
+  }
   if (c == U'[' && has_posix_end(in)) {
     return read_posix_class(in);
   }
@@ -3986,19 +3997,19 @@ constexpr bool ends_at_once(const cursor &in) {
 }
 
 /// Reads an item, or two characters with a hyphen between them.
-constexpr set_item read_set_range(cursor &in, parts &out) {
-  set_item item = read_set_item(in, out);
-  skip_ends(in);
+constexpr set_item read_set_range(cursor &in, parts &out, bool &quoted) {
+  set_item item = read_set_item(in, out, quoted);
+  skip_quotes(in, quoted);
   const int hyphen = in.at;
-  if (!in.take(U'-')) {
+  if (quoted || !in.take(U'-')) {
     return item;
   }
-  skip_ends(in);
-  if (in.ended() || in.peek() == U']') {
+  skip_quotes(in, quoted);
+  if (in.ended() || (!quoted && in.peek() == U']')) {
     in.at = hyphen;
     return item;
   }
-  const set_item last = read_set_item(in, out);
+  const set_item last = read_set_item(in, out, quoted);
   if (!is_character(item) || !is_character(last)) {
     in.fail("a class can't be the end of a range");
   }
@@ -4015,19 +4026,20 @@ constexpr int read_set(cursor &in, parts &out) {
   if (has_posix_end(in)) {
     in.object("a class such as [:digit:] can only be in a set", 1);
   }
-  skip_ends(in);
-  const bool negative = in.take(U'^');
-  skip_ends(in);
-  if (ends_at_once(in)) {
+  bool quoted = false;
+  skip_quotes(in, quoted);
+  const bool negative = !quoted && in.take(U'^');
+  skip_quotes(in, quoted);
+  if (!quoted && ends_at_once(in)) {
     const char *const why = "this set has no ]";
     negative ? in.object(why) : in.fail(why);
     ++in.at;
     return out.add_set(first, negative, false); // To CTRE, [^] is all.
   }
   do {
-    out.add_item(read_set_range(in, out));
-    skip_ends(in);
-  } while (!in.ended() && in.peek() != U']');
+    out.add_item(read_set_range(in, out, quoted));
+    skip_quotes(in, quoted);
+  } while (!in.ended() && (quoted || in.peek() != U']'));
   in.need(U']', "the ] of a set is missing");
   return out.add_set(first, negative, false);
 }
@@ -4074,7 +4086,7 @@ private:
   constexpr void skip_nothing() {
     do {
       skip_ends(in);
-    } while (skip_comment());
+    } while (in.take_word("\\Q\\E") || skip_comment());
   }
 
   /// Goes behind a comment, if there is one.
@@ -4240,6 +4252,9 @@ private:
     case U'N':
       read_n();
       return;
+    case U'Q':
+      read_quotes();
+      return;
     case U'X':
       add_grapheme();
       return;
@@ -4256,6 +4271,14 @@ private:
     default:
       read_plain_escape(letter);
       return;
+    }
+  }
+
+  /// Reads the text up to \E, or to the end of the pattern. All of its
+  /// characters only stand for themselves.
+  constexpr void read_quotes() {
+    while (!in.ended() && !in.take_word("\\E")) {
+      out.add_text(in.text[in.at++]);
     }
   }
 

@@ -498,6 +498,7 @@ notre reads the syntax of Perl and PCRE2. What it can't read is an error, never 
 | `\n` `\r` `\t` `\f` `\e` `\a` `\0` | line feed, carriage return, tab, form feed, escape, bell, zero |
 | `\x41` `\x{1F600}` `\u0041` `\o{101}` `\101` `\N{U+41}` `\cA` | by number, and Ctrl-A |
 | `\d` `\w` `\s` `\h` `\v` and `\D` `\W` `\S` `\H` `\V` | digits, words, space, space in a line, line ends, and their opposites |
+| `\Q1+1=2?\E` | the text between the two as it is, although `+` and `?` mean something elsewhere |
 | `.` `\N` `\X` | any character, any but a line end, a character with its accents |
 | `[a-z_]` `[^a-z]` `[\d\-]` | sets |
 | `[[:^alpha:]_]` | sets with POSIX's names, here all but letters, and `_`. Without the `^` it is letters |
@@ -838,7 +839,7 @@ In multiline mode both are off, and `MULTILINE` is on. A line ends with `\n`, an
 **What notre doesn't read yet:**
 
 - `(?x)`, and options for one group only, such as `(?i:...)`. Write `(?:(?i)...)` for that.
-- `\Q...\E`, `\R` and `[[:<:]]`
+- `\R` and `[[:<:]]`
 - everything that begins with `(*`: verbs such as `(*SKIP)`, and long names such as `(*positive_lookahead:...)`
 - sets that are calculated from others, `(?[...])`
 - `\C`, two groups with one name after `(?J)`, callouts with other quotes than `'` and `"`, and letters beyond ASCII in the
@@ -879,8 +880,8 @@ And `a?` gives CTRE's `search_all` the same empty match for ever, where it doesn
 are errors. CTRE takes them all, and then they match nothing, or something odd.
 
 **More syntax:** calls `(?1)` and `(?R)`, conditions `(?(1)a|b)`, `(?(DEFINE)...)`, `(?|...)`, `\K`, `\G`, comments,
-callouts, `(?P<name>...)`, `(?'name'...)`, `\k<name>`, `\o{101}`, `\cA`, `{,3}`, `\X`, and characters that need no
-backslash because there is no doubt, as in `[a-]` or `a{`.
+callouts, `(?P<name>...)`, `(?'name'...)`, `\k<name>`, `\o{101}`, `\cA`, `\Q...\E`, `{,3}`, `\X`, and characters
+that need no backslash because there is no doubt, as in `[a-]` or `a{`.
 
 **More help:** messages with the place of a mistake, `valid`, `error_message`, `error_info` and `dump_ast`. And grammars of
 your own for `ctll::parser` work in C++17, too, when a rule begins with the character that comes next.

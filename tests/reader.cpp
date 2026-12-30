@@ -202,6 +202,30 @@ MATCHES("[a\\E-\\E]+", "a-"sv);
 MATCHES("[\\E]a\\E]+", "]a"sv);
 DIFFERS("[^\\E]a]", "]"sv);
 
+// between \Q and \E every character only stands for itself
+MATCHES("\\Qa.b*(c)?\\E", "a.b*(c)?"sv);
+MATCHES("\\Q\\d\\\\E", "\\d\\"sv);
+MATCHES("\\Qab\\E+", "abb"sv);
+MATCHES("x\\Q$1", "x$1"sv);
+MATCHES("a\\Q\\E{2}\\Q\\E", "aa"sv);
+DIFFERS("a+\\Q\\E+a", "aaa"sv);
+MATCHES("a+\\Q+\\Ea", "aa+a"sv);
+MATCHES("\\Q(?#\\E(?#\\Q)x", "(?#x"sv);
+CHECK(mistake_in(U"a\\Q") == notre::detail::none);
+CHECK(mistake_in(U"\\Q\\E*") == 4);
+MATCHES("[\\Qa-c]\\E]+", "-ca]"sv);
+DIFFERS("[\\Qa-c]\\E]", "b"sv);
+MATCHES("[\\Q^\\E]+", "^"sv);
+DIFFERS("[^\\Q^\\E]", "^"sv);
+DIFFERS("[\\Q\\E^\\Q\\Ea]", "a"sv);
+MATCHES("[\\Q[:digit:]\\w\\E]+", "[:tigd]\\w"sv);
+MATCHES("[\\Qab\\E-\\Qdx\\E]+", "abcdx"sv);
+MATCHES("[a\\Q-\\Ec]+", "a-c"sv);
+DIFFERS("[a\\Q-\\Ec]", "b"sv);
+MATCHES("[a-\\Q\\E]+", "a-"sv);
+CHECK(mistake_in(U"[\\Qa]") == 5);
+CHECK(mistake_in(U"[\\Qb\\E-a]") == 7);
+
 // options
 CHECK(mistake_in(U"(?)(?-)(?^)(?-i)(?^s)(?aDi)(?a-ir)(?JU-n)a") ==
       notre::detail::none);

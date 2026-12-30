@@ -43,7 +43,7 @@ private:
   constexpr void skip_nothing() {
     do {
       skip_ends(in);
-    } while (skip_comment());
+    } while (in.take_word("\\Q\\E") || skip_comment());
   }
 
   /// Goes behind a comment, if there is one.
@@ -209,6 +209,9 @@ private:
     case U'N':
       read_n();
       return;
+    case U'Q':
+      read_quotes();
+      return;
     case U'X':
       add_grapheme();
       return;
@@ -225,6 +228,14 @@ private:
     default:
       read_plain_escape(letter);
       return;
+    }
+  }
+
+  /// Reads the text up to \E, or to the end of the pattern. All of its
+  /// characters only stand for themselves.
+  constexpr void read_quotes() {
+    while (!in.ended() && !in.take_word("\\E")) {
+      out.add_text(in.text[in.at++]);
     }
   }
 
