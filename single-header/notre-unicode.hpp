@@ -8639,22 +8639,26 @@ struct next_set {
     }
   }
 
+  // These two run for every part of a pattern while compiling, and there every
+  // turn of a loop costs.
+
   constexpr void add(const next_set &more) {
-    for (int i = 0; i < 4; ++i) {
-      bytes.words[i] |= more.bytes.words[i];
-    }
+    bytes.words[0] |= more.bytes.words[0];
+    bytes.words[1] |= more.bytes.words[1];
+    bytes.words[2] |= more.bytes.words[2];
+    bytes.words[3] |= more.bytes.words[3];
     others = others > more.others ? others : more.others;
     end = end || more.end;
   }
 
   /// Whether both can have the same thing.
   constexpr bool meets(const next_set &other) const {
-    bool found = end && other.end;
-    for (int i = 0; i < 4; ++i) {
-      found = found || (bytes.words[i] & other.bytes.words[i]) != 0;
-    }
-    return found ||
-           (others != share::nothing && other.others != share::nothing);
+    return (end && other.end) ||
+           (others != share::nothing && other.others != share::nothing) ||
+           ((bytes.words[0] & other.bytes.words[0]) |
+            (bytes.words[1] & other.bytes.words[1]) |
+            (bytes.words[2] & other.bytes.words[2]) |
+            (bytes.words[3] & other.bytes.words[3])) != 0;
   }
 
   /// Whether both surely have the same characters.
@@ -9595,6 +9599,9 @@ private:
 
   /// Several ways are no trouble where only the first one counts.
   constexpr way settle(int i, way how) const {
+    if (how != way::several) {
+      return how;
+    }
     const part kind = code.nodes[i].kind;
     const part_plan &my = plans[i];
     const bool ends_at_one_place =
@@ -9602,7 +9609,7 @@ private:
     const bool keeps_first = kind == part::atomic || kind == part::look ||
                              my.is_sure || ends_at_one_place ||
                              i == code.count.nodes - 1;
-    return how == way::several && keeps_first ? way::first : how;
+    return keeps_first ? way::first : how;
   }
 };
 
@@ -9650,19 +9657,20 @@ constexpr byte_set all_others(byte_set set) {
   return set;
 }
 
+// These run very often while compiling, and there every turn of a loop costs.
+
 /// Whether a set has all bytes of another one.
 constexpr bool has_all(const byte_set &set, const byte_set &other) {
-  bool all = true;
-  for (int i = 0; i < 4; ++i) {
-    all = all && (other.words[i] & ~set.words[i]) == 0;
-  }
-  return all;
+  return ((other.words[0] & ~set.words[0]) | (other.words[1] & ~set.words[1]) |
+          (other.words[2] & ~set.words[2]) |
+          (other.words[3] & ~set.words[3])) == 0;
 }
 
 constexpr void remove(byte_set &set, const byte_set &other) {
-  for (int i = 0; i < 4; ++i) {
-    set.words[i] &= ~other.words[i];
-  }
+  set.words[0] &= ~other.words[0];
+  set.words[1] &= ~other.words[1];
+  set.words[2] &= ~other.words[2];
+  set.words[3] &= ~other.words[3];
 }
 
 // Kinds of bytes
@@ -9715,6 +9723,9 @@ struct byte_range {
 
 /// The number of the lowest bit that is set. One has to be.
 constexpr char32_t lowest_bit(std::uint64_t word) {
+#ifdef __GNUC__
+  return static_cast<char32_t>(__builtin_ctzll(word));
+#else
   char32_t bit = 0;
   for (char32_t half = 32; half > 0; half /= 2) {
     if (word << (64 - half) == 0) {
@@ -9723,12 +9734,15 @@ constexpr char32_t lowest_bit(std::uint64_t word) {
     }
   }
   return bit;
+#endif
 }
 
-/// The first byte from a place on that is in the set, or 256.
-constexpr char32_t find_byte(const byte_set &set, char32_t from) {
+/// The first byte from a place on that is in the set, or not in it, or 256.
+constexpr char32_t find_byte(const byte_set &set, char32_t from,
+                             bool is_in = true) {
+  const std::uint64_t others = is_in ? 0 : ~std::uint64_t{0};
   for (; from < 256; from = ((from / 64) + 1) * 64) {
-    const std::uint64_t rest = set.words[from / 64] >> (from % 64);
+    const std::uint64_t rest = (set.words[from / 64] ^ others) >> (from % 64);
     if (rest != 0) {
       return from + lowest_bit(rest);
     }
@@ -9736,11 +9750,10 @@ constexpr char32_t find_byte(const byte_set &set, char32_t from) {
   return 256;
 }
 
-/// Takes the first range out of a set, and with it the same range in the
-/// other case, if that is there.
-constexpr byte_range take_range(byte_set &set) {
-  const char32_t low = find_byte(set, 0);
-  const char32_t high = find_byte(all_others(set), low) - 1;
+/// Takes the range that begins with the byte low out of a set, and with it the
+/// same range in the other case, if that is there.
+constexpr byte_range take_range(byte_set &set, char32_t low) {
+  const char32_t high = find_byte(set, low, false) - 1;
   byte_set all{};
   all.add({low, high});
   remove(set, all);
@@ -9780,13 +9793,11 @@ constexpr simple_set simplify(byte_set set, bool with_kinds) {
       remove(set, kinds_table.all[kind]);
     }
   }
-  while (find_byte(set, 0) < 256 && all.count < 4) {
-    const byte_range one = take_range(set);
-    if (all.count < 3) {
-      all.ranges[all.count] = one;
-    }
-    ++all.count;
+  char32_t low = find_byte(set, 0);
+  for (; low < 256 && all.count < 3; low = find_byte(set, low)) {
+    all.ranges[all.count++] = take_range(set, low);
   }
+  all.count += low < 256 ? 1 : 0;
   return all;
 }
 
@@ -9811,10 +9822,9 @@ struct NOTRE_PER_PROCESSOR byte_test {
       in.cost() <= 1 ? all_sets : simplify(all_others(set));
 
   NOTRE_PART static constexpr bool has(char32_t c) {
-    constexpr bool is_simple = in.count < 4 || out.count < 4;
     constexpr bool is_in = in.count < 4 && in.cost() <= out.cost();
     constexpr simple_set all = is_in ? in : out;
-    if constexpr (is_simple) {
+    if constexpr (all.count < 4) {
       const auto byte = static_cast<unsigned char>(c);
       return ((all.kinds != 0 && (kinds_table.of[byte] & all.kinds) != 0) ||
               (all.count > 0 && all.ranges[0].has(byte)) ||

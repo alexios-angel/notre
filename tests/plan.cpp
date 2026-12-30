@@ -74,6 +74,13 @@ CHECK(way_of(U"(?:ab|abc)c") == way::first);
 CHECK(way_of(U"(?:ab)*abc") == way::first);
 CHECK(way_of(U"(?:ab|cd|ac)b") == way::only);
 
+// Both ways can begin with the same thing, be it a byte that isn't ASCII, some
+// other character, or the end of the text.
+CHECK(way_of(U"(?:\\x85|\\x85c)c") == way::first);
+CHECK(way_of(U"(?:\\xE9|\\xE9c)c") == way::first);
+CHECK(way_of(U"(?:\\x{101}|\\x{101}c)c") == way::first);
+CHECK(way_of(U"(?:$|($))\\1") == way::first);
+
 // Nothing can fail behind the part.
 CHECK(way_of(U"\\w+") == way::only);
 CHECK(way_of(U"x(?:ab|abc|a?)") == way::only);

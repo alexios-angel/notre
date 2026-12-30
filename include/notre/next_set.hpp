@@ -24,22 +24,26 @@ struct next_set {
     }
   }
 
+  // These two run for every part of a pattern while compiling, and there every
+  // turn of a loop costs.
+
   constexpr void add(const next_set &more) {
-    for (int i = 0; i < 4; ++i) {
-      bytes.words[i] |= more.bytes.words[i];
-    }
+    bytes.words[0] |= more.bytes.words[0];
+    bytes.words[1] |= more.bytes.words[1];
+    bytes.words[2] |= more.bytes.words[2];
+    bytes.words[3] |= more.bytes.words[3];
     others = others > more.others ? others : more.others;
     end = end || more.end;
   }
 
   /// Whether both can have the same thing.
   constexpr bool meets(const next_set &other) const {
-    bool found = end && other.end;
-    for (int i = 0; i < 4; ++i) {
-      found = found || (bytes.words[i] & other.bytes.words[i]) != 0;
-    }
-    return found ||
-           (others != share::nothing && other.others != share::nothing);
+    return (end && other.end) ||
+           (others != share::nothing && other.others != share::nothing) ||
+           ((bytes.words[0] & other.bytes.words[0]) |
+            (bytes.words[1] & other.bytes.words[1]) |
+            (bytes.words[2] & other.bytes.words[2]) |
+            (bytes.words[3] & other.bytes.words[3])) != 0;
   }
 
   /// Whether both surely have the same characters.

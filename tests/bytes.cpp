@@ -71,3 +71,7 @@ CHECK(is_simple(make({'a', 'f'}, {'A', 'F'}, {'0', '9'})));
 CHECK(is_simple(all_others(make({'"', '"'}, {'\\', '\\'}))));
 CHECK(simplify(make({'a', 'z'}, {'A', 'Z'})).cost() == 1);
 CHECK(simplify(make({'+', '+'}, {'-', '-'})).cost() == 2);
+CHECK(simplify(make({0xC0, 0xCF}, {0xE0, 0xE3})).cost() == 2);
+
+// Without the blank it isn't white space.
+CHECK(simplify(make({'\t', '\r'}, {'a', 'z'})).cost() == 2);

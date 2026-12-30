@@ -363,6 +363,9 @@ private:
 
   /// Several ways are no trouble where only the first one counts.
   constexpr way settle(int i, way how) const {
+    if (how != way::several) {
+      return how;
+    }
     const part kind = code.nodes[i].kind;
     const part_plan &my = plans[i];
     const bool ends_at_one_place =
@@ -370,7 +373,7 @@ private:
     const bool keeps_first = kind == part::atomic || kind == part::look ||
                              my.is_sure || ends_at_one_place ||
                              i == code.count.nodes - 1;
-    return how == way::several && keeps_first ? way::first : how;
+    return keeps_first ? way::first : how;
   }
 };
 
