@@ -63,6 +63,9 @@ CHECK(ends_at(1, utf8_units<'a', 0xF1, 0x80, 0x80>));
 CHECK(ends_at(
     1, utf8_units<'a', 0xD0, 'z'>)); // another character comes in between
 CHECK(ends_at(1, utf8_units<'a', 0xE1, 'z', 'z'>));
+CHECK(ends_at(1, utf8_units<'a', 0xC0, 0xAF>));       // longer than a slash is
+CHECK(ends_at(1, utf8_units<'a', 0xED, 0xA0, 0x80>)); // a half of a pair
+CHECK(ends_at(1, utf8_units<'a', 0xF4, 0x90, 0x80, 0x80>)); // too large
 CHECK(ends_at(1, utf8_units<'a', 0xE1, 0x80, 'z'>));
 CHECK(ends_at(1, utf8_units<'a', 0xF1, 0x80, 0x80, 'z'>));
 // These are only the first two units.

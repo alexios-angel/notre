@@ -631,7 +631,9 @@ std::cout << bool(notre::match<".{4}">(text)) << "\n";     // 1
   `-` make no difference in a name.
 - `\w`, `\d`, `\s` and `\b` know only ASCII, as in PCRE2 without its `UCP` option. So does case-insensitive matching:
   `(?i)é` doesn't match É yet.
-- Wrong UTF-8 in a text reads as U+FFFD. Nothing is read twice or skipped.
+- Wrong UTF-8 in a text reads as U+FFFD, one for each broken piece, as in browsers and in Python. What comes behind it is
+  read as usual, so a broken byte can't hide a word from you. And the bytes `C0 AF`, a forbidden way to write a slash,
+  aren't a slash.
 
 </details>
 
@@ -911,7 +913,7 @@ Each of them is an error that says so.
   picture behind U+0600, and when `\X+` goes back, it gives back a whole row of flags at once.
 - Letters beyond ASCII have no upper and lower case.
 - A group that calls itself at the place where it began doesn't match. PCRE2 sometimes goes on, and sometimes gives an error.
-- Wrong UTF-8 is read as U+FFFD. PCRE2 gives an error.
+- Wrong UTF-8 is read as U+FFFD, which `.` takes. PCRE2 gives an error, or with `PCRE2_MATCH_INVALID_UTF` never takes it.
 - When a new text has a group that isn't part of the match, PCRE2 gives an error, unless you ask it not to.
 - A look-behind can't have callouts.
 - `\p{Bidi_Mirrored}` has the 554 characters that Unicode gives it. PCRE2 10.50 has 126 fewer.
@@ -933,8 +935,10 @@ Each of them is an error that says so.
 | `(?ms)^B` | `a\nB` | two options at once |
 | `[^]b]` | `a]b` | a bracket that comes first is a character |
 | `.` | `std::u8string(u8"é")` | a `std::u8string` is UTF-8, as its view is |
+| `.<b>` | the byte `F0`, then `<b>`, as UTF-8 | a broken character doesn't swallow the next ones |
 
-And `a?` gives CTRE's `search_all` the same empty match for ever, where it doesn't begin with a match.
+And `a?` gives CTRE's `search_all` the same empty match for ever, where it doesn't begin with a match. The other way
+round, only CTRE takes the bytes `C0 AF` in UTF-8 for a `/`.
 
 **Fewer surprises.** `[z-a]`, `[^]`, `a{2,1}`, `a{1,0}`, `^*`, `[:^digit:]` outside of a set, and two groups with one name
 are errors. CTRE takes them all, and then they match nothing, or something odd.

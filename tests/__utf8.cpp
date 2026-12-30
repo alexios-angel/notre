@@ -1,6 +1,7 @@
 #include <notre/utf8.hpp>
 
 #include "check.hpp"
+#include <gtest/gtest.h>
 
 #ifdef NOTRE_ENABLE_UTF8_RANGE
 
@@ -27,19 +28,41 @@ SAME("Гa😀ᦉ🜇aa");
 SAME("\u07FF\u0800\uFFFF\U00010000\U0010FFFF"); // where a length begins or ends
 
 // Units with which no character begins, that don't belong to the one before
-// them, or that are missing at the end
-CHECK(same(utf8_units<0xC2, 0x80, 'z'>, U"\x80z"));
+// them, or that are missing at the end. Each piece of a character is one
+// U+FFFD, and what comes behind it isn't lost.
 CHECK(same(utf8_units<0x80, 'z'>, U"\uFFFDz"));
 CHECK(same(utf8_units<0xFF, 'z'>, U"\uFFFDz"));
-CHECK(same(utf8_units<0xC4, 0xFF, 'z'>, U"\uFFFDz"));
-CHECK(same(utf8_units<0xE1, 0xFF, 0x80, 'z'>, U"\uFFFDz"));
-CHECK(same(utf8_units<0xE1, 0x80, 0xFF, 'z'>, U"\uFFFDz"));
-CHECK(same(utf8_units<0xF1, 0xFF, 0x80, 0x80, 'z'>, U"\uFFFDz"));
-CHECK(same(utf8_units<0xF1, 0x80, 0xFF, 0x80, 'z'>, U"\uFFFDz"));
-CHECK(same(utf8_units<0xF1, 0x80, 0x80, 0xFF, 'z'>, U"\uFFFDz"));
+CHECK(same(utf8_units<0xC4, 'z'>, U"\uFFFDz"));
+CHECK(same(utf8_units<0xC4, 0xFF, 'z'>, U"\uFFFD\uFFFDz"));
+CHECK(same(utf8_units<0xE1, 'y', 'z'>, U"\uFFFDyz"));
+CHECK(same(utf8_units<0xE1, 0x80, 'z'>, U"\uFFFDz"));
+CHECK(same(utf8_units<0xE1, 0x80, 0xC3, 0xA9>, U"\uFFFD\u00E9"));
+CHECK(same(utf8_units<0xF1, 'x', 'y', 'z'>, U"\uFFFDxyz"));
+CHECK(same(utf8_units<0xF1, 0x80, 'y', 'z'>, U"\uFFFDyz"));
+CHECK(same(utf8_units<0xF1, 0x80, 0x80, 'z'>, U"\uFFFDz"));
 CHECK(same(utf8_units<'a', 0xC4>, U"a\uFFFD"));
+CHECK(same(utf8_units<'a', 0xE1>, U"a\uFFFD"));
 CHECK(same(utf8_units<'a', 0xE1, 0x80>, U"a\uFFFD"));
+CHECK(same(utf8_units<'a', 0xF1>, U"a\uFFFD"));
 CHECK(same(utf8_units<'a', 0xF1, 0x80, 0x80>, U"a\uFFFD"));
+
+// The first and the last characters with two, three and four units, and those
+// beside the halves of pairs in UTF-16. What is longer than it has to be, a
+// half of a pair, or too large is wrong from its second unit on.
+CHECK(same(utf8_units<0xC2, 0x80>, U"\x80"));
+CHECK(same(utf8_units<0xE0, 0xA0, 0x80>, U"\u0800"));
+CHECK(same(utf8_units<0xED, 0x9F, 0xBF>, U"\uD7FF"));
+CHECK(same(utf8_units<0xEE, 0x80, 0x80>, U"\uE000"));
+CHECK(same(utf8_units<0xF0, 0x90, 0x80, 0x80>, U"\U00010000"));
+CHECK(same(utf8_units<0xF4, 0x8F, 0xBF, 0xBF>, U"\U0010FFFF"));
+CHECK(same(utf8_units<0xC0, 0xAF>, U"\uFFFD\uFFFD")); // not a slash
+CHECK(same(utf8_units<0xC1, 0xBF>, U"\uFFFD\uFFFD"));
+CHECK(same(utf8_units<0xE0, 0x9F, 0xBF>, U"\uFFFD\uFFFD\uFFFD"));
+CHECK(same(utf8_units<0xED, 0xA0, 0x80>, U"\uFFFD\uFFFD\uFFFD"));
+CHECK(same(utf8_units<0xED, 0xBF, 0xBF>, U"\uFFFD\uFFFD\uFFFD"));
+CHECK(same(utf8_units<0xF0, 0x8F, 0xBF, 0xBF>, U"\uFFFD\uFFFD\uFFFD\uFFFD"));
+CHECK(same(utf8_units<0xF4, 0x90, 0x80, 0x80>, U"\uFFFD\uFFFD\uFFFD\uFFFD"));
+CHECK(same(utf8_units<0xF5, 0x80, 0x80, 0x80>, U"\uFFFD\uFFFD\uFFFD\uFFFD"));
 
 constexpr bool goes_back() {
   const notre::utf8_range text(u8"Гa😀ᦉ");
@@ -49,6 +72,46 @@ constexpr bool goes_back() {
 }
 
 CHECK(goes_back());
+
+/// Whether steps back come to all places where steps have been.
+constexpr bool undoes_steps(std::u8string_view encoded) {
+  const notre::utf8_range text(encoded);
+  const char8_t *places[8]{};
+  int steps = 0;
+  auto at = text.begin();
+  for (; at != text.end(); ++at) {
+    places[steps] = at;
+    ++steps;
+  }
+  while (steps > 0) {
+    --steps;
+    at.step_back(text.begin());
+    if (at != places[steps]) {
+      return false;
+    }
+  }
+  return at == text.begin();
+}
+
+CHECK(undoes_steps(u8"aГ😀ᦉ"));
+CHECK(undoes_steps(utf8_units<0x80, 0x80, 0xE1, 0x80, 'z', 0xF1, 0x80>));
+
+TEST(Utf8, StepsBackUndoAllSteps) {
+  // the first and the last unit of each kind
+  constexpr unsigned char kinds[]{'a',  0x7F, 0x80, 0x8F, 0x90, 0x9F, 0xA0,
+                                  0xBF, 0xC1, 0xC2, 0xDF, 0xE0, 0xE1, 0xED,
+                                  0xEF, 0xF0, 0xF1, 0xF4, 0xF5, 0xFF};
+  constexpr unsigned count = sizeof(kinds);
+  for (unsigned i = 0; i < count * count * count * count; ++i) {
+    char8_t text[5]{};
+    unsigned rest = i;
+    for (char8_t &unit : text) {
+      unit = kinds[rest % count];
+      rest /= count;
+    }
+    ASSERT_TRUE(undoes_steps({text, 5})) << "text " << i;
+  }
+}
 
 constexpr bool compares() {
   constexpr const char8_t *text = u8"ab";

@@ -2150,36 +2150,79 @@ inline constexpr bool is_character =
     std::is_same_v<CharT, char> || std::is_same_v<CharT, wchar_t> ||
     std::is_same_v<CharT, char32_t> || is_utf8<CharT> || is_utf16<CharT>;
 
-/// A character and how many units it has, which is none if they are wrong.
+/// A character and how many units it has. What is wrong reads as U+FFFD, and
+/// ends before the first unit that can't belong to it.
 struct decoded {
   char32_t character;
   size_t units;
+  bool is_right = true;
 };
 
-/// Reads the first character of a text of which so many units are left.
+constexpr decoded wrong_units(size_t units) noexcept {
+  return {0xFFFD, units, false};
+}
+
+/// Whether a unit isn't the first one of a character in UTF-8.
+constexpr bool goes_on(char32_t unit) noexcept {
+  return (unit & ~0x3FU) == 0x80U;
+}
+
 template <typename CharT>
-constexpr decoded decode_utf8(const CharT *text, size_t left) noexcept {
-  using unit_type = std::make_unsigned_t<CharT>;
-  const char32_t first = static_cast<unit_type>(text[0]);
+constexpr char32_t unit_at(const CharT *text, int i) noexcept {
+  return static_cast<std::make_unsigned_t<CharT>>(text[i]);
+}
+
+/// Reads a character in UTF-8 that isn't right, up to the first unit with which
+/// no right one goes on.
+template <typename CharT>
+constexpr decoded decode_wrong_utf8(const CharT *text, size_t left) noexcept {
+  const char32_t two = left < 2 ? 0 : unit_at(text, 0) << 8U | unit_at(text, 1);
+  const bool can_begin =
+      goes_on(two & 0xFFU) &&
+      ((two >= 0xE0A0U && two < 0xEDA0U) || (two >= 0xEE00U && two < 0xF000U) ||
+       (two >= 0xF090U && two < 0xF490U));
+  if (!can_begin) {
+    return wrong_units(1);
+  }
+  return wrong_units(left < 3 || !goes_on(unit_at(text, 2)) ? 2 : 3);
+}
+
+/// Reads the first character of a text of which so many units are left. Right
+/// ones have no more units than they need. They aren't a half of a pair in
+/// UTF-16, and not too large.
+template <typename CharT>
+CTLL_FORCE_INLINE constexpr decoded decode_utf8(const CharT *text,
+                                                size_t left) noexcept {
+  const char32_t first = unit_at(text, 0);
+  const auto add = [text](char32_t upper, int i) {
+    return (upper << 6U) | (unit_at(text, i) & 0x3FU);
+  };
+  const auto has_more = [text, left](int count) {
+    bool all = left > static_cast<size_t>(count);
+    for (int i = 1; i <= count; ++i) {
+      all = all && goes_on(unit_at(text, i));
+    }
+    return all;
+  };
   if (first < 0x80U) {
     return {first, 1};
   }
-  size_t units = 2;
-  while (units < 4 && (first & (0x80U >> units)) != 0) {
-    ++units;
-  }
-  if (first < 0xC0U || first > 0xF7U || units > left) {
-    return {0, 0};
-  }
-  char32_t character = first & (0x7FU >> units);
-  for (size_t i = 1; i < units; ++i) {
-    const char32_t unit = static_cast<unit_type>(text[i]);
-    if ((unit & ~0x3FU) != 0x80U) {
-      return {0, 0};
+  if (first < 0xE0U) {
+    if (first >= 0xC2U && has_more(1)) {
+      return {add(first & 0x1FU, 1), 2};
     }
-    character = (character << 6U) | (unit & 0x3FU);
+  } else if (first < 0xF0U) {
+    const char32_t c = has_more(2) ? add(add(first & 0xFU, 1), 2) : 0;
+    if (c >= 0x800U && (c & 0xF800U) != 0xD800U) {
+      return {c, 3};
+    }
+  } else {
+    const char32_t c = has_more(3) ? add(add(add(first & 0xFU, 1), 2), 3) : 0;
+    if (c >= 0x10000U && c < 0x110000U) {
+      return {c, 4};
+    }
   }
-  return {character, units};
+  return decode_wrong_utf8(text, left);
 }
 
 constexpr decoded decode_utf16(const char16_t *text, size_t left) noexcept {
@@ -2188,7 +2231,7 @@ constexpr decoded decode_utf16(const char16_t *text, size_t left) noexcept {
     return {first, 1};
   }
   if (left < 2 || (text[1] & 0xFC00U) != 0xDC00U) {
-    return {0, 0};
+    return wrong_units(1);
   }
   return {0x10000U + ((first & 0x3FFU) << 10U) + (text[1] & 0x3FFU), 2};
 }
@@ -2353,12 +2396,12 @@ private:
   constexpr void decode(const CharT *text, Decode decode_one) noexcept {
     for (size_t at = 0; at < N && correct_flag;) {
       const detail::decoded one = decode_one(text + at, N - at);
-      if (one.units != 0) {
+      if (one.is_right) {
         content[real_size] = one.character;
         ++real_size;
       }
       at += one.units;
-      correct_flag = one.units != 0;
+      correct_flag = one.is_right;
     }
   }
 };
@@ -5310,12 +5353,11 @@ inline constexpr auto text_of = make_text<Write>();
 /// Whether each unit of a text is a byte of UTF-8, and not a character.
 constexpr bool has_utf8_units(std::u32string_view text) {
   while (!text.empty()) {
-    const size_t units =
-        ctll::detail::decode_utf8(text.data(), text.size()).units;
-    if (units == 0) {
+    const auto first = ctll::detail::decode_utf8(text.data(), text.size());
+    if (!first.is_right) {
       return false;
     }
-    text.remove_prefix(units);
+    text.remove_prefix(first.units);
   }
   return true;
 }
@@ -5960,7 +6002,8 @@ CTLL_EXPORT template <callout_key Key, auto Function> struct callout {
 namespace notre {
 
 /// Goes over the characters of a text in UTF-8. What is wrong there reads as
-/// U+FFFD. Two of these compare as the pointers that they convert to.
+/// U+FFFD, one for each piece, and the rest as always. Two of these compare as
+/// the pointers that they convert to.
 struct utf8_iterator {
   using self_type = utf8_iterator;
   using value_type = char8_t;
@@ -6027,14 +6070,11 @@ struct utf8_iterator {
   }
   constexpr operator const char8_t *() const noexcept { return ptr; }
 
-  /// Goes to the next character, or to the end when a character is cut off
-  /// there.
-  constexpr utf8_iterator &operator++() noexcept {
-    if (is_ascii(*ptr)) {
-      ++ptr;
+  constexpr NOTRE_FORCE_INLINE utf8_iterator &operator++() noexcept {
+    if (*ptr < 0x80U) {
+      ++ptr; // so that a processor can guess the next place
     } else {
-      const std::ptrdiff_t behind = count_behind(*ptr);
-      ptr = behind < end - ptr ? ptr + behind + 1 : end;
+      ptr += decode().units;
     }
     return *this;
   }
@@ -6044,10 +6084,10 @@ struct utf8_iterator {
     return before;
   }
 
+  /// Undoes a step. In a text that begins with wrong units, step_back() has to
+  /// do that.
   constexpr utf8_iterator &operator--() noexcept {
-    do {
-      --ptr;
-    } while (is_behind(*ptr));
+    step_back(nullptr);
     return *this;
   }
   constexpr utf8_iterator operator--(int) noexcept {
@@ -6071,38 +6111,29 @@ struct utf8_iterator {
     return result;
   }
 
-  constexpr char32_t operator*() const noexcept {
-    constexpr char32_t wrong = 0xFFFD;
-    if (is_ascii(*ptr)) {
-      return static_cast<char32_t>(*ptr);
+  constexpr NOTRE_FORCE_INLINE char32_t operator*() const noexcept {
+    return decode().character;
+  }
+
+  /// Goes back to where the character before this place begins, in a text that
+  /// begins at the other one.
+  constexpr void step_back(const char8_t *begin) noexcept {
+    const char8_t *const behind = ptr;
+    do {
+      --ptr;
+    } while (ptr != begin && behind - ptr < 4 && is_behind(*ptr));
+    if (ptr + decode().units < behind) {
+      ptr = behind - 1; // which is a wrong unit
     }
-    const int behind = count_behind(*ptr);
-    if (behind == 0 || end - ptr <= behind) {
-      return wrong;
-    }
-    char32_t code = *ptr & (0x3FU >> static_cast<unsigned>(behind));
-    const auto add = [&](int i) {
-      code = (code << 6U) | (ptr[i] & 0x3FU);
-      return is_behind(ptr[i]);
-    };
-    const bool is_right =
-        add(1) && (behind < 2 || add(2)) && (behind < 3 || add(3));
-    return is_right ? code : wrong;
   }
 
 private:
-  static constexpr bool is_ascii(char8_t unit) noexcept { return unit < 0x80U; }
-
-  /// Whether a unit isn't the first one of a character.
   static constexpr bool is_behind(char8_t unit) noexcept {
-    return (unit & 0xC0U) == 0x80U;
+    return ctll::detail::goes_on(static_cast<unsigned char>(unit));
   }
 
-  /// How many units follow the first one of a character. The number has two
-  /// bits for each value of the first unit's upper five.
-  static constexpr int count_behind(char8_t first) noexcept {
-    return static_cast<int>((0x3A55000000000000ULL >> ((first >> 2U) & 0x3EU)) &
-                            3U);
+  constexpr NOTRE_FORCE_INLINE ctll::detail::decoded decode() const noexcept {
+    return ctll::detail::decode_utf8(ptr, static_cast<size_t>(end - ptr));
   }
 };
 
@@ -6240,9 +6271,8 @@ template <typename It, typename End> struct NOTRE_PER_PROCESSOR subject {
   It from;  ///< where the search begins
   End end;
 
-  /// Whether a step back always undoes a step. In text that isn't quite UTF-8
-  /// it may lead to another place.
-  static constexpr bool can_step_back = goes_back<It> && !is_utf8<It>;
+  /// Whether it can go back, which then always undoes a step.
+  static constexpr bool can_step_back = goes_back<It>;
 
   /// Whether it is known at once how far a place is from where the search
   /// begins.
@@ -6271,9 +6301,7 @@ template <typename It, typename End> struct NOTRE_PER_PROCESSOR subject {
   /// Goes one character back, but never beyond the begin of the text.
   constexpr void step_back(It &at) const {
     if constexpr (is_utf8<It>) {
-      do {
-        --at.ptr;
-      } while (at.ptr != begin.ptr && (*at.ptr & 0xC0U) == 0x80U);
+      at.step_back(begin.ptr);
     } else if constexpr (goes_back<It>) {
       --at;
     }
@@ -10396,7 +10424,7 @@ private:
     } else {
       simple.template take<test, 0, me.b == none ? none : me.b - me.a>(at.here);
     }
-    for (;; --at.here) {
+    for (;; simple.text.step_back(at.here)) {
       spot next = at;
       if (go_on<I>(next)) {
         at = next;

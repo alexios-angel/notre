@@ -359,7 +359,7 @@ private:
     } else {
       simple.template take<test, 0, me.b == none ? none : me.b - me.a>(at.here);
     }
-    for (;; --at.here) {
+    for (;; simple.text.step_back(at.here)) {
       spot next = at;
       if (go_on<I>(next)) {
         at = next;

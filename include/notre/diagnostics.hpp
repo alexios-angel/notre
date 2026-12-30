@@ -106,12 +106,11 @@ inline constexpr auto text_of = make_text<Write>();
 /// Whether each unit of a text is a byte of UTF-8, and not a character.
 constexpr bool has_utf8_units(std::u32string_view text) {
   while (!text.empty()) {
-    const size_t units =
-        ctll::detail::decode_utf8(text.data(), text.size()).units;
-    if (units == 0) {
+    const auto first = ctll::detail::decode_utf8(text.data(), text.size());
+    if (!first.is_right) {
       return false;
     }
-    text.remove_prefix(units);
+    text.remove_prefix(first.units);
   }
   return true;
 }

@@ -116,9 +116,8 @@ template <typename It, typename End> struct NOTRE_PER_PROCESSOR subject {
   It from;  ///< where the search begins
   End end;
 
-  /// Whether a step back always undoes a step. In text that isn't quite UTF-8
-  /// it may lead to another place.
-  static constexpr bool can_step_back = goes_back<It> && !is_utf8<It>;
+  /// Whether it can go back, which then always undoes a step.
+  static constexpr bool can_step_back = goes_back<It>;
 
   /// Whether it is known at once how far a place is from where the search
   /// begins.
@@ -147,9 +146,7 @@ template <typename It, typename End> struct NOTRE_PER_PROCESSOR subject {
   /// Goes one character back, but never beyond the begin of the text.
   constexpr void step_back(It &at) const {
     if constexpr (is_utf8<It>) {
-      do {
-        --at.ptr;
-      } while (at.ptr != begin.ptr && (*at.ptr & 0xC0U) == 0x80U);
+      at.step_back(begin.ptr);
     } else if constexpr (goes_back<It>) {
       --at;
     }

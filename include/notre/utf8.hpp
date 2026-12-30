@@ -3,6 +3,7 @@
 
 #if defined(__cpp_char8_t) && __cpp_char8_t >= 201811
 
+#include "../ctll/fixed_string.hpp"
 #include "utility.hpp"
 
 #ifndef NOTRE_IN_A_MODULE
@@ -16,7 +17,8 @@
 namespace notre {
 
 /// Goes over the characters of a text in UTF-8. What is wrong there reads as
-/// U+FFFD. Two of these compare as the pointers that they convert to.
+/// U+FFFD, one for each piece, and the rest as always. Two of these compare as
+/// the pointers that they convert to.
 struct utf8_iterator {
   using self_type = utf8_iterator;
   using value_type = char8_t;
@@ -83,14 +85,11 @@ struct utf8_iterator {
   }
   constexpr operator const char8_t *() const noexcept { return ptr; }
 
-  /// Goes to the next character, or to the end when a character is cut off
-  /// there.
-  constexpr utf8_iterator &operator++() noexcept {
-    if (is_ascii(*ptr)) {
-      ++ptr;
+  constexpr NOTRE_FORCE_INLINE utf8_iterator &operator++() noexcept {
+    if (*ptr < 0x80U) {
+      ++ptr; // so that a processor can guess the next place
     } else {
-      const std::ptrdiff_t behind = count_behind(*ptr);
-      ptr = behind < end - ptr ? ptr + behind + 1 : end;
+      ptr += decode().units;
     }
     return *this;
   }
@@ -100,10 +99,10 @@ struct utf8_iterator {
     return before;
   }
 
+  /// Undoes a step. In a text that begins with wrong units, step_back() has to
+  /// do that.
   constexpr utf8_iterator &operator--() noexcept {
-    do {
-      --ptr;
-    } while (is_behind(*ptr));
+    step_back(nullptr);
     return *this;
   }
   constexpr utf8_iterator operator--(int) noexcept {
@@ -127,38 +126,29 @@ struct utf8_iterator {
     return result;
   }
 
-  constexpr char32_t operator*() const noexcept {
-    constexpr char32_t wrong = 0xFFFD;
-    if (is_ascii(*ptr)) {
-      return static_cast<char32_t>(*ptr);
+  constexpr NOTRE_FORCE_INLINE char32_t operator*() const noexcept {
+    return decode().character;
+  }
+
+  /// Goes back to where the character before this place begins, in a text that
+  /// begins at the other one.
+  constexpr void step_back(const char8_t *begin) noexcept {
+    const char8_t *const behind = ptr;
+    do {
+      --ptr;
+    } while (ptr != begin && behind - ptr < 4 && is_behind(*ptr));
+    if (ptr + decode().units < behind) {
+      ptr = behind - 1; // which is a wrong unit
     }
-    const int behind = count_behind(*ptr);
-    if (behind == 0 || end - ptr <= behind) {
-      return wrong;
-    }
-    char32_t code = *ptr & (0x3FU >> static_cast<unsigned>(behind));
-    const auto add = [&](int i) {
-      code = (code << 6U) | (ptr[i] & 0x3FU);
-      return is_behind(ptr[i]);
-    };
-    const bool is_right =
-        add(1) && (behind < 2 || add(2)) && (behind < 3 || add(3));
-    return is_right ? code : wrong;
   }
 
 private:
-  static constexpr bool is_ascii(char8_t unit) noexcept { return unit < 0x80U; }
-
-  /// Whether a unit isn't the first one of a character.
   static constexpr bool is_behind(char8_t unit) noexcept {
-    return (unit & 0xC0U) == 0x80U;
+    return ctll::detail::goes_on(static_cast<unsigned char>(unit));
   }
 
-  /// How many units follow the first one of a character. The number has two
-  /// bits for each value of the first unit's upper five.
-  static constexpr int count_behind(char8_t first) noexcept {
-    return static_cast<int>((0x3A55000000000000ULL >> ((first >> 2U) & 0x3EU)) &
-                            3U);
+  constexpr NOTRE_FORCE_INLINE ctll::detail::decoded decode() const noexcept {
+    return ctll::detail::decode_utf8(ptr, static_cast<size_t>(end - ptr));
   }
 };
 
