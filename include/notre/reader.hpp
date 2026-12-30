@@ -346,28 +346,30 @@ struct room {
   int items;  ///< of all sets, and so many sets
 };
 
-/// The most parts that a character can add, or none for one that can go on
-/// with the text before it.
-constexpr int most_parts_of(char32_t c) {
+/// The most room that a character can need. One that can go on with the text
+/// before it has none as its parts.
+constexpr room room_of(char32_t c) {
   switch (c) {
   case U')':
-    return 0;
+    return {0, 0, 0};
   case U'[':
-  case U'\\':
   case U'.':
   case U'$':
   case U'^':
-    return 1;
+    return {1, 0, 0};
+  case U'\\':
+    return {1, 1, 1};
   case U'(': // Only with a |, a group also has a choice and one more branch.
+    return {2, 1, 0};
   case U'|':
   case U'*': // the last letter of a text, and a loop
   case U'+':
   case U'?':
-    return 2;
+    return {2, 0, 0};
   case U'{': // and what never matches, for {3,2}
-    return 3;
+    return {3, 0, 1};
   default:
-    return none;
+    return {none, 0, 0};
   }
 }
 
@@ -383,16 +385,16 @@ constexpr room find_room(const char32_t *text, int size) {
     if (goes_on && is_word(c)) {
       continue;
     }
-    const int most = most_parts_of(c);
-    if (most == none) {
+    const room more = room_of(c);
+    if (more.parts == none) {
       all.parts += goes_on ? 0 : 1;
       all.parts += c == U'R' ? 5 : 0; // for \R, which makes six
       goes_on = !has_options;
       continue;
     }
-    all.parts += most;
-    all.groups += c == U'(' || c == U'\\' ? 1 : 0;
-    all.items += c == U'{' || c == U'\\' ? 1 : 0;
+    all.parts += more.parts;
+    all.groups += more.groups;
+    all.items += more.items;
     goes_on = false;
     has_options = c == U'?' || c == U'^';
     has_sets = has_sets || c == U'[';
