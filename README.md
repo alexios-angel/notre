@@ -830,9 +830,11 @@ that isn't there reads all the rest of the text: `(\((?:[^()]|(?1))*\))` does th
 3 MB/s in Mark Twain's works, where PCRE2's JIT stops with an error.
 
 **UTF-8 is as fast, as long as a search knows a letter to look for.** The figures above are for `char`. In a `char8_t` text
-notre finds `Twain` at 25 GB/s with clang and 32 with GCC, `[0-9]+` at 22 and 25, and `привет` at 26 and 27. Where others
-than ASCII can come before the first rare letter, as with `.` or `[а-я]`, it goes from character to character: `[^,]*,` at
-1.5 GB/s, `[а-я]+вет` at 0.2 to 0.3, and `.{0,2}(Tom|Sawyer|Huckleberry|Finn)` at 0.1 to 0.2.
+notre finds `Twain` at 25 GB/s with clang and 32 with GCC, `[0-9]+` at 22 and 25, and `привет` at 26 and 27. It goes
+through an English text at 18 GB/s when it looks for `[а-я]+`, and at 31 to 39 when it looks for `[“”]`. In a Russian text
+nearly every letter is a hit, and `[а-я]+` gets 0.7 to 0.8 GB/s. Where a first character can be ASCII or anything else, as
+with `.`, it goes from character to character, too: `[^,]*,` gets 1.5 GB/s, and `.{0,2}(Tom|Sawyer|Huckleberry|Finn)` 0.1
+to 0.2.
 
 ### Texts from strangers
 

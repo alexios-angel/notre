@@ -134,6 +134,13 @@ struct searcher {
           : needle_chooser{code, plans.at, Mode, in_utf8}.choose();
   static constexpr int run = starts.leading_run();
 
+  /// Whether there is only the first unit of a letter to look for. In a text of
+  /// its alphabet that is nearly everywhere.
+  static constexpr bool is_frequent =
+      in_utf8 && needles.count == 1 && needles.size == 1 &&
+      needles.offsets[0] == 0 && needles.tests[0][0].low > 127 &&
+      needles.front.size.most == 0 && needles.front.loop == none;
+
   parts simple;
 
   /// Looks for the first match. It begins at start and ends where the state
@@ -145,6 +152,8 @@ struct searcher {
     start = text.from;
     if constexpr (is_anchored) {
       return matches(at, start);
+    } else if constexpr (is_frequent) {
+      return search_letters(at, start);
     } else if constexpr (needles.count > 0) {
       return text.from != text.end && search_from_needles(at, start);
     } else {
@@ -195,6 +204,36 @@ private:
       }
     }
     ++start;
+  }
+
+  /// The first place, but not before from, with the first unit of a letter that
+  /// is looked for, or the end. For a single space between two words, a whole
+  /// block isn't worth its time.
+  NOTRE_PART static bytes next_letter(bytes from, bytes end) {
+    constexpr needle_set<1, 1, kind_of(needles)> wanted{needles};
+    constexpr byte_range first = needles.tests[0][0];
+    if (from == end || first.has(*from)) {
+      return from;
+    }
+    ++from;
+    if (from == end || first.has(*from)) {
+      return from;
+    }
+    return find_needle<widest_block>(from, end, wanted);
+  }
+
+  /// Tries every letter that begins with the right unit.
+  NOTRE_PART bool search_letters(spot &at, iterator &start) const {
+    const bytes end = end_of_text(start);
+    for (bytes next = next_letter(byte_at(start), end); next != end;
+         next = next_letter(byte_at(start), end)) {
+      start = place_at(start, next);
+      if (matches(at, start)) {
+        return true;
+      }
+      go_on(start);
+    }
+    return false;
   }
 
   NOTRE_PART bool search_from_needles(spot &at, iterator &start) const {

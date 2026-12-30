@@ -257,6 +257,41 @@ TEST(Searching, LettersBeyondAscii) {
   EXPECT_TRUE((is_like_machine<"\\x{FFFD}a", char8_t>("a\xEF\xBF\xBD")));
 }
 
+TEST(Searching, SetsBeyondAscii) {
+  EXPECT_TRUE((is_like_machine<"[\\xE0-\\xFF]a", char8_t>("a\xC3\xA9\x89")));
+  EXPECT_TRUE((is_like_machine<"a[\\xE9]", char8_t>("a\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"[\\xE9]+a", char8_t>("a\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"a?[\\xE9]", char8_t>("a\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"[ab]+[\\xE9]", char8_t>("ab\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"[\\x00-\\x7F][\\xE9]", char8_t>("ab\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"[\\xE9]|qq", char8_t>("aq\xC3\xA9")));
+  EXPECT_TRUE((is_like_machine<"([\\xC9-\\xE9])\\1", char8_t>("\xC3\xA9\x89")));
+  EXPECT_TRUE((is_like_machine<"(?i)[\\xE9]a", char8_t>("aA\xC3\xA9\x89")));
+  EXPECT_TRUE((is_like_machine<"[^\\x00-a]a", char8_t>("ab\xC3\xA9\xE2")));
+  EXPECT_TRUE((is_like_machine<"[^\\x00-\\x7F]a", char8_t>("a\xC3\xA9\xE2")));
+  EXPECT_TRUE(
+      (is_like_machine<"[\\x{FFFC}-\\x{FFFE}]a", char8_t>("a\xC3\xE2")));
+  EXPECT_TRUE(
+      (is_like_machine<"[\\x{20AC}-\\x{1F600}]", char8_t>("\xE2\x82\xAC\xF0")));
+}
+
+/// Finds a part of a pattern that was written as a type.
+template <typename Part>
+std::u8string_view find_part(Part, std::u8string_view text) {
+  constexpr notre::regular_expression<Part, notre::search_method,
+                                      ctll::list<notre::singleline>>
+      search{};
+  return search(text).to_view();
+}
+
+TEST(Searching, SetsWrittenAsTypes) {
+  using notre::char_range;
+  EXPECT_TRUE(find_part(notre::set<char_range<0x10000, 0x400000>>{},
+                        u8"ab\U0010FFFF") == u8"\U0010FFFF");
+  EXPECT_TRUE(find_part(notre::set<notre::negate<char_range<0, 0x7F>>>{},
+                        u8"ab\u00E9") == u8"\u00E9");
+}
+
 TEST(Searching, OtherCasesBeyondAscii) {
   EXPECT_TRUE((is_like_machine<"(?i)\\xE9a", char8_t>("aA\xC3\xA9\x89")));
   EXPECT_TRUE(

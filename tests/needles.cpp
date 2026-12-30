@@ -184,6 +184,28 @@ CHECK(needles_of(U"w\u00DFj", true) == "j3");
 CHECK(needles_of(U"w\u00DFj", true, any_case) == "~w0");
 CHECK(needles_of(U"w\uFFFDj", true) == "w0");
 
+// The ranges of a set say with which units its letters begin. Classes and other
+// cases can have letters of any alphabet, and nobody looks at all of them.
+CHECK(needles_of(U"[\u0430-\u044F]x", true) == "\xD0-\xD1"
+                                               "0");
+CHECK(needles_of(U"e[\u00E9\u20AC]+", true) == "~\xE2-\xE3"
+                                               "1e0");
+CHECK(needles_of(U"[\u00E9\uFFFC\uFFFE]", true) == "~\xE3-\xEF"
+                                                   "0");
+CHECK(needles_of(U"[\u00E9\uFFFD]", true) == "\x80-\xFF"
+                                             "0");
+CHECK(needles_of(U"[^\\x00-\\x7F]", true) == "\x80-\xFF"
+                                             "0");
+CHECK(needles_of(U"[[:^ascii:]]", true) == "\x80-\xFF"
+                                           "0");
+CHECK(needles_of(U"[\u0430]", true, any_case) == "\x80-\xFF"
+                                                 "0");
+CHECK(needles_of(
+          U"\u0430|\u0431|\u0432|\u0433|\u0434|\u0435|\u0436|\u0437|\u0438",
+          true) == "\x80-\xFF"
+                   "0");
+CHECK(needles_of(U"[a\u0430]x", true) == "");
+
 // Only a loop that can be long, and is right before them, is something special.
 CHECK(needles_of(U"\\w{3,}[+-]?@") == "3,:@0");
 CHECK(needles_of(U"-?\\w{2,11}@") == "0,1+2,11:@0");

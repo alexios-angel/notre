@@ -11424,6 +11424,11 @@ constexpr bool is_ascii(const next_set &set) {
          (set.bytes.words[2] | set.bytes.words[3]) == 0;
 }
 
+/// Whether a set has any character of ASCII.
+constexpr bool has_ascii(const next_set &set) {
+  return (set.bytes.words[0] | set.bytes.words[1]) != 0;
+}
+
 /// Follows one way through a pattern, as long as each character has its place.
 struct tracer {
   const program &code;
@@ -11449,7 +11454,7 @@ private:
     if (me.kind == part::text) {
       follow_text(me);
     } else if (plans[i].is_single) {
-      add(plans[i].begins);
+      add_set(i);
     } else if (me.kind == part::group || me.kind == part::atomic) {
       follow_row(me.first);
     } else if (me.kind == part::either) {
@@ -11524,16 +11529,48 @@ private:
   /// Ends with a part of which only the first character has its place.
   constexpr void end_with(int i) {
     if (!plans[i].can_be_empty()) {
-      add(plans[i].begins);
+      add_set(i);
     }
     is_open = false;
   }
 
-  /// Adds a character of a set. In UTF-8, others than those of ASCII take more
-  /// than one byte, so nothing behind them has its place.
-  constexpr void add(const next_set &set) {
-    is_open = is_open && (!in_utf8 || is_ascii(set));
-    add(cover(set.bytes));
+  /// Adds the first character of a part. In UTF-8, others than those of ASCII
+  /// take more than one byte, so nothing behind them has its place. But they
+  /// begin with a byte that isn't in ASCII.
+  constexpr void add_set(int i) {
+    const next_set &begins = plans[i].begins;
+    if (!in_utf8 || is_ascii(begins)) {
+      add(cover(begins.bytes));
+      return;
+    }
+    if (!has_ascii(begins)) {
+      add(first_units(code.nodes[i]), 35000);
+    }
+    is_open = false;
+  }
+
+  /// With which units characters beyond ASCII begin. That is known exactly when
+  /// a set has nothing but ranges. Broken units read as U+FFFD, and they can
+  /// begin with any.
+  constexpr byte_range first_units(const node &me) const {
+    byte_set first{};
+    bool is_exact = me.kind == part::one_of && !code.sets[me.a].negative &&
+                    cases_of(me, mode) == 0;
+    const int begin = is_exact ? code.sets[me.a].first : 0;
+    const int end = is_exact ? begin + code.sets[me.a].count : 0;
+    for (int i = begin; i < end; ++i) {
+      const set_item &item = code.items[i];
+      is_exact = is_exact && item.kind == item_kind::range && !item.negative &&
+                 (item.high < 0xFFFD || item.low > 0xFFFD);
+      first.add(code_range{first_unit(item.low), first_unit(item.high)});
+    }
+    return is_exact ? cover(first) : byte_range{0, 0x80, 0xFF};
+  }
+
+  static constexpr unsigned char first_unit(char32_t c) {
+    char units[4]{};
+    ctll::detail::encode_utf8(c, units);
+    return c > 0x10FFFF ? 0xFF : static_cast<unsigned char>(units[0]);
   }
 
   constexpr void add(const byte_range &range) {
@@ -12208,6 +12245,13 @@ struct searcher {
           : needle_chooser{code, plans.at, Mode, in_utf8}.choose();
   static constexpr int run = starts.leading_run();
 
+  /// Whether there is only the first unit of a letter to look for. In a text of
+  /// its alphabet that is nearly everywhere.
+  static constexpr bool is_frequent =
+      in_utf8 && needles.count == 1 && needles.size == 1 &&
+      needles.offsets[0] == 0 && needles.tests[0][0].low > 127 &&
+      needles.front.size.most == 0 && needles.front.loop == none;
+
   parts simple;
 
   /// Looks for the first match. It begins at start and ends where the state
@@ -12219,6 +12263,8 @@ struct searcher {
     start = text.from;
     if constexpr (is_anchored) {
       return matches(at, start);
+    } else if constexpr (is_frequent) {
+      return search_letters(at, start);
     } else if constexpr (needles.count > 0) {
       return text.from != text.end && search_from_needles(at, start);
     } else {
@@ -12269,6 +12315,36 @@ private:
       }
     }
     ++start;
+  }
+
+  /// The first place, but not before from, with the first unit of a letter that
+  /// is looked for, or the end. For a single space between two words, a whole
+  /// block isn't worth its time.
+  NOTRE_PART static bytes next_letter(bytes from, bytes end) {
+    constexpr needle_set<1, 1, kind_of(needles)> wanted{needles};
+    constexpr byte_range first = needles.tests[0][0];
+    if (from == end || first.has(*from)) {
+      return from;
+    }
+    ++from;
+    if (from == end || first.has(*from)) {
+      return from;
+    }
+    return find_needle<widest_block>(from, end, wanted);
+  }
+
+  /// Tries every letter that begins with the right unit.
+  NOTRE_PART bool search_letters(spot &at, iterator &start) const {
+    const bytes end = end_of_text(start);
+    for (bytes next = next_letter(byte_at(start), end); next != end;
+         next = next_letter(byte_at(start), end)) {
+      start = place_at(start, next);
+      if (matches(at, start)) {
+        return true;
+      }
+      go_on(start);
+    }
+    return false;
   }
 
   NOTRE_PART bool search_from_needles(spot &at, iterator &start) const {
