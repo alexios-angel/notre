@@ -15,64 +15,69 @@ from pathlib import Path
 
 import bombs
 
-LENGTH = 4000
+ROUNDS = 50
 HEAD = "#include <notre.hpp>\n#include <string_view>\n"
 WINDOWS = os.name == "nt"
 LIMIT = ["/constexpr:steps100000000", "/Bt+"] if WINDOWS else []
-UNITS = ["a", "-", "a|", "a+", "(a)", "(?:a)", "[a]", "[c-e]", ".", r"\d", "x{2}"]
-D = "notre::detail::"
-RE = "notre::regex_builder<p>::type"
-TABLE = f"{D}pattern_of<{RE}>::table"
-READ = f"static_assert({D}text_reader<p>::pattern.count.nodes > 0);"
-STAGES = {
-    "the text": "static_assert(p.size() > 0);",
-    "read": READ,
-    "its table": f"static_assert({TABLE}.count.nodes > 0);",
-    "starts_with": "bool f(std::string_view s) { return bool(notre::starts_with<p>(s)); }",
-    "search": "bool f(std::string_view s) { return bool(notre::search<p>(s)); }",
+BIG = """struct big { int a[20000]; int n; constexpr void set(int i) { n = i; } constexpr int get() const { return n; } };
+struct outer { big b; int m; };
+struct arrays { int *a; int n; };
+struct node { int k, t, m, a, b, f, n; };
+struct nodes { node a[3000]; int n; };
+constexpr void set(big &b, int i) { b.n = i; }
+constexpr int get(const big &b) { return b.n; }
+constexpr big make() { big b{}; return b; }
+constexpr big take_out() { outer o{}; return o.b; }
+constexpr nodes make_nodes() { nodes b{}; return b; }
+"""
+
+
+def loop(before: str, step: str, result: str = "s") -> str:
+    """A function that does something in each round."""
+    return (
+        f"{BIG}constexpr int f(int n) {{ {before} int s = 0; "
+        f"for (int i = 0; i < n; ++i) {{ {step} }} return {result}; }}"
+    )
+
+
+CASES = {
+    "nothing": loop("", ""),
+    "a big object": loop("big b{};", "", "b.n"),
+    "its field is written": loop("big b{};", "b.n = i;", "b.n"),
+    "its field is read": loop("big b{};", "s += b.n;"),
+    "a member function writes": loop("big b{};", "b.set(i);", "b.n"),
+    "a member function reads": loop("big b{};", "s += b.get();"),
+    "a pointer to the field": loop("big b{}; int *p = &b.n;", "*p = i;", "b.n"),
+    "a reference to it is passed": loop("big b{};", "set(b, i);", "b.n"),
+    "a reference to const is passed": loop("big b{};", "s += get(b);"),
+    "a field of a field is written": loop("outer o{};", "o.b.n = i;", "o.b.n"),
+    "a member function of a field": loop("outer o{};", "o.b.set(i);", "o.b.n"),
+    "a pointer to its array": loop(
+        "big b{}; arrays p{b.a, 0};", "p.a[i] = i; ++p.n;", "b.n"
+    ),
+    "its array is written": loop("big b{};", "b.a[i] = i;", "b.n"),
+    "an array alone": loop("int a[20000]{};", "a[i] = i;", "a[1]"),
+    "the object is returned": loop("", "", "make().n"),
+    "a field of another one is returned": loop("", "", "take_out().n"),
+    "it is a constant": BIG
+    + "constexpr big c = make(); constexpr int f(int) { return c.n; }",
+    "3,000 nodes": loop("nodes b{};", "", "b.n"),
+    "3,000 nodes are returned": loop("", "", "make_nodes().n"),
+    "3,000 nodes are a constant": BIG
+    + "constexpr nodes c = make_nodes(); constexpr int f(int) { return c.n; }",
 }
-SLOW = [
-    "a mix of 400 characters",
-    "repeats in repeats, 12 deep",
-    "26 look-aheads",
-    "100 ordinary patterns",
-]
-FORCED = ("NOTRE_PART", "NOTRE_FORCE_INLINE")
-LEAVES = [
-    ("scanner.hpp", *FORCED),
-    ("byte_test.hpp", *FORCED),
-    ("state.hpp", *FORCED),
-]
-SIMPLE = [("simple_parts.hpp", *FORCED)]
-FLAT = [
-    (
-        "compiled.hpp",
-        "private:\n  template <int I> using test_of",
-        "  NOTRE_FLATTEN bool match_at_once(spot &at) const { return match(at); }\n"
-        "private:\n  template <int I> using test_of",
-    ),
-    (
-        "matching.hpp",
-        "compiled<pattern::table, Mode, What == goal::match, Text>{simple}.match(",
-        "match_well<pattern::table.count.nodes <= 40>("
-        "compiled<pattern::table, Mode, What == goal::match, Text>{simple},",
-    ),
-    (
-        "matching.hpp",
-        "/// Matches with compiled code.",
-        "template <bool IsShort, typename All, typename Spot>\n"
-        "NOTRE_FORCE_INLINE bool match_well(const All &all, Spot &at) {\n"
-        "  if constexpr (IsShort) { return all.match_at_once(at); }\n"
-        "  else { return all.match(at); }\n"
-        "}\n",
-    ),
+READ = "static_assert(notre::detail::text_reader<p>::pattern.count.nodes > 0);"
+FEWER_NODES = [("reader.hpp", "most_parts = (3 * Size) + 8;", "most_parts = Size + 8;")]
+FEWER_GROUPS = [
+    ("reader.hpp", "open_group open[Size + 8]", "open_group open[64]"),
+    ("reader.hpp", "reference references[Size + 8]", "reference references[64]"),
+    ("reader.hpp", "known_name names[Size + 8]", "known_name names[64]"),
 ]
 WAYS = {
     "as it is": [],
-    "leaves are forced": LEAVES,
-    "leaves and simple parts are forced": LEAVES + SIMPLE,
-    "short matches are flat": FLAT,
-    "leaves are forced, short matches are flat": LEAVES + FLAT,
+    "a third of the nodes": FEWER_NODES,
+    "64 open groups and names": FEWER_GROUPS,
+    "both": FEWER_NODES + FEWER_GROUPS,
 }
 
 
@@ -110,17 +115,6 @@ class Compiler:
                 print(f"    FAILS: {line[:180]}")
         sys.stdout.flush()
 
-    def run_benchmark(self, include: Path, program: Path) -> str:
-        source = Path(__file__).with_name("speed.cpp")
-        out = [f"/Fe{program}"] if WINDOWS else ["-o", str(program)]
-        command = [*self.command, "-I", str(include), str(source), *out]
-        done = subprocess.run(
-            command, capture_output=True, text=True, cwd=program.parent
-        )
-        if done.returncode == 0:
-            done = subprocess.run([str(program)], capture_output=True, text=True)
-        return done.stdout[-2000:]
-
 
 def split_of(text: str) -> str:
     """How long the two halves of MSVC took."""
@@ -143,65 +137,26 @@ def declare(pattern: str) -> str:
     return f'{HEAD}static constexpr ctll::fixed_string p = R"~({pattern})~";\n'
 
 
-def measure_units(compiler: Compiler) -> None:
-    print(f"what the reader takes for {LENGTH} characters of one kind")
-    codes = {"only the text": declare("a" * LENGTH) + STAGES["the text"]}
-    for unit in UNITS:
-        codes[unit] = declare(unit * (LENGTH // len(unit))) + READ
-    compiler.show(codes, rounds=LENGTH)
-
-
-def measure_stages(compiler: Compiler, name: str, pattern: str) -> None:
-    print(f"{name}, {len(pattern)} characters")
-    head = declare(pattern)
-    compiler.show({stage: head + code for stage, code in STAGES.items()})
-
-
-def get_programs() -> dict:
-    """The slow ones, and one that matches where another one searches."""
-    codes = {name: HEAD + bombs.bombs()[name] for name in SLOW}
-    ordinary = codes[SLOW[-1]].replace("notre::search<", "notre::match<")
-    return {**codes, "100 ordinary patterns, only matched": ordinary}
-
-
-def measure_ways(compiler: Compiler, folder: Path) -> None:
-    for number, (name, changes) in enumerate(WAYS.items()):
-        print(name)
-        include = with_changes(changes, folder / str(number))
-        compiler.show(get_programs(), include)
-        print(
-            compiler.run_benchmark(include, folder / f"speed{number}.exe"), flush=True
-        )
-
-
-def show_profile(compiler: Compiler) -> None:
-    """What the two halves of MSVC say about the ordinary patterns."""
-    command = compiler.command
-    compiler.command = [*command, "/d2cgsummary", "/d1reportTime"]
-    *_, text = compiler.compile_one(get_programs()[SLOW[-1]], bombs.INCLUDE)
-    compiler.command = command
-    print(text[text.find("Code Generation Summary") :][:6000])
-    found = re.findall(r"^\s*(.+): ([0-9.]+)s$", text, re.MULTILINE)
-    for name, time in sorted(found, key=lambda one: -float(one[1]))[:60]:
-        print(f"{float(time):8.3f} s {name[:230]}")
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", nargs=argparse.REMAINDER)
     compiler = Compiler(parser.parse_args().command)
     bombs.MAX_SECONDS = 150
-    measure_units(compiler)
-    words = "|".join(
-        "".join(chr(97 + i // 26**k % 26) for k in range(3)) + f"word{i}"
-        for i in range(1000)
-    )
-    measure_stages(compiler, "a mix", "ab[c-e]x+(?:fg|h)" * 235)
-    measure_stages(compiler, "words", words)
+    print(f"{ROUNDS} rounds with an object of 20,000 numbers")
+    end = f"\nstatic_assert(f({ROUNDS}) != -1);\n"
+    compiler.show({name: code + end for name, code in CASES.items()}, rounds=ROUNDS)
+    letters = declare("a" * 4000)
+    codes = {
+        "only the text": letters + "static_assert(p.size() > 0);",
+        "4,000 letters": letters + READ,
+        "a mix of 4,000 characters": declare("ab[c-e]x+(?:fg|h)" * 235) + READ,
+        "1,000 words": HEAD + bombs.bombs()["1,000 words"],
+    }
     with tempfile.TemporaryDirectory() as folder:
-        measure_ways(compiler, Path(folder))
-    if WINDOWS:
-        show_profile(compiler)
+        for number, (name, changes) in enumerate(WAYS.items()):
+            print(name)
+            include = with_changes(changes, Path(folder, str(number)))
+            compiler.show(codes, include, rounds=4000)
 
 
 if __name__ == "__main__":
