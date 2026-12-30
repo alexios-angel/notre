@@ -18,6 +18,9 @@ enum class goal : unsigned char {
   search,      ///< the first match from there on
 };
 
+constexpr bool is_match(goal what) { return what == goal::match; }
+constexpr bool is_search(goal what) { return what == goal::search; }
+
 /// Whether a ^ also matches behind the ends of lines.
 constexpr bool has_line_begin(const program &code, unsigned char mode) {
   for (int i = 0; i < code.count.nodes; ++i) {
@@ -120,16 +123,16 @@ template <goal What, typename RE, unsigned char Mode, typename ResultIterator,
           typename Text>
 NOTRE_FORCE_INLINE auto find_compiled(const Text &text) {
   using pattern = matcher<RE>;
-  using parts = simple_parts<pattern::table, Mode, What == goal::match, Text>;
+  using parts = simple_parts<pattern::table, Mode, is_match(What), Text>;
   using result = return_type<ResultIterator, RE>;
   const parts simple{{text}};
   auto start = text.from;
   typename parts::spot at{{}, start};
   bool found = false;
-  if constexpr (What == goal::search) {
+  if constexpr (is_search(What)) {
     found = searcher<pattern::table, Mode, Text>{simple}.search(at, start);
   } else {
-    const compiled<pattern::table, Mode, What == goal::match, Text> all{simple};
+    const compiled<pattern::table, Mode, is_match(What), Text> all{simple};
     if constexpr (pattern::table.count.nodes <= NOTRE_MOST_FLAT_PARTS) {
       found = all.match_flat(at);
     } else {
@@ -167,11 +170,11 @@ constexpr auto find_with_machine(const subject<It, End> &text,
   group_list<It, pattern::table.count.groups> groups{};
   const options how{
       get_mode(flags(Modifier())),
-      What == goal::match,
+      is_match(What),
       not_empty,
   };
   if (run_machine<caller, Places>(pattern::table.view(), text, how,
-                                  What == goal::search, whole, groups.groups)) {
+                                  is_search(What), whole, groups.groups)) {
     return make_result<ResultIterator, result>(whole, groups);
   }
   return result();
@@ -184,16 +187,16 @@ constexpr NOTRE_FORCE_INLINE auto find(It begin, It from, End end) {
   using pattern = matcher<RE>;
   constexpr unsigned char mode = get_mode(flags(Modifier()));
   constexpr part_plan plan =
-      make_whole_plan<pattern::table, mode, What == goal::match>();
+      make_whole_plan<pattern::table, mode, is_match(What)>();
   pattern::template check_iterator<It, mode>();
   const subject<It, End> text{begin, from, end};
-  if constexpr (plan.how != way::unknown) {
+  if constexpr (!plan.is(way::unknown)) {
     if (!is_constant_evaluated()) {
       return find_compiled<What, RE, mode, ResultIterator>(text);
     }
   }
   // Somebody may count the callouts, so nothing may skip them.
-  constexpr bool is_choosy = What == goal::search && plan.how == way::unknown &&
+  constexpr bool is_choosy = is_search(What) && plan.is(way::unknown) &&
                              has_plan<pattern::table> &&
                              !pattern::table.count.has(part::callout);
   using places =
@@ -211,7 +214,7 @@ constexpr auto find_behind_empty(It begin, It from, End end) {
   const auto result =
       find_with_machine<goal::starts_with, RE, Modifier, ResultIterator>(text,
                                                                          true);
-  if (result || What != goal::search || from == end) {
+  if (result || !is_search(What) || from == end) {
     return result;
   }
   return find<What, RE, Modifier, ResultIterator>(begin, ++from, end);
@@ -230,7 +233,7 @@ constexpr auto find_next(It begin, It from, End end,
   }
   constexpr unsigned char mode = get_mode(flags(Modifier()));
   constexpr part_plan plan =
-      make_whole_plan<matcher<RE>::table, mode, What == goal::match>();
+      make_whole_plan<matcher<RE>::table, mode, is_match(What)>();
   if constexpr (plan.can_be_empty()) {
     if (is_behind_empty) {
       return find_behind_empty<What, RE, Modifier, ResultIterator>(begin, from,

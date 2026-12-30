@@ -29,6 +29,7 @@ struct part_plan {
   way how;
 
   constexpr bool can_be_empty() const { return size.least == 0; }
+  constexpr bool is(way which) const { return how == which; }
 };
 
 inline constexpr part_plan nothing_yet{

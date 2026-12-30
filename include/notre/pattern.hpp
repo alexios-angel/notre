@@ -81,6 +81,12 @@ struct node {
   int first; ///< the first part inside, or itself marked when there is none
   int next;  ///< the part behind it, or the one around it marked, if it is the
              ///< last
+
+  // Templates ask with these. In each instance of a template, compilers try all
+  // operators that there are for two enumerators, and that takes them long.
+
+  constexpr bool is(part which) const { return kind == which; }
+  constexpr bool has(trait which) const { return (traits & which) != 0; }
 };
 
 /// The part with the smallest number inside of a part. All from there on are

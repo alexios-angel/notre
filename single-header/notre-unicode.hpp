@@ -965,6 +965,12 @@ struct node {
   int first; ///< the first part inside, or itself marked when there is none
   int next;  ///< the part behind it, or the one around it marked, if it is the
              ///< last
+
+  // Templates ask with these. In each instance of a template, compilers try all
+  // operators that there are for two enumerators, and that takes them long.
+
+  constexpr bool is(part which) const { return kind == which; }
+  constexpr bool has(trait which) const { return (traits & which) != 0; }
 };
 
 /// The part with the smallest number inside of a part. All from there on are
@@ -8797,6 +8803,7 @@ struct part_plan {
   way how;
 
   constexpr bool can_be_empty() const { return size.least == 0; }
+  constexpr bool is(way which) const { return how == which; }
 };
 
 inline constexpr part_plan nothing_yet{
@@ -10138,7 +10145,7 @@ struct simple_parts : scanner<Text> {
   template <int I> struct set_test {
     static constexpr bool has([[maybe_unused]] char32_t c) {
       constexpr node me = T.nodes[I];
-      if constexpr (me.kind == part::one_of || me.kind == part::word_edge) {
+      if constexpr (me.is(part::one_of) || me.is(part::word_edge)) {
         return is_in_set(T.view(), me.a, c, folds_case(me));
       } else {
         return true;
@@ -10177,13 +10184,13 @@ struct simple_parts : scanner<Text> {
   /// Matches a part that has nothing inside.
   template <int I> NOTRE_PART bool passes(spot &at) const {
     constexpr node me = T.nodes[I];
-    if constexpr (me.kind == part::text) {
+    if constexpr (me.is(part::text)) {
       return passes_text<I>(at.here);
-    } else if constexpr (me.kind == part::cluster) {
+    } else if constexpr (me.is(part::cluster)) {
       return take_cluster(text, at.here, T.joins);
-    } else if constexpr (me.kind == part::again) {
+    } else if constexpr (me.is(part::again)) {
       return this->take_again(at.here, at.groups[me.a - 1], folds_case(me));
-    } else if constexpr (me.kind == part::back) {
+    } else if constexpr (me.is(part::back)) {
       return this->go_back(at.here, me.a);
     } else {
       return is_right_at<I>(at.here);
@@ -10195,21 +10202,21 @@ private:
   template <int I>
   NOTRE_PART bool is_right_at([[maybe_unused]] iterator here) const {
     constexpr node me = T.nodes[I];
-    if constexpr (me.kind == part::word_edge) {
+    if constexpr (me.is(part::word_edge)) {
       return this->template is_word_edge<edge_test<I>>(here) !=
-             ((me.traits & negative) != 0);
-    } else if constexpr (me.kind == part::subject_begin) {
+             me.has(negative);
+    } else if constexpr (me.is(part::subject_begin)) {
       return here == text.begin;
-    } else if constexpr (me.kind == part::subject_end) {
+    } else if constexpr (me.is(part::subject_end)) {
       return here == text.end;
-    } else if constexpr (me.kind == part::search_begin) {
+    } else if constexpr (me.is(part::search_begin)) {
       return here == text.from;
-    } else if constexpr (me.kind == part::last_line_end) {
+    } else if constexpr (me.is(part::last_line_end)) {
       return this->is_at_last_line_end(here);
-    } else if constexpr (me.kind == part::line_begin) {
+    } else if constexpr (me.is(part::line_begin)) {
       return here == text.begin || (knows_lines(me) && here != text.end &&
                                     this->is_behind_line_end(here));
-    } else if constexpr (me.kind == part::line_end) {
+    } else if constexpr (me.is(part::line_end)) {
       return here == text.end || (knows_lines(me) && code_of(*here) == U'\n');
     } else {
       return true;
@@ -10305,7 +10312,7 @@ struct compiled {
   /// Matches where the state is. Moves it behind the match.
   NOTRE_WHOLE bool match(spot &at) const {
     constexpr int first = T.nodes[root].first;
-    if constexpr (plans.at[root].how == way::first) {
+    if constexpr (plans.at[root].is(way::first)) {
       return run<first>(at);
     } else {
       return row<first, false>(at, steps_of<first>()) &&
@@ -10333,7 +10340,7 @@ private:
                       std::integer_sequence<int, Is...>) const {
     constexpr int next = path.go_to(I, static_cast<int>(sizeof...(Is)));
     [[maybe_unused]] constexpr bool is_there =
-        HasRoom || (I >= 0 && T.nodes[I].kind == part::back);
+        HasRoom || (I >= 0 && T.nodes[I].is(part::back));
     const bool found = (step<I, Is, is_there>(at) && ...);
     if constexpr (path.is_step(next)) {
       return found && row<next, is_there>(at, steps_of<next>());
@@ -10360,22 +10367,22 @@ private:
     } else if constexpr (path.repeats_single(i)) {
       return simple.template take<test_of<me.first>, me.a, path.most_rounds(i)>(
           at.here);
-    } else if constexpr (me.kind == part::look) {
+    } else if constexpr (me.is(part::look)) {
       return step_look<i>(at);
-    } else if constexpr (plans.at[i].how == way::first) {
+    } else if constexpr (plans.at[i].is(way::first)) {
       return run_inside<i>(at);
-    } else if constexpr (me.kind == part::loop) {
+    } else if constexpr (me.is(part::loop)) {
       return step_loop<i, is_there>(at);
-    } else if constexpr (me.kind == part::either) {
+    } else if constexpr (me.is(part::either)) {
       return step_branches<me.first, is_there>(at);
-    } else if constexpr (me.kind == part::group) {
+    } else if constexpr (me.is(part::group)) {
       const iterator begin = at.here;
       if (!row<me.first, is_there>(at, steps_of<me.first>())) {
         return false;
       }
       at.groups[me.a - 1] = {begin, at.here, 1};
       return true;
-    } else if constexpr (me.kind == part::atomic) {
+    } else if constexpr (me.is(part::atomic)) {
       return row<me.first, is_there>(at, steps_of<me.first>());
     } else {
       return simple.template passes<i>(at);
@@ -10390,10 +10397,10 @@ private:
 
   template <int I> NOTRE_PART bool step_look(spot &at) const {
     constexpr node me = T.nodes[I];
-    constexpr bool is_behind = (me.traits & behind) != 0;
+    constexpr bool is_behind = me.has(behind);
     const state_before<I> before = at;
     bool found = false;
-    if constexpr (plans.at[I].how == way::first) {
+    if constexpr (plans.at[I].is(way::first)) {
       found = run_inside<I>(at);
     } else {
       found = row<me.first, is_behind>(at, steps_of<me.first>());
@@ -10401,7 +10408,7 @@ private:
     if constexpr (is_behind && !Text::can_step_back) {
       found = found && at.here == static_cast<iterator>(before);
     }
-    if constexpr ((me.traits & negative) != 0) {
+    if constexpr (me.has(negative)) {
       at.go_back(before);
       return !found;
     } else {
@@ -10432,7 +10439,7 @@ private:
       found = simple.template is_right_behind<I>(at.here) ||
               simple.template is_next<test_of<I>>(at.here);
     }
-    if constexpr (plans.at[I].how == way::first) {
+    if constexpr (plans.at[I].is(way::first)) {
       found = found && run<me.first>(at);
     } else {
       found = found && row<me.first, HasRoom>(at, steps_of<me.first>());
@@ -10456,7 +10463,7 @@ private:
   template <int I> NOTRE_PART bool run(spot &at) const {
     if constexpr (I < 0) {
       return leave<marked(I)>(at);
-    } else if constexpr (plans.at[I].how == way::several) {
+    } else if constexpr (plans.at[I].is(way::several)) {
       return run_inside<I>(at);
     } else {
       return row<I, false>(at, steps_of<I>()) && run<path.behind_steps(I)>(at);
@@ -10466,12 +10473,12 @@ private:
   /// Tries the ways through a part.
   template <int I> NOTRE_PART bool run_inside(spot &at) const {
     constexpr node me = T.nodes[I];
-    if constexpr (me.kind == part::loop) {
+    if constexpr (me.is(part::loop)) {
       return run_loop<I>(at);
-    } else if constexpr (me.kind == part::either) {
+    } else if constexpr (me.is(part::either)) {
       return run_branches<me.first>(at);
     } else {
-      if constexpr (me.kind == part::group && me.a > 0) {
+      if constexpr (me.is(part::group) && me.a > 0) {
         at.groups[me.a - 1].begin = at.here;
       }
       return run<me.first>(at);
@@ -10481,14 +10488,14 @@ private:
   /// The end of what is inside of the part.
   template <int I> NOTRE_PART bool leave(spot &at) const {
     constexpr node me = T.nodes[I];
-    if constexpr (me.kind == part::branch) {
-      return plans.at[I].how == way::first
+    if constexpr (me.is(part::branch)) {
+      return plans.at[I].is(way::first)
                  ? simple.template is_right_behind<I>(at.here)
                  : share<me.a>(at);
-    } else if constexpr (me.kind == part::loop) {
+    } else if constexpr (me.is(part::loop)) {
       return share<I>(at);
     } else {
-      if constexpr (me.kind == part::group && me.a > 0) {
+      if constexpr (me.is(part::group) && me.a > 0) {
         at.groups[me.a - 1].end = at.here;
         at.groups[me.a - 1].is_set = 1;
       }
@@ -10498,11 +10505,11 @@ private:
 
   /// Goes on behind the part, which has matched.
   template <int I> NOTRE_PART bool go_on(spot &at) const {
-    constexpr part kind = T.nodes[I].kind;
-    if constexpr (plans.at[I].how != way::first) {
-      return run<T.nodes[I].next>(at);
+    constexpr node me = T.nodes[I];
+    if constexpr (!plans.at[I].is(way::first)) {
+      return run<me.next>(at);
     } else {
-      return kind == part::atomic || kind == part::look ||
+      return me.is(part::atomic) || me.is(part::look) ||
              simple.template is_right_behind<I>(at.here);
     }
   }
@@ -10538,7 +10545,7 @@ private:
 
   template <int I> NOTRE_PART bool run_branch(spot &at) const {
     constexpr node me = T.nodes[I];
-    if constexpr (plans.at[I].how == way::first) {
+    if constexpr (plans.at[I].is(way::first)) {
       return run<me.first>(at) && share<me.a>(at);
     } else {
       return run<me.first>(at);
@@ -10551,7 +10558,7 @@ private:
       return run<me.first>(at);
     } else if constexpr (me.b == 1) {
       return run_once<I>(at);
-    } else if constexpr ((me.traits & lazy) != 0) {
+    } else if constexpr (me.has(lazy)) {
       return run_lazy<I>(at);
     } else if constexpr (path.repeats_single(I) && Text::can_step_back) {
       return run_characters<I>(at);
@@ -10563,7 +10570,7 @@ private:
   /// Takes one round or none.
   template <int I> NOTRE_PART bool run_once(spot &at) const {
     constexpr node me = T.nodes[I];
-    constexpr bool is_lazy = (me.traits & lazy) != 0;
+    constexpr bool is_lazy = me.has(lazy);
     const spot before = at;
     if (is_lazy ? share<I>(at) : run<me.first>(at)) {
       return true;
@@ -11857,6 +11864,9 @@ enum class goal : unsigned char {
   search,      ///< the first match from there on
 };
 
+constexpr bool is_match(goal what) { return what == goal::match; }
+constexpr bool is_search(goal what) { return what == goal::search; }
+
 /// Whether a ^ also matches behind the ends of lines.
 constexpr bool has_line_begin(const program &code, unsigned char mode) {
   for (int i = 0; i < code.count.nodes; ++i) {
@@ -11959,16 +11969,16 @@ template <goal What, typename RE, unsigned char Mode, typename ResultIterator,
           typename Text>
 NOTRE_FORCE_INLINE auto find_compiled(const Text &text) {
   using pattern = matcher<RE>;
-  using parts = simple_parts<pattern::table, Mode, What == goal::match, Text>;
+  using parts = simple_parts<pattern::table, Mode, is_match(What), Text>;
   using result = return_type<ResultIterator, RE>;
   const parts simple{{text}};
   auto start = text.from;
   typename parts::spot at{{}, start};
   bool found = false;
-  if constexpr (What == goal::search) {
+  if constexpr (is_search(What)) {
     found = searcher<pattern::table, Mode, Text>{simple}.search(at, start);
   } else {
-    const compiled<pattern::table, Mode, What == goal::match, Text> all{simple};
+    const compiled<pattern::table, Mode, is_match(What), Text> all{simple};
     if constexpr (pattern::table.count.nodes <= NOTRE_MOST_FLAT_PARTS) {
       found = all.match_flat(at);
     } else {
@@ -12006,11 +12016,11 @@ constexpr auto find_with_machine(const subject<It, End> &text,
   group_list<It, pattern::table.count.groups> groups{};
   const options how{
       get_mode(flags(Modifier())),
-      What == goal::match,
+      is_match(What),
       not_empty,
   };
   if (run_machine<caller, Places>(pattern::table.view(), text, how,
-                                  What == goal::search, whole, groups.groups)) {
+                                  is_search(What), whole, groups.groups)) {
     return make_result<ResultIterator, result>(whole, groups);
   }
   return result();
@@ -12023,16 +12033,16 @@ constexpr NOTRE_FORCE_INLINE auto find(It begin, It from, End end) {
   using pattern = matcher<RE>;
   constexpr unsigned char mode = get_mode(flags(Modifier()));
   constexpr part_plan plan =
-      make_whole_plan<pattern::table, mode, What == goal::match>();
+      make_whole_plan<pattern::table, mode, is_match(What)>();
   pattern::template check_iterator<It, mode>();
   const subject<It, End> text{begin, from, end};
-  if constexpr (plan.how != way::unknown) {
+  if constexpr (!plan.is(way::unknown)) {
     if (!is_constant_evaluated()) {
       return find_compiled<What, RE, mode, ResultIterator>(text);
     }
   }
   // Somebody may count the callouts, so nothing may skip them.
-  constexpr bool is_choosy = What == goal::search && plan.how == way::unknown &&
+  constexpr bool is_choosy = is_search(What) && plan.is(way::unknown) &&
                              has_plan<pattern::table> &&
                              !pattern::table.count.has(part::callout);
   using places =
@@ -12050,7 +12060,7 @@ constexpr auto find_behind_empty(It begin, It from, End end) {
   const auto result =
       find_with_machine<goal::starts_with, RE, Modifier, ResultIterator>(text,
                                                                          true);
-  if (result || What != goal::search || from == end) {
+  if (result || !is_search(What) || from == end) {
     return result;
   }
   return find<What, RE, Modifier, ResultIterator>(begin, ++from, end);
@@ -12069,7 +12079,7 @@ constexpr auto find_next(It begin, It from, End end,
   }
   constexpr unsigned char mode = get_mode(flags(Modifier()));
   constexpr part_plan plan =
-      make_whole_plan<matcher<RE>::table, mode, What == goal::match>();
+      make_whole_plan<matcher<RE>::table, mode, is_match(What)>();
   if constexpr (plan.can_be_empty()) {
     if (is_behind_empty) {
       return find_behind_empty<What, RE, Modifier, ResultIterator>(begin, from,
