@@ -195,11 +195,11 @@ CHECK(notre::match<"AB(?C'x')", notre::case_insensitive,
 // callout can't keep anything, so these find the watcher here.
 using watcher = testing::MockFunction<bool(std::size_t, std::size_t)>;
 static watcher *watching = nullptr;
-constexpr auto tell = [](const auto &c) {
+constexpr auto call_watcher = [](const auto &c) {
   return watching->Call(c.number, c.position);
 };
-using watched =
-    notre::with_callouts<ctll::callout<1, tell>, ctll::callout<2, tell>>;
+using watched = notre::with_callouts<ctll::callout<1, call_watcher>,
+                                     ctll::callout<2, call_watcher>>;
 
 TEST(Callouts, ComeInTheOrderOfTheMatch) {
   watcher calls;
