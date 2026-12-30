@@ -6366,7 +6366,8 @@ template <NOTRE_REGEX_TEMPLATE_COPY_TYPE input> struct regex_builder {
   static constexpr bool valid = syntax_ok;
 
 #if __cpp_static_assert >= 202306L || __GNUC__ >= 14 ||                        \
-    (__clang_major__ >= 20 && !defined(__apple_build_version__))
+    (defined(__clang__) && __clang_major__ >= 20 &&                            \
+     !defined(__apple_build_version__))
   // Before C++26, such a message is an extension of GCC and clang. Apple counts
   // the versions of its clang in another way.
 #ifdef __GNUC__
