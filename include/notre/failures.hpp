@@ -50,8 +50,8 @@ public:
       i = part_around(code.nodes, i);
       const node &me = code.nodes[i];
       const bool has_limit = me.kind == part::loop && me.b != none && me.b != 1;
-      const bool goes_back = me.kind == part::look && (me.traits & behind) != 0;
-      all = !has_limit && !goes_back;
+      const bool is_behind = me.kind == part::look && (me.traits & behind) != 0;
+      all = !has_limit && !is_behind;
     }
     return all;
   }
