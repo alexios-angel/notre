@@ -61,7 +61,7 @@ install(FILES ${PROJECT_BINARY_DIR}/notre-config.cmake ${PROJECT_BINARY_DIR}/not
         DESTINATION ${NOTRE_CMAKE_DIR})
 install(EXPORT notre-targets NAMESPACE notre:: DESTINATION ${NOTRE_CMAKE_DIR})
 configure_file(cmake/notre.pc.in notre.pc @ONLY)
-install(FILES ${PROJECT_BINARY_DIR}/notre.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+install(FILES ${PROJECT_BINARY_DIR}/notre.pc DESTINATION ${CMAKE_INSTALL_DATADIR}/pkgconfig)
 install(FILES LICENSE NOTICE DESTINATION ${CMAKE_INSTALL_DOCDIR})
 
 # cpack -G DEB, RPM, TGZ or ZIP makes a package from a build folder. It has only
