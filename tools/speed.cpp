@@ -52,13 +52,12 @@ template <typename F> double measure(F function) {
 }
 
 /// How long it takes to find all matches in the text.
-template <ctll::fixed_string Pattern>
-void search(const char *name, std::string_view text) {
+template <typename Search>
+void search(Search search_all, const char *name, std::string_view text) {
   std::size_t count = 0;
   const double time = measure([&] {
     count = 0;
-    for ([[maybe_unused]] const auto &match :
-         notre::search_all<Pattern>(text)) {
+    for ([[maybe_unused]] const auto &match : search_all(text)) {
       ++count;
     }
   });
@@ -67,8 +66,8 @@ void search(const char *name, std::string_view text) {
 }
 
 /// How long it takes to match one short text.
-template <ctll::fixed_string Pattern>
-void match(const char *name, const char *text) {
+template <typename Match>
+void match(Match match_whole, const char *name, const char *text) {
   constexpr int times = 1'000'000;
   std::size_t count = 0;
   // The compiler must not know that the text is the same each time.
@@ -76,7 +75,7 @@ void match(const char *name, const char *text) {
   const double time = measure([&] {
     count = 0;
     for (int i = 0; i < times; ++i) {
-      count += notre::match<Pattern>(std::string_view(hidden)) ? 1U : 0U;
+      count += match_whole(std::string_view(hidden)) ? 1U : 0U;
     }
   });
   std::printf("%8.2f ns    match  %-38s %s\n", time / times, name,
@@ -85,8 +84,8 @@ void match(const char *name, const char *text) {
 
 } // namespace
 
-#define SEARCH(pattern) search<pattern>(#pattern, text)
-#define MATCH(pattern, subject) match<pattern>(#pattern, subject)
+#define SEARCH(pattern) search(notre::search_all<pattern>, #pattern, text)
+#define MATCH(pattern, subject) match(notre::match<pattern>, #pattern, subject)
 
 int main() {
   const std::string text = make_text();
