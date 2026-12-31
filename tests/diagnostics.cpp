@@ -185,6 +185,11 @@ CHECK(notre::error_info<no_group>().reason ==
 static constexpr ctll::fixed_string in_set = "[^a\\p{x}]";
 CHECK(notre::error_info<in_set>().position == 3);
 
+// a text has no place behind its end
+CHECK(notre::locate("ab\nc", 9).offset == 4);
+CHECK(notre::locate("ab\nc", 9).line == 2);
+CHECK(notre::locate("ab\nc", 9).column == 2);
+
 // only the line of the mistake is there, and control characters are spaces
 static constexpr ctll::fixed_string in_lines = "ab\ncd\te\x1B)f\ngh";
 CHECK_MESSAGE(in_lines,
