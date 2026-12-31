@@ -87,6 +87,22 @@ CHECK(!elsewhere::either.match("12ab"));
 CHECK(elsewhere::both.match("12ab").get<1>() == "ab");
 CHECK(!elsewhere::both.match("ab12"));
 
+// Of two that match, the first one wins.
+static constexpr ctll::fixed_string one_letter = "[a-z]";
+CHECK((notre::re<one_letter>() | a_word).starts_with("ab") == "a");
+CHECK((a_word | notre::re<one_letter>()).starts_with("ab") == "ab");
+
+// A round of a loop may take nothing, and then it is the last one. In CTRE's
+// types it may not, and in what is made of both each keeps its own rule.
+static constexpr ctll::fixed_string nothing_or_a = "(?:|a)++";
+constexpr auto from_text = notre::re<nothing_or_a>();
+constexpr auto from_type = notre::regular_expression<notre::possessive_plus<
+    notre::select<notre::empty, notre::character<'a'>>>>();
+CHECK(from_text.match("") && !from_text.match("aa"));
+CHECK(from_type.match("aa") && !from_type.match(""));
+CHECK((from_text >> from_text).match(""));
+CHECK((from_text >> from_type).match("aa"));
+
 // The names of groups can be compared.
 CHECK(notre::id<'a', 'b'>() == notre::id<'a', 'b'>());
 CHECK(!(notre::id<'a', 'b'>() == notre::id<'a', 'c'>()));
