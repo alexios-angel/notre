@@ -109,3 +109,15 @@ CHECK(regular_expression<negative_set<negate<digit_chars>>>::match("1"));
 CHECK(!regular_expression<set<negative_set<a, b>>>::match("b"));
 CHECK(!regular_expression<set<>>::match("a"));
 CHECK(regular_expression<negative_set<>>::match("a"));
+
+// A loop that needs more rounds than it may have never matches.
+using impossible = repeat<3, 2, string<'a', 'b'>>;
+CHECK(!regular_expression<impossible>::match("abab"));
+CHECK(!regular_expression<impossible>::match("ababab"));
+
+// An edge can be that of other characters than those of a word.
+using digit_edge = boundary<digit_chars>;
+CHECK(regular_expression<sequence<a, digit_edge, digit_chars>>::match("a1"));
+CHECK(!regular_expression<sequence<any, digit_edge, any>>::match("a-"));
+CHECK(regular_expression<sequence<a, not_boundary<digit_chars>, any>>::match(
+    "a-"));
