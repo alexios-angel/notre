@@ -57,7 +57,7 @@ CHECK(notre::multiline_match<letters, notre::singleline>("a\nb"));
 // ^ and $ are the begin and the end of a line.
 static constexpr ctll::fixed_string line = "^.+$";
 static constexpr ctll::fixed_string second = "^b";
-static constexpr ctll::fixed_string last = "b$";
+static constexpr ctll::fixed_string at_end = "b$";
 static constexpr std::string_view text = "a\nb";
 
 CHECK(notre::match<line>(text));
@@ -88,7 +88,7 @@ CHECK(of_line.count(text) == 1);
 CHECK(*of_line.tokenize(text).begin() == text);
 CHECK(*of_line.iterator(text) == text);
 CHECK(*notre::re<second>().split(text).begin() == text);
-CHECK(notre::re<last>().tokenize(text).begin() == notre::sentinel);
+CHECK(notre::re<at_end>().tokenize(text).begin() == notre::sentinel);
 
 // The old names of search_all
 #ifdef _MSC_VER
@@ -97,6 +97,6 @@ CHECK(notre::re<last>().tokenize(text).begin() == notre::sentinel);
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #endif
 CHECK(*notre::range<line>(text).begin() == text);
-CHECK(*notre::range<last>(text).begin() == "b");
+CHECK(*notre::range<at_end>(text).begin() == "b");
 CHECK(*notre::multiline_range<line>(text).begin() == "a");
 CHECK(*notre::multiline_range<second>(text).begin() == "b");
