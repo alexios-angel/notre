@@ -5,7 +5,7 @@ from conan.tools.layout import basic_layout
 
 class NotreConan(ConanFile):
     name = "notre"
-    version = "4.0.0"
+    version = "4.1.0"
     license = "Apache-2.0 WITH LLVM-exception"
     url = "https://github.com/alexios-angel/notre"
     homepage = "https://github.com/alexios-angel/notre"
