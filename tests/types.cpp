@@ -77,6 +77,10 @@ CHECK(stays<sequence<mode_switch<pcre::mode_not_singleline>, any,
                      mode_switch<pcre::mode_not_multiline>>>());
 CHECK(stays<sequence<callout_numbered<7>, a, callout_named<name>>>());
 
+// A long text and a group with a high number have to find room.
+CHECK(stays<string<'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'>>());
+CHECK(stays<sequence<capture<40, a>, back_reference<40>>>());
+
 // groups that aren't there
 CHECK(detail::read_type<back_reference<1>>().problem == 0);
 CHECK(detail::read_type<sequence<capture<2, a>, a, back_reference<1>>>()

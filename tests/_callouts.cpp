@@ -173,6 +173,11 @@ CHECK(notre::match<"a(?C42)b",
                      return c.number == 42 && c.name == "42"sv;
                    }>>>("ab"sv));
 
+// the first number with two digits is found, too
+CHECK(!notre::match<"(?C10)", notre::with_callouts<ctll::callout<
+                                  10, [](const auto &) { return false; }>>>(
+    ""sv));
+
 // an unmatched callout stays a no-op
 CHECK(notre::match<"a(?C'other')b",
                    notre::with_callouts<ctll::callout<"go", [](const auto &) {
