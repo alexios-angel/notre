@@ -97,6 +97,11 @@ CHECK(same_f(NOTRE_GEN("[[:digit:][:digit:]]"),
              notre::set<notre::digit_chars>()));
 CHECK(same_f(NOTRE_GEN("[^[:punct:]]"),
              notre::negative_set<notre::punct_chars>()));
+CHECK(same_f(NOTRE_GEN("[[:graph:]]"),
+             notre::set<notre::char_range<'\x21', '\x7E'>>()));
+CHECK(same_f(NOTRE_GEN("[[:cntrl:]]"),
+             notre::set<notre::set<notre::char_range<'\0', '\x1F'>,
+                                   notre::character<'\x7F'>>>()));
 CHECK(same_f(NOTRE_GEN("[[:^digit:]]"),
              notre::set<notre::negate<notre::digit_chars>>()));
 CHECK(same_f(NOTRE_GEN("[[:^digit:][:^alpha:]]"),
