@@ -103,6 +103,7 @@ CHECK(!can_read<double>("9007199254740993"));
 CHECK(!can_read<double>("1e23"));
 CHECK(!can_read<double>("1e-23"));
 CHECK(!can_read<double>("0.33333333333333333333"));
+CHECK(!can_read<double>("18446744073709551617")); // 2^64 + 1, and not 1
 CHECK(!can_read<double>("inf"));
 CHECK(!can_read<double>("-NaN"));
 CHECK(can_read<float>("16777218"));
