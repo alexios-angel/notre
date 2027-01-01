@@ -767,7 +767,8 @@ add_subdirectory(notre)
 | Xcode | 16 and later | 16 and later |
 | Visual Studio | no | 2019 16.11 and later (MSVC 14.29) |
 
-[CI](.github/workflows/ci.yml) builds and runs all tests with them. Two of them are special:
+[CI](.github/workflows/ci.yml) builds and runs all tests with them, and with the newest GCC, clang and Visual Studio as C++26,
+too. Two of them are special:
 
 - GCC 9 calls C++20 `-std=c++2a`.
 - MSVC 14.29 needs `/GF` when a `constexpr` result points into a string literal, or the program may read the wrong copy of

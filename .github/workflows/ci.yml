@@ -58,8 +58,8 @@ jobs:
           *) packages=clang-$version ;;
           esac
           sudo apt-get update && sudo apt-get install --yes ninja-build $packages
-      - run: &both-standards |
-          for standard in 17 20; do
+      - run: &all-standards |
+          for standard in ${STANDARDS:-17 20}; do
             cmake -B build/$standard $NOTRE_OPTIONS -DNOTRE_CXX_STANDARD=$standard -DCMAKE_CXX_STANDARD=$standard
             cmake --build build/$standard
             ctest --test-dir build/$standard --output-on-failure --timeout 300
@@ -82,6 +82,7 @@ jobs:
     timeout-minutes: 40
     env:
       CXX: /home/linuxbrew/.linuxbrew/${{ matrix.cxx }}
+      STANDARDS: 17 20 26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,7 +93,7 @@ jobs:
           /home/linuxbrew/.linuxbrew/bin/brew install ${{ matrix.package }} binutils cmake
           echo /home/linuxbrew/.linuxbrew/opt/binutils/bin >> $GITHUB_PATH
           echo /home/linuxbrew/.linuxbrew/opt/cmake/bin >> $GITHUB_PATH
-      - run: *both-standards
+      - run: *all-standards
       # Before 4.5, CMake wants a key for import std, so an older one has to build the module, too.
       - name: import notre
         env:
@@ -123,16 +124,16 @@ jobs:
         with:
           persist-credentials: false
       - run: command -v ninja || brew install ninja
-      - run: *both-standards
+      - run: *all-standards
 
   msvc:
     strategy:
       fail-fast: false
       matrix:
         include: # Visual Studio 2026 is in a folder named 18.
-          - { toolset: "14.29", folder: 2022, image: windows-2022 }
-          - { toolset: "14.4", folder: 2022, image: windows-2022 }
-          - { toolset: "14.5", folder: 18, image: windows-2025-vs2026 }
+          - { toolset: "14.29", folder: 2022, image: windows-2022, standards: 20 }
+          - { toolset: "14.4", folder: 2022, image: windows-2022, standards: 20 }
+          - { toolset: "14.5", folder: 18, image: windows-2025-vs2026, standards: 20 26 }
     name: MSVC ${{ matrix.toolset }}
     runs-on: ${{ matrix.image }}
     timeout-minutes: 40
@@ -147,5 +148,5 @@ jobs:
           call "C:\Program Files\Microsoft Visual Studio\${{ matrix.folder }}\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=${{ matrix.toolset }}
           python tools\bombs.py cl /nologo /std:c++20 /O2 /EHsc || set failed=1
           cl /nologo /std:c++20 /O2 /EHsc /I include tools\speed.cpp && speed || set failed=1
-          cmake -B build %NOTRE_OPTIONS% -DNOTRE_CXX_STANDARD=20 -DCMAKE_CXX_STANDARD=20 -DCMAKE_CXX_COMPILER=cl && cmake --build build -- -k 0 && ctest --test-dir build --output-on-failure --timeout 300 || set failed=1
+          for %%s in (${{ matrix.standards }}) do cmake -B build/%%s %NOTRE_OPTIONS% -DNOTRE_CXX_STANDARD=20 -DCMAKE_CXX_STANDARD=%%s -DCMAKE_CXX_COMPILER=cl && cmake --build build/%%s -- -k 0 && ctest --test-dir build/%%s --output-on-failure --timeout 300 || set failed=1
           if defined failed exit /b 1
