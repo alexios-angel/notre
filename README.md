@@ -332,6 +332,15 @@ std::cout << notre::multiline_search<"^b.*$">("apple\nbanana\ncherry") << "\n"; 
 
 `(?i)hello` and `(?m-s)^b.*$` say the same inside of the pattern.
 
+### Make a pattern of parts
+
+A part that you need more than once can have a name, and `+` puts parts and texts together:
+
+```c++
+constexpr ctll::fixed_string number = R"(\d+)";
+std::cout << notre::search<number + "/" + number>("due 12/29") << "\n"; // 12/29
+```
+
 ### Let the compiler do it
 
 Everything here works while compiling, so the compiler can check your constants for you:
