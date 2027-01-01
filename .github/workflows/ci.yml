@@ -93,13 +93,22 @@ jobs:
           echo /home/linuxbrew/.linuxbrew/opt/binutils/bin >> $GITHUB_PATH
           echo /home/linuxbrew/.linuxbrew/opt/cmake/bin >> $GITHUB_PATH
       - run: *both-standards
+      # Before 4.5, CMake wants a key for import std, so an older one has to build the module, too.
       - name: import notre
         env:
           LDFLAGS: ${{ matrix.linker }}
+          GH_TOKEN: ${{ github.token }}
+          OLDER: cmake-4.4.6-linux-x86_64
         run: |
-          cmake -B build/module $NOTRE_OPTIONS -DNOTRE_MODULE=ON -DCMAKE_CXX_FLAGS=${{ matrix.library }}
-          cmake --build build/module --target module
-          ctest --test-dir build/module --output-on-failure --timeout 300 -R '^module$'
+          gh release download v4.4.6 --repo Kitware/CMake --pattern $OLDER.tar.gz
+          echo "6d70949b8a8c62c17cab98491393f25c416928ef55dabd200082a3a62714fe2c  $OLDER.tar.gz" | sha256sum --check
+          tar xf $OLDER.tar.gz
+          for cmake in cmake $OLDER/bin/cmake; do
+            rm -rf build/module
+            $cmake -B build/module $NOTRE_OPTIONS -DNOTRE_MODULE=ON -DCMAKE_CXX_FLAGS=${{ matrix.library }}
+            $cmake --build build/module --target module
+            ctest --test-dir build/module --output-on-failure --timeout 300 -R '^module$'
+          done
 
   macos:
     strategy:

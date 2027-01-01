@@ -716,7 +716,7 @@ program.
 | Debian, Ubuntu | take the `.deb` from there and `sudo apt install ./libnotre-dev_4.1.0_all.deb`. Then `find_package` and `pkg-config` know notre |
 | `pkg-config` | `c++ -std=c++20 $(pkg-config --cflags notre) main.cpp` |
 | Conan 2 | `conan create .` in a clone, and then require `notre/4.1.0`. CMake finds it as `notre::notre` |
-| C++23 modules | see below, too. Tested with CMake 4.5, GCC 16 and clang 23, which all can `import std` |
+| C++23 modules | see below, too. Tested with CMake 3.31.8 to 4.5, GCC 16 and clang 23, which all can `import std` |
 
 ```cmake
 include(FetchContent)

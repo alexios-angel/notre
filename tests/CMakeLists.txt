@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.25...4.3)
 if(NOT NOTRE_MODULE)
   set(CMAKE_CXX_SCAN_FOR_MODULES OFF) # which takes as long as building the small tests
 endif()
+set(CMAKE_CXX_MODULE_STD OFF) # Only the test of the module imports std. Some others are C++14 or C++17, which can't.
 
 # GoogleTest and GoogleMock are built here and not taken from the system, so
 # that they have the compiler, the flags and the C++ library of the tests.
@@ -110,6 +111,7 @@ endforeach()
 
 if(NOTRE_MODULE)
   add_program(module module/import.cpp)
+  set_target_properties(module PROPERTIES CXX_MODULE_STD ON)
 endif()
 
 # Programs that must not compile. The first line of each has what the compiler
