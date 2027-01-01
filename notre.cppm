@@ -25,5 +25,5 @@ using std::uint32_t;
 using std::uint64_t;
 using std::uint8_t;
 
-#include "notre.hpp"
+#include "notre-format.hpp"
 #include "unicode-db.hpp"

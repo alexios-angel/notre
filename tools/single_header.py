@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-NAMES = ["notre.hpp", "notre-unicode.hpp", "unicode-db.hpp"]
+NAMES = ["notre.hpp", "notre-format.hpp", "notre-unicode.hpp", "unicode-db.hpp"]
 
 
 def inlined(path: Path, seen: set[Path]) -> str:

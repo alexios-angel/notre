@@ -29,7 +29,7 @@ jobs:
         run: |
           cmake -B build -G Ninja -DNOTRE_BUILD_TESTS=OFF
           cd build && cpack -G "TGZ;ZIP;DEB"
-          mkdir ../dist && cp notre-*.tar.gz notre-*.zip *.deb ../single-header/notre.hpp ../single-header/notre-unicode.hpp ../dist
+          mkdir ../dist && cp notre-*.tar.gz notre-*.zip *.deb ../single-header/notre*.hpp ../dist
       # What is in the packages, not what is in this folder. Each command has a line of its own, because the shell goes
       # on when one in the middle of a && b && c fails.
       - name: Build a program with each of them

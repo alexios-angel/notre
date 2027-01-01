@@ -213,6 +213,21 @@ std::cout << url.get<"port">().to_number() + 1 << "\n"; // 8081
 std::cout << url.get<3>() << "\n";                      // /cats
 ```
 
+### Put it into a sentence
+
+`std::format` and `std::print` take a match or a group for its text when you include `notre-format.hpp`. Do that in each
+file where they get one:
+
+```c++
+#include "notre-format.hpp"
+#include <iostream>
+
+int main() {
+  auto price = notre::search<R"((?<number>\d+) euros)">("only 12 euros");
+  std::cout << std::format("{:.>6}", price.get<"number">()) << "\n"; // ....12
+}
+```
+
 ### Maybe it's there, maybe it isn't
 
 `(?:...)` holds parts together like a group, but you don't get its text. With a `?` behind it, all of it can be missing.
@@ -711,7 +726,7 @@ program.
 
 | You have | You do |
 |---|---|
-| nothing | take `notre.hpp` from the [newest release](https://github.com/alexios-angel/notre/releases/latest), or `notre-unicode.hpp` for `\p{...}` and `\X` |
+| nothing | take `notre.hpp` from the [newest release](https://github.com/alexios-angel/notre/releases/latest), or `notre-unicode.hpp` for `\p{...}` and `\X`. For `std::format` take `notre-format.hpp`, too |
 | CMake | see below |
 | Debian, Ubuntu | take the `.deb` from there and `sudo apt install ./libnotre-dev_4.1.0_all.deb`. Then `find_package` and `pkg-config` know notre |
 | `pkg-config` | `c++ -std=c++20 $(pkg-config --cflags notre) main.cpp` |
