@@ -165,7 +165,7 @@ CHECK(notre::search<
                                                           c.match_start <=
                                                       2;
                                              }>>>("xx123yy"sv)
-          .get<1>() == "12"sv);
+          .template get<1>() == "12"sv);
 
 // the entry sees the callout's data
 CHECK(notre::match<"a(?C42)b",
