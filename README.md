@@ -957,8 +957,11 @@ Each of them is an error that says so.
 | `.` | `std::u8string(u8"é")` | a `std::u8string` is UTF-8, as its view is |
 | `.<b>` | the byte `F0`, then `<b>`, as UTF-8 | a broken character doesn't swallow the next ones |
 
-And `a?` gives CTRE's `search_all` the same empty match for ever, where it doesn't begin with a match. The other way
-round, only CTRE takes the bytes `C0 AF` in UTF-8 for a `/`.
+And `a?` gives CTRE's `search_all` the same empty match for ever, where it doesn't begin with a match. In UTF-8 CTRE also
+reads outside of some texts: of a view into a longer one, and of one that begins or ends with a part of a character (its
+issues [371](https://github.com/hanickadot/compile-time-regular-expressions/issues/371) and
+[372](https://github.com/hanickadot/compile-time-regular-expressions/issues/372)). The other way round, only CTRE takes the
+bytes `C0 AF` in UTF-8 for a `/`.
 
 **Fewer surprises.** `[z-a]`, `[^]`, `a{2,1}`, `a{1,0}`, `^*`, `[:^digit:]` outside of a set, and two groups with one name
 are errors. CTRE takes them all, and then they match nothing, or something odd.
