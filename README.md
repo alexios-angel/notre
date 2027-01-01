@@ -1,5 +1,8 @@
 <h1 align="center">
-  <img src=".github/banner.svg" width="100%" alt="notre: regular expressions for C++, set in stone">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset=".github/banner.png">
+    <img src=".github/banner.gif" width="100%" alt="notre: regular expressions that your compiler reads, checks and turns into machine code. Each sign of (\d\d:\d\d) \w+ (\S+) ([45]\d\d) lights a pane of a rose window, and its light falls on 12:05, /dogs and 404 in a log.">
+  </picture>
 </h1>
 
 **Regular expressions that your compiler reads, checks and turns into machine code.**
