@@ -936,9 +936,10 @@ In multiline mode both are off, and `MULTILINE` is on. A line ends with `\n`, an
 - looks that can be tried again in another way, `(?*...)` and `(?<*...)`
 - callouts with other quotes than `'` and `"`, or in front of a condition's look, as in `(?(?C1)(?=a)b|c)`
 - `\C`, two groups with one name after `(?J)`, and letters beyond ASCII in the names of groups
+- calls that hand groups back, as in `(?1(2))`, and conditions that ask for PCRE2's version, as in `(?(VERSION>=10.47)a|b)`
 - `` $` ``, `$'`, `$_`, `$+` and `$*MARK` in the new text of `replace_all`
 
-Each of them is an error that says so.
+Each of them is an error that names the place.
 
 **What it does otherwise:**
 
