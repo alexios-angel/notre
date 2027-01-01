@@ -45,7 +45,7 @@ struct std::formatter<T, Char>
   template <typename Context>
   auto format(const T &text, Context &context) const {
     using as_view = std::formatter<std::basic_string_view<Char>, Char>;
-    if constexpr (std::contiguous_iterator<decltype(text.begin())>) {
+    if constexpr (notre::detail::is_one_piece<decltype(text.begin())>) {
       return as_view::format(text.to_view(), context);
     } else { // in a std::deque, for example
       return as_view::format(text.to_string(), context);

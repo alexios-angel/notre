@@ -164,8 +164,12 @@ template <const auto &T, typename... Handlers> struct callout_caller {
     static_assert(std::is_same_v<It, End>,
                   "callouts need a subject given as a plain range (not a "
                   "zero-terminated pointer, not a utf-8 range)");
-    static_assert(is_random_access<It> && !is_reverse<It>,
-                  "callouts need a contiguous, non-reverse subject range");
+    static_assert(has_pointer<It>,
+                  "notre: a callout gets a string_view of the subject, so this "
+                  "has to be contiguous. Copy a text in pieces into a "
+                  "std::string. If your own text is contiguous, its iterators "
+                  "have to say so, with iterator_concept = "
+                  "std::contiguous_iterator_tag");
     using char_type = typename std::iterator_traits<It>::value_type;
     const auto size = static_cast<size_t>(text.end - text.begin);
     callout_data<char_type> data{

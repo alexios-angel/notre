@@ -27,26 +27,29 @@ inline void error_by_notre_this_number_is_too_long_for_a_constant() {}
 
 /// A text of which the first characters are taken one by one. Behind its end
 /// there is a zero.
-struct number_text {
-  std::string_view text;
-  std::size_t at = 0;
+template <typename It> struct number_text {
+  It at;
+  It end;
 
   constexpr char32_t peek() const {
-    return at < text.size() ? static_cast<unsigned char>(text[at]) : U'\0';
+    return at == end ? U'\0' : static_cast<unsigned char>(*at);
   }
 
   constexpr bool take(char32_t c) {
-    const bool is_there = at < text.size() && peek() == c;
-    at += is_there ? 1 : 0;
+    const bool is_there = at != end && peek() == c;
+    if (is_there) {
+      ++at;
+    }
     return is_there;
   }
 };
+template <typename It> number_text(It, It) -> number_text<It>;
 
 /// Reads a whole number. It is 0 if there is none, or if it doesn't fit.
-template <typename R>
-constexpr R read_whole(std::string_view text, int base = 10) {
+template <typename R, typename Text>
+constexpr R read_whole(const Text &text, int base = 10) {
   using number = decltype(std::make_unsigned_t<R>() + 0U);
-  number_text in{text};
+  number_text in{text.begin(), text.end()};
   const bool is_negative = std::is_signed_v<R> && in.take(U'-');
   constexpr number all_bits = static_cast<std::make_unsigned_t<R>>(-1);
   const number most =
@@ -79,7 +82,7 @@ struct decimal {
 };
 
 /// Reads what is behind the e of 12e-3.
-constexpr int read_exponent(number_text in) {
+template <typename It> constexpr int read_exponent(number_text<It> in) {
   const bool is_negative = in.take(U'-');
   if (!is_negative) {
     in.take(U'+');
@@ -92,8 +95,8 @@ constexpr int read_exponent(number_text in) {
 }
 
 /// Takes a number such as -12.5e3 apart. For inf and nan it isn't complete.
-constexpr decimal read_decimal(std::string_view text) {
-  number_text in{text};
+template <typename Text> constexpr decimal read_decimal(const Text &text) {
+  number_text in{text.begin(), text.end()};
   decimal number;
   number.is_negative = in.take(U'-');
   const char32_t letter = in.peek() | 0x20U;
@@ -121,8 +124,8 @@ template <> inline constexpr int precision_of<long double> = LDBL_MANT_DIG;
 /// Reads a number with a point or an exponent, and says whether it could. One
 /// multiplication or division gives the right result as long as the digits and
 /// the power of 10 both fit into the type: 15 digits and 22 places in a double.
-template <typename R>
-constexpr bool read_exact(std::string_view text, R &result) {
+template <typename R, typename Text>
+constexpr bool read_exact(const Text &text, R &result) {
   constexpr int bits = precision_of<R>;
   const decimal number = read_decimal(text);
   const int places = number.places < 0 ? -number.places : number.places;
@@ -143,8 +146,8 @@ constexpr bool read_exact(std::string_view text, R &result) {
 
 /// The same, but more digits fit into a float when a double comes first. That
 /// rounds twice, which is only wrong in the middle between two floats.
-template <typename R>
-constexpr bool read_fraction(std::string_view text, R &result) {
+template <typename R, typename Text>
+constexpr bool read_fraction(const Text &text, R &result) {
   static_assert(precision_of<R> != 0,
                 "notre: a constant can be a float, double or "
                 "long double");
@@ -160,14 +163,11 @@ constexpr bool read_fraction(std::string_view text, R &result) {
 }
 
 #if __has_include(<charconv>)
-/// The number at the begin of a text, or 0. What std::from_chars takes behind
-/// the number, such as its base, can be given.
-template <typename R, typename... Args>
-constexpr R read_number(std::string_view text, const Args &...args) {
+/// Reads a number while compiling.
+template <typename R, typename Text, typename... Args>
+constexpr R read_constant(const Text &text, const Args &...args) {
   R result{0};
-  if (!is_constant_evaluated()) {
-    std::from_chars(text.data(), text.data() + text.size(), result, args...);
-  } else if constexpr (std::is_floating_point_v<R>) {
+  if constexpr (std::is_floating_point_v<R>) {
     if (sizeof...(Args) > 0 || !read_fraction(text, result)) {
       error_by_notre_this_number_is_too_long_for_a_constant();
     }
@@ -175,6 +175,41 @@ constexpr R read_number(std::string_view text, const Args &...args) {
     result = read_whole<R>(text, args...);
   }
   return result;
+}
+
+/// The number at the begin of a text, or 0. What std::from_chars takes behind
+/// the number, such as its base, can be given.
+template <typename R, typename... Args>
+constexpr R read_number(std::string_view text, const Args &...args) {
+  if (is_constant_evaluated()) {
+    return read_constant<R>(text, args...);
+  }
+  R result{0};
+  std::from_chars(text.data(), text.data() + text.size(), result, args...);
+  return result;
+}
+
+/// The same when the program runs, for a text in pieces: std::from_chars wants
+/// a copy in one piece.
+template <typename R, typename Text, typename... Args>
+R read_copied(const Text &text, const Args &...args) {
+  using unit = typename Text::char_type; // other than char has no numbers
+  const std::size_t size = text.size();
+  unit *const copy = new unit[size];
+  unit *end = copy;
+  for (const unit c : text) {
+    *end++ = c;
+  }
+  const R result = read_number<R>({copy, size}, args...);
+  delete[] copy;
+  return result;
+}
+
+/// The same for a text in pieces.
+template <typename R, typename Text, typename... Args>
+constexpr R read_number_in_pieces(const Text &text, const Args &...args) {
+  return is_constant_evaluated() ? read_constant<R>(text, args...)
+                                 : read_copied<R>(text, args...);
 }
 #endif
 

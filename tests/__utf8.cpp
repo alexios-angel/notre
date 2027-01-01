@@ -2,6 +2,7 @@
 
 #include "check.hpp"
 #include <gtest/gtest.h>
+#include <notre.hpp>
 
 #ifdef NOTRE_ENABLE_UTF8_RANGE
 
@@ -72,6 +73,19 @@ constexpr bool goes_back() {
 }
 
 CHECK(goes_back());
+
+static constexpr ctll::fixed_string not_a_bracket = "[^()]";
+
+/// A match is compared by its units, not by its characters.
+constexpr bool compares_units() {
+  constexpr std::u8string_view accented = u8"é";
+  const notre::utf8_range text(u8"(é)");
+  const auto match = notre::search<not_a_bracket>(text.begin(), text.end());
+  return match == accented && !(match.get<0>() != accented) &&
+         match <= accented && accented <= match;
+}
+
+CHECK(compares_units());
 
 /// Whether steps back come to all places where steps have been.
 constexpr bool undoes_steps(std::u8string_view encoded) {

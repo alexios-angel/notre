@@ -6792,6 +6792,55 @@ inline constexpr bool is_utf8 = std::is_same_v<It, utf8_iterator>;
 template <typename It> inline constexpr bool is_utf8 = false;
 #endif
 
+// A std::deque has its text in many pieces of memory, so a pointer and a length
+// can't say where a part of it is. In C++20 an iterator tells whether its text
+// lies in one piece.
+#ifdef __cpp_lib_concepts
+/// Whether something can point to a part of a text.
+template <typename It>
+inline constexpr bool has_pointer = std::contiguous_iterator<It>;
+template <typename T> inline constexpr bool has_pointer<T *> = true;
+
+/// Whether a text is known to lie in one piece.
+template <typename It>
+inline constexpr bool is_one_piece = has_pointer<It> || is_utf8<It>;
+#else
+// C++17 can't tell a std::deque from a class of somebody's own that lies in one
+// piece, so it has to believe both.
+template <typename It>
+inline constexpr bool has_pointer = is_random_access<It> && !is_reverse<It>;
+
+// It knows what GCC's and clang's library have for a std::string or a
+// std::vector.
+template <typename It>
+inline constexpr bool is_one_piece = std::is_pointer_v<It> || is_utf8<It>;
+#if defined(__GLIBCXX__)
+template <typename T, typename Container>
+inline constexpr bool
+    is_one_piece<__gnu_cxx::__normal_iterator<T *, Container>> = true;
+#elif defined(_LIBCPP_VERSION)
+template <typename T>
+inline constexpr bool is_one_piece<std::__wrap_iter<T *>> = true;
+#endif
+#endif
+
+/// Says which text comes first, as std::string_view::compare() does: less than
+/// 0 if it is the one between two places, and 0 if both are the same.
+template <typename It, typename Char>
+constexpr int compare_text(It at, It end,
+                           std::basic_string_view<Char> other) noexcept {
+  for (const Char c : other) {
+    if (at == end) {
+      return -1;
+    }
+    if (*at != c) {
+      return std::char_traits<Char>::lt(*at, c) ? -1 : 1;
+    }
+    ++at;
+  }
+  return at == end ? 0 : 1;
+}
+
 /// The byte at a place in a text that lies in memory byte by byte, or in UTF-8.
 template <typename It>
 NOTRE_FORCE_INLINE const unsigned char *byte_at(const It &at) noexcept {
@@ -8004,26 +8053,29 @@ inline void error_by_notre_this_number_is_too_long_for_a_constant() {}
 
 /// A text of which the first characters are taken one by one. Behind its end
 /// there is a zero.
-struct number_text {
-  std::string_view text;
-  std::size_t at = 0;
+template <typename It> struct number_text {
+  It at;
+  It end;
 
   constexpr char32_t peek() const {
-    return at < text.size() ? static_cast<unsigned char>(text[at]) : U'\0';
+    return at == end ? U'\0' : static_cast<unsigned char>(*at);
   }
 
   constexpr bool take(char32_t c) {
-    const bool is_there = at < text.size() && peek() == c;
-    at += is_there ? 1 : 0;
+    const bool is_there = at != end && peek() == c;
+    if (is_there) {
+      ++at;
+    }
     return is_there;
   }
 };
+template <typename It> number_text(It, It) -> number_text<It>;
 
 /// Reads a whole number. It is 0 if there is none, or if it doesn't fit.
-template <typename R>
-constexpr R read_whole(std::string_view text, int base = 10) {
+template <typename R, typename Text>
+constexpr R read_whole(const Text &text, int base = 10) {
   using number = decltype(std::make_unsigned_t<R>() + 0U);
-  number_text in{text};
+  number_text in{text.begin(), text.end()};
   const bool is_negative = std::is_signed_v<R> && in.take(U'-');
   constexpr number all_bits = static_cast<std::make_unsigned_t<R>>(-1);
   const number most =
@@ -8056,7 +8108,7 @@ struct decimal {
 };
 
 /// Reads what is behind the e of 12e-3.
-constexpr int read_exponent(number_text in) {
+template <typename It> constexpr int read_exponent(number_text<It> in) {
   const bool is_negative = in.take(U'-');
   if (!is_negative) {
     in.take(U'+');
@@ -8069,8 +8121,8 @@ constexpr int read_exponent(number_text in) {
 }
 
 /// Takes a number such as -12.5e3 apart. For inf and nan it isn't complete.
-constexpr decimal read_decimal(std::string_view text) {
-  number_text in{text};
+template <typename Text> constexpr decimal read_decimal(const Text &text) {
+  number_text in{text.begin(), text.end()};
   decimal number;
   number.is_negative = in.take(U'-');
   const char32_t letter = in.peek() | 0x20U;
@@ -8098,8 +8150,8 @@ template <> inline constexpr int precision_of<long double> = LDBL_MANT_DIG;
 /// Reads a number with a point or an exponent, and says whether it could. One
 /// multiplication or division gives the right result as long as the digits and
 /// the power of 10 both fit into the type: 15 digits and 22 places in a double.
-template <typename R>
-constexpr bool read_exact(std::string_view text, R &result) {
+template <typename R, typename Text>
+constexpr bool read_exact(const Text &text, R &result) {
   constexpr int bits = precision_of<R>;
   const decimal number = read_decimal(text);
   const int places = number.places < 0 ? -number.places : number.places;
@@ -8120,8 +8172,8 @@ constexpr bool read_exact(std::string_view text, R &result) {
 
 /// The same, but more digits fit into a float when a double comes first. That
 /// rounds twice, which is only wrong in the middle between two floats.
-template <typename R>
-constexpr bool read_fraction(std::string_view text, R &result) {
+template <typename R, typename Text>
+constexpr bool read_fraction(const Text &text, R &result) {
   static_assert(precision_of<R> != 0,
                 "notre: a constant can be a float, double or "
                 "long double");
@@ -8137,14 +8189,11 @@ constexpr bool read_fraction(std::string_view text, R &result) {
 }
 
 #if __has_include(<charconv>)
-/// The number at the begin of a text, or 0. What std::from_chars takes behind
-/// the number, such as its base, can be given.
-template <typename R, typename... Args>
-constexpr R read_number(std::string_view text, const Args &...args) {
+/// Reads a number while compiling.
+template <typename R, typename Text, typename... Args>
+constexpr R read_constant(const Text &text, const Args &...args) {
   R result{0};
-  if (!is_constant_evaluated()) {
-    std::from_chars(text.data(), text.data() + text.size(), result, args...);
-  } else if constexpr (std::is_floating_point_v<R>) {
+  if constexpr (std::is_floating_point_v<R>) {
     if (sizeof...(Args) > 0 || !read_fraction(text, result)) {
       error_by_notre_this_number_is_too_long_for_a_constant();
     }
@@ -8152,6 +8201,41 @@ constexpr R read_number(std::string_view text, const Args &...args) {
     result = read_whole<R>(text, args...);
   }
   return result;
+}
+
+/// The number at the begin of a text, or 0. What std::from_chars takes behind
+/// the number, such as its base, can be given.
+template <typename R, typename... Args>
+constexpr R read_number(std::string_view text, const Args &...args) {
+  if (is_constant_evaluated()) {
+    return read_constant<R>(text, args...);
+  }
+  R result{0};
+  std::from_chars(text.data(), text.data() + text.size(), result, args...);
+  return result;
+}
+
+/// The same when the program runs, for a text in pieces: std::from_chars wants
+/// a copy in one piece.
+template <typename R, typename Text, typename... Args>
+R read_copied(const Text &text, const Args &...args) {
+  using unit = typename Text::char_type; // other than char has no numbers
+  const std::size_t size = text.size();
+  unit *const copy = new unit[size];
+  unit *end = copy;
+  for (const unit c : text) {
+    *end++ = c;
+  }
+  const R result = read_number<R>({copy, size}, args...);
+  delete[] copy;
+  return result;
+}
+
+/// The same for a text in pieces.
+template <typename R, typename Text, typename... Args>
+constexpr R read_number_in_pieces(const Text &text, const Args &...args) {
+  return is_constant_evaluated() ? read_constant<R>(text, args...)
+                                 : read_copied<R>(text, args...);
 }
 #endif
 
@@ -8227,8 +8311,11 @@ public:
   /// The place of the first character in memory, where the subject has to lie
   /// in one piece. It is null if this isn't part of the match.
   constexpr const char_type *data() const noexcept {
-    static_assert(is_random_access<Iterator> && !is_reverse<Iterator>,
-                  "notre: only a match in contiguous text has a pointer to it");
+    static_assert(has_pointer<Iterator>,
+                  "notre: only a match in contiguous text has a pointer to it. "
+                  "to_string() works for all. If your own text is contiguous, "
+                  "its iterators have to say so, with iterator_concept = "
+                  "std::contiguous_iterator_tag");
     return data_unsafe();
   }
 
@@ -8247,10 +8334,11 @@ public:
 
   /// The text as a string_view, for as long as the subject is there.
   constexpr std::basic_string_view<char_type> to_view() const noexcept {
-    static_assert((is_random_access<Iterator> || is_utf8<Iterator>) &&
-                      !is_reverse<Iterator>,
+    static_assert(has_pointer<Iterator> || is_utf8<Iterator>,
                   "notre: only a match in contiguous text can be a "
-                  "string_view; to_string() works for all");
+                  "string_view. to_string() works for all. If your own text is "
+                  "contiguous, its iterators have to say so, with "
+                  "iterator_concept = std::contiguous_iterator_tag");
     return {data_unsafe(), unit_size()};
   }
 
@@ -8300,7 +8388,11 @@ public:
   /// takes behind the number, such as its base, can be given.
   template <typename R = int, typename... Args>
   constexpr R to_number(Args &&...args) const noexcept {
-    return read_number<R>(to_view(), args...);
+    if constexpr (is_one_piece<Iterator>) {
+      return read_number<R>(to_view(), args...);
+    } else {
+      return read_number_in_pieces<R>(*this, args...);
+    }
   }
 
   /// The same, or nothing if this isn't part of the match.
@@ -8336,7 +8428,12 @@ public:
   friend constexpr bool
   operator==(const captured_text &left,
              std::basic_string_view<char_type> right) noexcept {
-    return left.all.is_set != 0 && left.to_view() == right;
+    if constexpr (is_one_piece<Iterator>) {
+      return left.all.is_set != 0 && left.to_view() == right;
+    } else {
+      return left.all.is_set != 0 &&
+             compare_text(left.begin(), left.end(), right) == 0;
+    }
   }
   friend constexpr bool operator==(std::basic_string_view<char_type> left,
                                    const captured_text &right) noexcept {
@@ -8345,7 +8442,12 @@ public:
   friend constexpr bool
   operator!=(const captured_text &left,
              std::basic_string_view<char_type> right) noexcept {
-    return left.all.is_set != 0 && left.to_view() != right;
+    if constexpr (is_one_piece<Iterator>) {
+      return left.all.is_set != 0 && left.to_view() != right;
+    } else {
+      return left.all.is_set != 0 &&
+             compare_text(left.begin(), left.end(), right) != 0;
+    }
   }
   friend constexpr bool operator!=(std::basic_string_view<char_type> left,
                                    const captured_text &right) noexcept {
@@ -8354,9 +8456,39 @@ public:
 
   friend std::ostream &operator<<(std::ostream &out,
                                   const captured_text &text) {
-    return out << text.to_view();
+    if constexpr (is_one_piece<Iterator>) {
+      return out << text.to_view();
+    } else {
+      return out << text.to_string(); // <ostream> has <string>
+    }
   }
 };
+
+// A text in one piece has the order of its string_view, because it turns into
+// one. A text in pieces can't, so here is the same order for it.
+
+/// The other side of a text in pieces.
+template <typename It>
+using beside_pieces = std::enable_if_t<
+    !is_one_piece<It>,
+    std::basic_string_view<typename std::iterator_traits<It>::value_type>>;
+
+#define NOTRE_ORDER(sign)                                                      \
+  template <typename It>                                                       \
+  constexpr bool operator sign(const captured_text<It> &left,                  \
+                               beside_pieces<It> right) noexcept {             \
+    return compare_text(left.begin(), left.end(), right) sign 0;               \
+  }                                                                            \
+  template <typename It>                                                       \
+  constexpr bool operator sign(beside_pieces<It> left,                         \
+                               const captured_text<It> &right) noexcept {      \
+    return 0 sign compare_text(right.begin(), right.end(), left);              \
+  }
+NOTRE_ORDER(<)
+NOTRE_ORDER(>)
+NOTRE_ORDER(<=)
+NOTRE_ORDER(>=)
+#undef NOTRE_ORDER
 
 template <size_t... Ids> constexpr int find_largest() {
   size_t largest = 0;
@@ -8926,8 +9058,12 @@ template <const auto &T, typename... Handlers> struct callout_caller {
     static_assert(std::is_same_v<It, End>,
                   "callouts need a subject given as a plain range (not a "
                   "zero-terminated pointer, not a utf-8 range)");
-    static_assert(is_random_access<It> && !is_reverse<It>,
-                  "callouts need a contiguous, non-reverse subject range");
+    static_assert(has_pointer<It>,
+                  "notre: a callout gets a string_view of the subject, so this "
+                  "has to be contiguous. Copy a text in pieces into a "
+                  "std::string. If your own text is contiguous, its iterators "
+                  "have to say so, with iterator_concept = "
+                  "std::contiguous_iterator_tag");
     using char_type = typename std::iterator_traits<It>::value_type;
     const auto size = static_cast<size_t>(text.end - text.begin);
     callout_data<char_type> data{
@@ -13978,7 +14114,7 @@ struct std::formatter<T, Char>
   template <typename Context>
   auto format(const T &text, Context &context) const {
     using as_view = std::formatter<std::basic_string_view<Char>, Char>;
-    if constexpr (std::contiguous_iterator<decltype(text.begin())>) {
+    if constexpr (notre::detail::is_one_piece<decltype(text.begin())>) {
       return as_view::format(text.to_view(), context);
     } else { // in a std::deque, for example
       return as_view::format(text.to_string(), context);

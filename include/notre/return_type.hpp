@@ -75,8 +75,11 @@ public:
   /// The place of the first character in memory, where the subject has to lie
   /// in one piece. It is null if this isn't part of the match.
   constexpr const char_type *data() const noexcept {
-    static_assert(is_random_access<Iterator> && !is_reverse<Iterator>,
-                  "notre: only a match in contiguous text has a pointer to it");
+    static_assert(has_pointer<Iterator>,
+                  "notre: only a match in contiguous text has a pointer to it. "
+                  "to_string() works for all. If your own text is contiguous, "
+                  "its iterators have to say so, with iterator_concept = "
+                  "std::contiguous_iterator_tag");
     return data_unsafe();
   }
 
@@ -95,10 +98,11 @@ public:
 
   /// The text as a string_view, for as long as the subject is there.
   constexpr std::basic_string_view<char_type> to_view() const noexcept {
-    static_assert((is_random_access<Iterator> || is_utf8<Iterator>) &&
-                      !is_reverse<Iterator>,
+    static_assert(has_pointer<Iterator> || is_utf8<Iterator>,
                   "notre: only a match in contiguous text can be a "
-                  "string_view; to_string() works for all");
+                  "string_view. to_string() works for all. If your own text is "
+                  "contiguous, its iterators have to say so, with "
+                  "iterator_concept = std::contiguous_iterator_tag");
     return {data_unsafe(), unit_size()};
   }
 
@@ -148,7 +152,11 @@ public:
   /// takes behind the number, such as its base, can be given.
   template <typename R = int, typename... Args>
   constexpr R to_number(Args &&...args) const noexcept {
-    return read_number<R>(to_view(), args...);
+    if constexpr (is_one_piece<Iterator>) {
+      return read_number<R>(to_view(), args...);
+    } else {
+      return read_number_in_pieces<R>(*this, args...);
+    }
   }
 
   /// The same, or nothing if this isn't part of the match.
@@ -184,7 +192,12 @@ public:
   friend constexpr bool
   operator==(const captured_text &left,
              std::basic_string_view<char_type> right) noexcept {
-    return left.all.is_set != 0 && left.to_view() == right;
+    if constexpr (is_one_piece<Iterator>) {
+      return left.all.is_set != 0 && left.to_view() == right;
+    } else {
+      return left.all.is_set != 0 &&
+             compare_text(left.begin(), left.end(), right) == 0;
+    }
   }
   friend constexpr bool operator==(std::basic_string_view<char_type> left,
                                    const captured_text &right) noexcept {
@@ -193,7 +206,12 @@ public:
   friend constexpr bool
   operator!=(const captured_text &left,
              std::basic_string_view<char_type> right) noexcept {
-    return left.all.is_set != 0 && left.to_view() != right;
+    if constexpr (is_one_piece<Iterator>) {
+      return left.all.is_set != 0 && left.to_view() != right;
+    } else {
+      return left.all.is_set != 0 &&
+             compare_text(left.begin(), left.end(), right) != 0;
+    }
   }
   friend constexpr bool operator!=(std::basic_string_view<char_type> left,
                                    const captured_text &right) noexcept {
@@ -202,9 +220,39 @@ public:
 
   friend std::ostream &operator<<(std::ostream &out,
                                   const captured_text &text) {
-    return out << text.to_view();
+    if constexpr (is_one_piece<Iterator>) {
+      return out << text.to_view();
+    } else {
+      return out << text.to_string(); // <ostream> has <string>
+    }
   }
 };
+
+// A text in one piece has the order of its string_view, because it turns into
+// one. A text in pieces can't, so here is the same order for it.
+
+/// The other side of a text in pieces.
+template <typename It>
+using beside_pieces = std::enable_if_t<
+    !is_one_piece<It>,
+    std::basic_string_view<typename std::iterator_traits<It>::value_type>>;
+
+#define NOTRE_ORDER(sign)                                                      \
+  template <typename It>                                                       \
+  constexpr bool operator sign(const captured_text<It> &left,                  \
+                               beside_pieces<It> right) noexcept {             \
+    return compare_text(left.begin(), left.end(), right) sign 0;               \
+  }                                                                            \
+  template <typename It>                                                       \
+  constexpr bool operator sign(beside_pieces<It> left,                         \
+                               const captured_text<It> &right) noexcept {      \
+    return 0 sign compare_text(right.begin(), right.end(), left);              \
+  }
+NOTRE_ORDER(<)
+NOTRE_ORDER(>)
+NOTRE_ORDER(<=)
+NOTRE_ORDER(>=)
+#undef NOTRE_ORDER
 
 template <size_t... Ids> constexpr int find_largest() {
   size_t largest = 0;

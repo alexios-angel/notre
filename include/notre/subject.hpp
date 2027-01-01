@@ -109,6 +109,55 @@ inline constexpr bool is_utf8 = std::is_same_v<It, utf8_iterator>;
 template <typename It> inline constexpr bool is_utf8 = false;
 #endif
 
+// A std::deque has its text in many pieces of memory, so a pointer and a length
+// can't say where a part of it is. In C++20 an iterator tells whether its text
+// lies in one piece.
+#ifdef __cpp_lib_concepts
+/// Whether something can point to a part of a text.
+template <typename It>
+inline constexpr bool has_pointer = std::contiguous_iterator<It>;
+template <typename T> inline constexpr bool has_pointer<T *> = true;
+
+/// Whether a text is known to lie in one piece.
+template <typename It>
+inline constexpr bool is_one_piece = has_pointer<It> || is_utf8<It>;
+#else
+// C++17 can't tell a std::deque from a class of somebody's own that lies in one
+// piece, so it has to believe both.
+template <typename It>
+inline constexpr bool has_pointer = is_random_access<It> && !is_reverse<It>;
+
+// It knows what GCC's and clang's library have for a std::string or a
+// std::vector.
+template <typename It>
+inline constexpr bool is_one_piece = std::is_pointer_v<It> || is_utf8<It>;
+#if defined(__GLIBCXX__)
+template <typename T, typename Container>
+inline constexpr bool
+    is_one_piece<__gnu_cxx::__normal_iterator<T *, Container>> = true;
+#elif defined(_LIBCPP_VERSION)
+template <typename T>
+inline constexpr bool is_one_piece<std::__wrap_iter<T *>> = true;
+#endif
+#endif
+
+/// Says which text comes first, as std::string_view::compare() does: less than
+/// 0 if it is the one between two places, and 0 if both are the same.
+template <typename It, typename Char>
+constexpr int compare_text(It at, It end,
+                           std::basic_string_view<Char> other) noexcept {
+  for (const Char c : other) {
+    if (at == end) {
+      return -1;
+    }
+    if (*at != c) {
+      return std::char_traits<Char>::lt(*at, c) ? -1 : 1;
+    }
+    ++at;
+  }
+  return at == end ? 0 : 1;
+}
+
 /// The byte at a place in a text that lies in memory byte by byte, or in UTF-8.
 template <typename It>
 NOTRE_FORCE_INLINE const unsigned char *byte_at(const It &at) noexcept {

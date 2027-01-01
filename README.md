@@ -504,6 +504,11 @@ constexpr auto address = notre::match<R"((.+):(\d+))">("localhost:8080");
 static_assert(address.get<2>().to_number() == 8080);
 ```
 
+A `std::deque` has its text in pieces, so nothing can point to all of a match. There `data()`, `to_view()` and
+`to_optional_view()` don't compile, and all others are right. C++17 and GCC 9 can't tell, so with them these three
+compile, but read the wrong memory. If a text of your own lies in one piece, its iterators have to say so in C++20:
+`using iterator_concept = std::contiguous_iterator_tag;`
+
 A result also has `get<1>()` and `get<"name">()` for its groups, and `count()`, the number of groups and one
 for the whole match, which is `get<0>()`. Structured bindings give all of them in this order.
 
